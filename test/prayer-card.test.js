@@ -218,6 +218,19 @@ test('turning the setting back on restores saved location without another positi
   assert.equal(w.calls.query, 0);
 });
 
+test('restoring a saved location activates its countdown without requesting location again', () => {
+  const savedAt = at('2026-11-19T08:00:00+03:30');
+  const w = world({ stored: { [KEYS.position]: JSON.stringify({ lat: 35.87, lon: 47.6, at: savedAt, city: 'بیجار' }) } });
+  assert.equal(w.card.showSaved(), true);
+  const initial = w.card.view().countdown;
+  w.clock.now += 30 * 60e3;
+  w.card.tick();
+  assert.notEqual(w.card.view().countdown, initial);
+  assert.equal(w.calls.position, 0);
+  assert.equal(w.calls.query, 0);
+  w.card.stop();
+});
+
 test('a location error produces no prayer time', async () => {
   const w = world({ result: { error: 2 } });
   await w.card.start();

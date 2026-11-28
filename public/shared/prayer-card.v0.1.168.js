@@ -341,6 +341,7 @@ export function createPrayerCard({
       current = null;
       const saved = remembered();
       if (!saved) { publish(); return false; }
+      activate();
       position = { lat: saved.lat, lon: saved.lon, ...(typeof saved.city === 'string' && saved.city ? { city: saved.city } : {}) };
       positionAt = saved.at;
       publish();
