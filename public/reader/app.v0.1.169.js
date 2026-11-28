@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v0.1.168.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.168.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.168.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.168.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.168.js';
+import { initDock } from '/shared/dock.v0.1.169.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.169.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.169.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.169.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.169.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -987,7 +987,10 @@ function paintCalendar() {
   calendarNode.innerHTML = `<div class="calendar-line">${escapeHtml(WEEKDAY_FORMAT.format(now))}</div>`
     + `<div class="calendar-date">${escapeHtml(JALALI_FORMAT.format(now))}</div>`
     + `<div class="calendar-time"><bdi dir="ltr">${escapeHtml(CLOCK_FORMAT.format(now))}</bdi></div>`;
-  calendarTimer = setTimeout(syncPrayerCard, 60_000 - (serverNow() % 60_000) + 50);
+  calendarTimer = setTimeout(() => {
+    refreshPrayerCountdown();
+    syncPrayerCard();
+  }, 60_000 - (serverNow() % 60_000) + 50);
   return true;
 }
 
@@ -1001,6 +1004,7 @@ async function syncServerTime() {
     }
   } catch { /* offline: the card stays as it was (or hidden) */ }
   resolveServerTime(); // the first answer, or its failure, lets the loading layer and the first strip go on
+  refreshPrayerCountdown();
   syncPrayerCard();
 }
 syncServerTime();
@@ -1013,12 +1017,15 @@ setTimeout(openPrayerGate, 4000); // a failed feed must not keep the card away
 
 // The first switch-on requests the position; after that, the saved position is only shown or hidden.
 let prayerCard = null;
+function refreshPrayerCountdown() {
+  if (prayerCard) prayerCard.then((card) => card.refresh()).catch(() => {});
+}
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v0.1.168.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v0.1.169.js').then((module) => {
     prayerModule = module;
-    return module.createPrayerCard({ onChange: (view) => { prayerView = view; syncPrayerCard(); } });
+    return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
   return prayerCard;
 }
@@ -1720,7 +1727,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v0.1.168.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v0.1.169.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -1816,7 +1823,7 @@ function syncAccountUi() {
 }
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v0.1.168.js');
+  accountModule ??= import('/shared/reader-account.v0.1.169.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2002,7 +2009,7 @@ let buildDateShown = false;
 async function showBuildDate() {
   if (buildDateShown) return;
   try {
-    const { loadBuildDate } = await import('/shared/build-date.v0.1.168.js');
+    const { loadBuildDate } = await import('/shared/build-date.v0.1.169.js');
     const text = await loadBuildDate();
     if (!text) return;
     document.getElementById('about-build').textContent = text;
@@ -2651,7 +2658,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.168.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.169.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

@@ -231,6 +231,18 @@ test('restoring a saved location activates its countdown without requesting loca
   w.card.stop();
 });
 
+test('explicit refresh recalculates countdown even when the live timer is inactive', () => {
+  const savedAt = at('2026-11-19T08:00:00+03:30');
+  const w = world({ stored: { [KEYS.position]: JSON.stringify({ lat: 35.87, lon: 47.6, at: savedAt, city: 'بیجار' }) } });
+  assert.equal(w.card.showSaved(), true);
+  const initial = w.card.view().countdown;
+  w.card.stop();
+  w.clock.now += 30 * 60e3;
+  w.card.refresh();
+  assert.notEqual(w.card.view().countdown, initial);
+  assert.equal(w.calls.position, 0);
+});
+
 test('a location error produces no prayer time', async () => {
   const w = world({ result: { error: 2 } });
   await w.card.start();
@@ -322,6 +334,8 @@ test('the prayer card is controlled by a saved settings switch and requests loca
   assert.ok(reader.includes("matchMedia('(pointer: coarse)')"), 'desktop does not load or show the location card');
   assert.ok(reader.includes('card.requestLocation()'), 'the first switch-on triggers location');
   assert.ok(reader.includes('card.showSaved()'), 'later switch-ons only restore the saved position');
+  assert.ok(reader.includes('now: serverNow'), 'prayer countdown uses the server-synchronized clock');
+  assert.ok(reader.includes('card.refresh()') && reader.includes('refreshPrayerCountdown();'), 'calendar refresh also recalculates the prayer countdown');
   assert.ok(reader.includes('if (!card.showSaved()) card.start()'), 'a later switch can use a location after browser permission is manually granted');
   assert.ok(reader.includes("const PRAYER_REQUESTED_KEY = 'pnu.geo.requested'"), 'the first request is remembered on this device');
   assert.ok(reader.includes("} else if (key === 'prayer') {\n    setPrayerPreference(prefs.prayer);"), 'the switch controls visibility without reloading the feed');

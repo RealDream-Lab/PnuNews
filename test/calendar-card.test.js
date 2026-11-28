@@ -51,7 +51,7 @@ test('the card shows the server\'s time: hidden until the server has answered, r
   assert.match(calendar, /if \(serverOffset === null\) return false;/);
   assert.match(calendar, /const now = new Date\(serverNow\(\)\);/, 'never the phone\'s own clock directly');
   assert.ok(!/new Date\(\)|Date\.now\(\)\)\s*;?\s*\n\s*calendarNode/.test(calendar.replace(/const serverNow = .*\n/, '')), 'no other reading of the phone clock for the card');
-  assert.match(calendar, /setTimeout\(syncPrayerCard, 60_000 - \(serverNow\(\) % 60_000\) \+ 50\)/);
+  assert.match(calendar, /setTimeout\(\(\) => \{\s*refreshPrayerCountdown\(\);\s*syncPrayerCard\(\);\s*\}, 60_000 - \(serverNow\(\) % 60_000\) \+ 50\)/);
   assert.match(calendar, /fetch\('\/api\/public\/time', \{ cache: 'no-store' \}\)/);
   assert.match(calendar, /serverOffset = now \+ \(Date\.now\(\) - asked\) \/ 2 - Date\.now\(\);/);
   assert.match(calendar, /document\.addEventListener\('visibilitychange', \(\) => \{ if \(!document\.hidden\) syncServerTime\(\); \}\);/);
@@ -76,6 +76,6 @@ test('the calendar card is part of the first screen: the loading layer and the f
   assert.match(app, /Promise\.all\(\[document\.fonts\?\.ready, serverTimeReady, \.\.\.pictures\.map\(settle\)\]\),\s*new Promise\(\(resolve\) => setTimeout\(resolve, 1800\)\)/, 'the layer waits for it, but never longer than for the fonts and pictures');
   assert.match(app, /await Promise\.race\(\[Promise\.all\(\[prayerReady, serverTimeReady\]\), new Promise\(\(resolve\) => setTimeout\(resolve, 600\)\)\]\);\s*pinnedStrip\.hidden = !pinned\.length;/, 'the first strip is built after the time is known');
   const sync = app.slice(app.indexOf('async function syncServerTime()'), app.indexOf('syncServerTime();\ndocument.addEventListener'));
-  assert.match(sync, /\} catch \{[^}]*\}\s*resolveServerTime\(\);[^\n]*\n\s*syncPrayerCard\(\);/, 'an answer and a failure both open the gate, so an offline visit is never held back');
+  assert.match(sync, /\} catch \{[^}]*\}\s*resolveServerTime\(\);[^\n]*\n\s*refreshPrayerCountdown\(\);\n\s*syncPrayerCard\(\);/, 'an answer and a failure both open the gate and refresh the prayer time');
   assert.ok(!/return;/.test(sync), 'no early exit can skip the gate');
 });

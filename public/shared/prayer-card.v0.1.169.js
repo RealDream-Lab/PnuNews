@@ -306,15 +306,19 @@ export function createPrayerCard({
     }
   }
 
+  function refresh() {
+    if (!position) return;
+    const before = view ? `${view.key}|${view.countdown}|${view.at}` : '';
+    recompute();
+    if ((view ? `${view.key}|${view.countdown}|${view.at}` : '') !== before) onChange(view);
+  }
+
   function tick() {
     if (!active) return;
     // While the page stays open (in a moving car, say) a granted permission keeps the place current.
     if (granted && !locating && !globalThis.document?.hidden && now() - lastAttempt >= RETRY_AFTER
       && ((position && now() - positionAt > REFRESH_AFTER) || (!position && locationState === 'error'))) locate();
-    if (!position) return;
-    const before = view ? `${view.key}|${view.countdown}|${view.at}` : '';
-    recompute();
-    if ((view ? `${view.key}|${view.countdown}|${view.at}` : '') !== before) onChange(view);
+    refresh();
   }
 
   return {
@@ -361,6 +365,7 @@ export function createPrayerCard({
       interval = 0;
     },
     view: () => view,
+    refresh,
     tick,
   };
 }
