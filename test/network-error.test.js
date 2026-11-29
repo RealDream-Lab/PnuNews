@@ -43,7 +43,7 @@ test('a successful answer and a cancelled request pass through untouched', async
 test('the reader and the staff editor use it, the service worker keeps it for offline starts, and «no connection» is not «news not found»', () => {
   const app = read(`public/reader/app.v${version}.js`);
   assert.match(app, new RegExp(`import \\{ fetchOrExplain \\} from '/shared/network-error\\.v${version.replaceAll('.', '\\.')}\\.js'`));
-  assert.match(app, /const response = await fetchOrExplain\(url, \{ headers: \{ accept: 'application\/json' \} \}\);/);
+  assert.match(app, /const response = await fetchOrExplain\(url, \{ \.\.\.options, headers: \{ accept: 'application\/json', \.\.\.options\.headers \} \}\);/);
   assert.match(app, /<h1>\$\{error\.network \? 'ارتباط برقرار نشد' : 'خبر پیدا نشد'\}<\/h1>/);
   assert.match(read(`public/shared/inline-edit.v${version}.js`), /const response = await fetchOrExplain\(url, \{/);
   assert.match(read('public/sw.js'), new RegExp(`/shared/network-error\\.v${version.replaceAll('.', '\\.')}\\.js`));
