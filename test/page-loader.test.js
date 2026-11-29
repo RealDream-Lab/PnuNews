@@ -40,12 +40,12 @@ test('the reader waits for first-screen account readiness, then lifts for feed p
   assert.ok(app.includes("pageLoader.classList.add('is-leaving')"));
 });
 
-test('small-screen phones get a dismissible notice at the supported mobile-width cutoff', () => {
-  assert.match(html, /id="small-screen-notice" class="small-screen-notice" role="status"[^>]*hidden/);
-  assert.match(html, /۳۷۹ پیکسل و کمتر[\s\S]*گوشی بزرگ‌تر یا رایانه/);
-  assert.match(app, /matchMedia\('\(max-width: 379px\)'\)/, '375px iPhone 6 viewport is covered');
-  assert.match(app, /smallScreenNotice\.hidden = !smallScreenQuery\.matches \|\| smallScreenNoticeDismissed/);
-  assert.match(app, /sessionStorage\.setItem\('pnu\.small-screen-notice-dismissed', '1'\)/);
-  assert.match(app, /else smallScreenQuery\.addListener\(syncSmallScreenNotice\); \/\/ older Safari/);
-  assert.match(css, /\.small-screen-notice\[hidden\]\{display:none\}/);
+test('unsupported small screens show only a permanent full-screen notice, without an app escape or dismiss control', () => {
+  assert.match(html, /<div id="unsupported-screen-blocker" class="unsupported-screen-blocker" role="alert" aria-live="assertive">/);
+  assert.match(html, /در این اندازهٔ صفحه‌نمایش کار نمی‌کند[\s\S]*گوشی بزرگ‌تر یا رایانه وارد شوید/);
+  const blocker = html.slice(html.indexOf('id="unsupported-screen-blocker"'), html.indexOf('</div>', html.indexOf('id="unsupported-screen-blocker"')));
+  assert.ok(!/<button|<a\b/.test(blocker), 'the blocking message offers no close or bypass control');
+  assert.match(css, /@media\(max-width:379px\)\{\s*body>\*:not\(#unsupported-screen-blocker\)\{visibility:hidden!important\}\s*#unsupported-screen-blocker\{[^}]*position:fixed;inset:0;z-index:10000;[^}]*display:grid/);
+  assert.match(css, /\.unsupported-screen-blocker\{display:none\}/, 'normal-sized screens do not see the blocker');
+  assert.ok(!app.includes('smallScreenNotice'), 'the blocker is CSS-only and cannot be dismissed or delayed by JavaScript');
 });

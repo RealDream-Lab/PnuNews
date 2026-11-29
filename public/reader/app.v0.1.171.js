@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v0.1.170.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.170.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.170.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.170.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.170.js';
+import { initDock } from '/shared/dock.v0.1.171.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.171.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.171.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.171.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.171.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -28,23 +28,6 @@ const quickSearchCount = document.getElementById('quick-search-count');
 const quickSearchClose = document.getElementById('quick-search-close');
 const searchEmpty = document.getElementById('search-empty');
 const pinnedWrap = document.querySelector('.pinned-wrap');
-const smallScreenNotice = document.getElementById('small-screen-notice');
-const smallScreenQuery = window.matchMedia('(max-width: 379px)');
-let smallScreenNoticeDismissed = false;
-try { smallScreenNoticeDismissed = sessionStorage.getItem('pnu.small-screen-notice-dismissed') === '1'; } catch {}
-function syncSmallScreenNotice() {
-  smallScreenNotice.hidden = !smallScreenQuery.matches || smallScreenNoticeDismissed;
-}
-smallScreenNotice.addEventListener('click', (event) => {
-  if (event.target.closest('#small-screen-notice-close')) {
-    smallScreenNoticeDismissed = true;
-    smallScreenNotice.hidden = true;
-    try { sessionStorage.setItem('pnu.small-screen-notice-dismissed', '1'); } catch {}
-  }
-});
-if (smallScreenQuery.addEventListener) smallScreenQuery.addEventListener('change', syncSmallScreenNotice);
-else smallScreenQuery.addListener(syncSmallScreenNotice); // older Safari
-syncSmallScreenNotice();
 
 // The reader's account card: the first card of the strip (before the prayer card). It replaces the old header button, so the
 // node is made here and put into the strip by syncPrayerCard(); the account dialog opens when it is tapped.
@@ -1051,7 +1034,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v0.1.170.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v0.1.171.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1756,7 +1739,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v0.1.170.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v0.1.171.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -1864,7 +1847,7 @@ function syncAccountUi() {
 }
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v0.1.170.js');
+  accountModule ??= import('/shared/reader-account.v0.1.171.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2058,7 +2041,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v0.1.170.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v0.1.171.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -2702,7 +2685,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.170.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.171.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {
