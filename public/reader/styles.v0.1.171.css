@@ -214,11 +214,13 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 .picker-notice strong{color:var(--text);font-size:1rem}
 .picker-notice span{font-size:.86rem}
 
-/* ---------- Small-screen support notice ---------- */
-.small-screen-notice{display:flex;align-items:center;gap:.75rem;padding:.55rem max(var(--pad),env(safe-area-inset-right,0px)) .55rem max(var(--pad),env(safe-area-inset-left,0px));border-bottom:1px solid var(--border);background:var(--amber-soft);color:var(--amber);font-size:.8rem;line-height:1.65}
-.small-screen-notice[hidden]{display:none}
-.small-screen-notice p{flex:1;margin:0}
-.small-screen-notice button{flex:none;padding:.25rem .55rem;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font-size:.75rem;white-space:nowrap;cursor:pointer}
+/* ---------- Unsupported small screens ---------- */
+.unsupported-screen-blocker{display:none}
+.unsupported-screen-blocker p{max-width:28rem;margin:0;font-size:1.1rem;line-height:2}
+@media(max-width:379px){
+  body>*:not(#unsupported-screen-blocker){visibility:hidden!important}
+  #unsupported-screen-blocker{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:calc(1.5rem + env(safe-area-inset-top,0px)) max(1.5rem,env(safe-area-inset-right,0px)) calc(1.5rem + env(safe-area-inset-bottom,0px)) max(1.5rem,env(safe-area-inset-left,0px));background:var(--bg);color:var(--text);text-align:center;visibility:visible}
+}
 
 /* ---------- Toast ---------- */
 .toast{position:fixed;z-index:30;bottom:calc(6rem + var(--safe-bottom));inset-inline:50% auto;transform:translateX(50%);padding:.55rem 1rem;max-width:calc(100% - 2rem);border-radius:12px;background:var(--text);color:var(--bg);opacity:0;pointer-events:none;transition:opacity .12s ease}
