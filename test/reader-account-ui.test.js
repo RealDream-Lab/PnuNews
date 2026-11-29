@@ -91,7 +91,17 @@ test('the account card is the first card of the strip, hidden until the main adm
   assert.match(app, /accountButton\.classList\.toggle\('is-signed-in', signedIn\)/);
   assert.match(app, /if \(state\.config && !readerChecked\)/, 'the question «am I signed in?» is asked once per visit, signup switch or not');
   assert.equal(app.split('syncAccountUi();').length - 1, 6, 'after the first config, after every refreshed config, after the answer of /me, after the two callbacks of the dialog, and when the sync finds the session gone');
-  assert.match(app, /getJson\('\/api\/reader\/me'\)/);
+  assert.match(app, /getJson\('\/api\/reader\/me', \{ signal: controller\.signal \}\)/);
+});
+
+test('the initial account check is bounded, participates in first-screen readiness, and ignores a late response', () => {
+  assert.match(app, /const ACCOUNT_CHECK_TIMEOUT_MS = 1200/);
+  assert.match(app, /Promise\.all\(\[prayerReady, serverTimeReady, accountReady\]\)/);
+  assert.match(app, /Promise\.all\(\[document\.fonts\?\.ready, serverTimeReady, accountReady/);
+  assert.match(app, /if \(settleAccountCheck\(\)\) controller\.abort\(\)/);
+  assert.match(app, /if \(!settleAccountCheck\(\)\) return; \/\/ the timed-out request must not reveal a profile after the loading layer/);
+  assert.match(app, /settleAccountCheck\(\); \/\/ network errors settle the initial card as a guest/);
+  assert.ok(!/catch\(\) => \{ readerChecked = false; \}/.test(app), 'failed or timed-out initial checks do not retry and mutate the first card later');
 });
 
 test('the account screens are a separate module, loaded on the first tap only', () => {

@@ -214,6 +214,12 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 .picker-notice strong{color:var(--text);font-size:1rem}
 .picker-notice span{font-size:.86rem}
 
+/* ---------- Small-screen support notice ---------- */
+.small-screen-notice{display:flex;align-items:center;gap:.75rem;padding:.55rem max(var(--pad),env(safe-area-inset-right,0px)) .55rem max(var(--pad),env(safe-area-inset-left,0px));border-bottom:1px solid var(--border);background:var(--amber-soft);color:var(--amber);font-size:.8rem;line-height:1.65}
+.small-screen-notice[hidden]{display:none}
+.small-screen-notice p{flex:1;margin:0}
+.small-screen-notice button{flex:none;padding:.25rem .55rem;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font-size:.75rem;white-space:nowrap;cursor:pointer}
+
 /* ---------- Toast ---------- */
 .toast{position:fixed;z-index:30;bottom:calc(6rem + var(--safe-bottom));inset-inline:50% auto;transform:translateX(50%);padding:.55rem 1rem;max-width:calc(100% - 2rem);border-radius:12px;background:var(--text);color:var(--bg);opacity:0;pointer-events:none;transition:opacity .12s ease}
 .toast.is-visible{opacity:1}

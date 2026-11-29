@@ -70,7 +70,7 @@ test('the deploy script stamps the build in the worktree and force-adds it with 
   assert.ok(stamp > 0 && add > stamp && tree > add);
 });
 
-test('About has a hidden build line with its icon; the dialog loads the formatter only when opened', () => {
+test('About preloads the build stamp and waits for it before showing the dialog', () => {
   const html = read('public/index.html');
   assert.match(html, /<p class="info-meta" id="about-build-row" hidden>[^]*?#icon-calendar[^]*?<b id="about-build"><\/b>/);
   assert.ok(html.includes('<symbol id="icon-calendar"'));
@@ -79,5 +79,8 @@ test('About has a hidden build line with its icon; the dialog loads the formatte
   const app = read(`public/reader/app.v${version}.js`);
   assert.ok(app.includes(`import('/shared/build-date.v${version}.js')`));
   assert.ok(!/^import .*build-date/m.test(app));
-  assert.match(app, /aboutDialog\.showModal\(\);\s*showBuildDate\(\);/);
+  assert.match(app, /const buildDateReady = Promise\.race\([\s\S]*?loadBuildDate\(\{ signal: buildDateController\.signal \}\)/);
+  assert.match(app, /const text = await buildDateReady;[\s\S]*?aboutDialog\.showModal\(\);/);
+  assert.ok(app.indexOf("document.getElementById('about-build').textContent = text") < app.indexOf('aboutDialog.showModal();'), 'the value is in the DOM before the dialog becomes visible');
+  assert.match(app, /setTimeout\(\(\) => \{\s*buildDateController\.abort\(\);\s*resolveBuildDateDeadline\(''\);\s*\}, 1800\)/);
 });

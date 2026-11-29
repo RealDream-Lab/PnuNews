@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v0.1.169.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.169.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.169.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.169.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.169.js';
+import { initDock } from '/shared/dock.v0.1.170.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.170.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.170.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.170.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.170.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -28,6 +28,24 @@ const quickSearchCount = document.getElementById('quick-search-count');
 const quickSearchClose = document.getElementById('quick-search-close');
 const searchEmpty = document.getElementById('search-empty');
 const pinnedWrap = document.querySelector('.pinned-wrap');
+const smallScreenNotice = document.getElementById('small-screen-notice');
+const smallScreenQuery = window.matchMedia('(max-width: 379px)');
+let smallScreenNoticeDismissed = false;
+try { smallScreenNoticeDismissed = sessionStorage.getItem('pnu.small-screen-notice-dismissed') === '1'; } catch {}
+function syncSmallScreenNotice() {
+  smallScreenNotice.hidden = !smallScreenQuery.matches || smallScreenNoticeDismissed;
+}
+smallScreenNotice.addEventListener('click', (event) => {
+  if (event.target.closest('#small-screen-notice-close')) {
+    smallScreenNoticeDismissed = true;
+    smallScreenNotice.hidden = true;
+    try { sessionStorage.setItem('pnu.small-screen-notice-dismissed', '1'); } catch {}
+  }
+});
+if (smallScreenQuery.addEventListener) smallScreenQuery.addEventListener('change', syncSmallScreenNotice);
+else smallScreenQuery.addListener(syncSmallScreenNotice); // older Safari
+syncSmallScreenNotice();
+
 // The reader's account card: the first card of the strip (before the prayer card). It replaces the old header button, so the
 // node is made here and put into the strip by syncPrayerCard(); the account dialog opens when it is tapped.
 const accountButton = document.createElement('button');
@@ -47,6 +65,16 @@ let loaderDone = false;
 // (or its failure), so the card is there when the layer lifts and does not pop in afterwards.
 let resolveServerTime = () => {};
 const serverTimeReady = new Promise((resolve) => { resolveServerTime = resolve; });
+let resolveAccountReady = () => {};
+const accountReady = new Promise((resolve) => { resolveAccountReady = resolve; });
+const ACCOUNT_CHECK_TIMEOUT_MS = 1200;
+let accountCheckSettled = false;
+function settleAccountCheck() {
+  if (accountCheckSettled) return false;
+  accountCheckSettled = true;
+  resolveAccountReady();
+  return true;
+}
 async function finishLoading() {
   if (loaderDone || !pageLoader) return;
   loaderDone = true;
@@ -60,7 +88,7 @@ async function finishLoading() {
   };
   const pictures = [...document.querySelectorAll('.news-card img, .pinned-card img, .news-page img')].filter(inView).slice(0, 6);
   await Promise.race([
-    Promise.all([document.fonts?.ready, serverTimeReady, ...pictures.map(settle)]),
+    Promise.all([document.fonts?.ready, serverTimeReady, accountReady, ...pictures.map(settle)]),
     new Promise((resolve) => setTimeout(resolve, 1800)),
   ]);
   // Two frames: what shows under the layer when it starts to fade is the finished layout, not a half-drawn one.
@@ -189,8 +217,8 @@ if (siteDock && 'ResizeObserver' in window) {
   new ResizeObserver(() => document.documentElement.style.setProperty('--dock-height', `${siteDock.offsetHeight}px`)).observe(siteDock);
 }
 
-async function getJson(url) {
-  const response = await fetchOrExplain(url, { headers: { accept: 'application/json' } });
+async function getJson(url, options = {}) {
+  const response = await fetchOrExplain(url, { ...options, headers: { accept: 'application/json', ...options.headers } });
   let body;
   try { body = await response.json(); } catch { body = {}; }
   if (!response.ok) {
@@ -700,9 +728,9 @@ async function loadMore() {
       const pinned = Array.isArray(data.pinned) ? data.pinned : [];
       state.pinnedIds = new Set(pinned.map((item) => Number(item.id)));
       state.pinnedSig = pinnedSignature(pinned);
-      // The prayer card and the server's time (for the calendar card) are waited for (a moment at most) so that the cards of the strip are
-      // painted together with the urgent/important cards, in their final order, and nothing is added after the loading layer has lifted.
-      await Promise.race([Promise.all([prayerReady, serverTimeReady]), new Promise((resolve) => setTimeout(resolve, 600))]);
+      // Resolve the account card before opening the strip gate; a slow /me request is aborted at its own deadline.
+      // Prayer and server-time cards retain their existing short wait so neither can hold the first screen indefinitely.
+      await Promise.race([Promise.all([prayerReady, serverTimeReady, accountReady]), new Promise((resolve) => setTimeout(resolve, 1500))]);
       pinnedStrip.hidden = !pinned.length;
       if (pinned.length) pinnedStrip.innerHTML = pinned.map(pinnedMarkup).join('');
       openPrayerGate();
@@ -1023,7 +1051,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v0.1.169.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v0.1.170.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1399,6 +1427,7 @@ async function initializeReader({ newsOnly = false } = {}) {
     dock.renderRadio(config.radio);
     if (!newsOnly) maybeAutoplayRadio();
   } catch {
+    settleAccountCheck();
     feedMessage.textContent = 'ارتباط با سرور برقرار نشد. صفحه را دوباره بارگذاری کنید.';
     finishLoading();
   }
@@ -1727,7 +1756,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v0.1.169.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v0.1.170.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -1816,14 +1845,26 @@ function syncAccountUi() {
   else stopBookmarkSync();
   if (savedDialog.open) renderSaved();
   if (!enabled && !signedIn) accountModule?.then((module) => module.closeAccount()).catch(() => {});
-  if (state.config && !readerChecked) { // one quiet question per visit: is this browser already signed in?
+  if (state.config && !readerChecked) { // one bounded question per visit; never change the first-screen card after its deadline
     readerChecked = true;
-    getJson('/api/reader/me').then(({ user }) => { readerUser = user; syncAccountUi(); }).catch(() => { readerChecked = false; });
+    const controller = new AbortController();
+    const deadline = setTimeout(() => {
+      if (settleAccountCheck()) controller.abort();
+    }, ACCOUNT_CHECK_TIMEOUT_MS);
+    getJson('/api/reader/me', { signal: controller.signal }).then(({ user }) => {
+      if (!settleAccountCheck()) return; // the timed-out request must not reveal a profile after the loading layer
+      clearTimeout(deadline);
+      readerUser = user;
+      syncAccountUi();
+    }).catch(() => {
+      clearTimeout(deadline);
+      settleAccountCheck(); // network errors settle the initial card as a guest
+    });
   }
 }
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v0.1.169.js');
+  accountModule ??= import('/shared/reader-account.v0.1.170.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -1993,30 +2034,33 @@ categoryList.addEventListener('click', (event) => {
   else feedPrefsStale = true;
 });
 
-document.getElementById('about-button').addEventListener('click', () => {
+document.getElementById('about-button').addEventListener('click', async () => {
   const version = /app\.v([\d.]+)\.js/.exec(import.meta.url)?.[1] ?? '';
   document.getElementById('about-version').textContent = version.replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[digit]);
   // Active centers = the centers the reader can pick (centers with an active admin or forced visible).
   const centerCount = (state.config?.provinces ?? []).reduce((sum, province) => sum + province.cities.length, 0);
   document.getElementById('about-centers').textContent = String(centerCount).replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[digit]);
-  aboutDialog.showModal();
-  showBuildDate();
-});
-
-// The build date (Jalali, Tehran time) is read from /build-info.json the first time the dialog opens; without that file
-// (a copy not built by make-deploy-branch.sh) or offline the line just stays hidden.
-let buildDateShown = false;
-async function showBuildDate() {
-  if (buildDateShown) return;
-  try {
-    const { loadBuildDate } = await import('/shared/build-date.v0.1.169.js');
-    const text = await loadBuildDate();
-    if (!text) return;
+  const text = await buildDateReady;
+  if (text) {
     document.getElementById('about-build').textContent = text;
     document.getElementById('about-build-row').hidden = false;
-    buildDateShown = true;
-  } catch { /* module or network unavailable: no build line */ }
-}
+  }
+  aboutDialog.showModal();
+});
+
+// Preload the formatter and build stamp so the date is already in the DOM when About becomes visible. A missing stamp or
+// an offline browser resolves to an empty value; the dialog still opens without a build-date row.
+const buildDateController = new AbortController();
+let resolveBuildDateDeadline;
+const buildDateDeadline = new Promise((resolve) => { resolveBuildDateDeadline = resolve; });
+const buildDateTimeout = setTimeout(() => {
+  buildDateController.abort();
+  resolveBuildDateDeadline('');
+}, 1800);
+const buildDateReady = Promise.race([
+  import('/shared/build-date.v0.1.170.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  buildDateDeadline,
+]).finally(() => clearTimeout(buildDateTimeout));
 
 for (const dialog of [settingsDialog, categoryDialog, aboutDialog]) {
   dialog.addEventListener('click', (event) => {
@@ -2658,7 +2702,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.169.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.170.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

@@ -28,8 +28,9 @@ test('the layer covers the page, fades out softly, lifts by itself after 12 s wi
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\s*\.page-loader\{animation:loader-failsafe \.01s linear 12s forwards!important;[^}]*\}\s*\.loader-spiral\{animation:loader-breathe[^}]*!important/, 'the site-wide animation:none!important must not kill the safety net');
 });
 
-test('the reader lifts the layer after the first screen: feed page, error, picker, article — and never later than 8 s', () => {
+test('the reader waits for first-screen account readiness, then lifts for feed page, error, picker or article — never later than 8 s', () => {
   assert.match(app, /setTimeout\(finishLoading, 8000\)/);
+  assert.match(app, /Promise\.all\(\[prayerReady, serverTimeReady, accountReady\]\)/);
   assert.match(app, /if \(isFirstPage\) \{ queueFreshCheck\(\); finishLoading\(\); \}/);
   assert.match(app, /finishLoading\(\); \/\/ the error message is on screen/);
   assert.match(app, /else openPicker\(\);\s*finishLoading\(\);/);
@@ -37,4 +38,14 @@ test('the reader lifts the layer after the first screen: feed page, error, picke
   assert.match(app, /\} finally \{\s*if \(initial\) finishLoading\(\);/);
   assert.match(app, /if \(loaderDone \|\| !pageLoader\) return;\s*loaderDone = true;/, 'idempotent');
   assert.ok(app.includes("pageLoader.classList.add('is-leaving')"));
+});
+
+test('small-screen phones get a dismissible notice at the supported mobile-width cutoff', () => {
+  assert.match(html, /id="small-screen-notice" class="small-screen-notice" role="status"[^>]*hidden/);
+  assert.match(html, /۳۷۹ پیکسل و کمتر[\s\S]*گوشی بزرگ‌تر یا رایانه/);
+  assert.match(app, /matchMedia\('\(max-width: 379px\)'\)/, '375px iPhone 6 viewport is covered');
+  assert.match(app, /smallScreenNotice\.hidden = !smallScreenQuery\.matches \|\| smallScreenNoticeDismissed/);
+  assert.match(app, /sessionStorage\.setItem\('pnu\.small-screen-notice-dismissed', '1'\)/);
+  assert.match(app, /else smallScreenQuery\.addListener\(syncSmallScreenNotice\); \/\/ older Safari/);
+  assert.match(css, /\.small-screen-notice\[hidden\]\{display:none\}/);
 });

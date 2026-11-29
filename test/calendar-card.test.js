@@ -73,8 +73,8 @@ test('the card looks like its neighbours: three lines, as wide as the longest on
 test('the calendar card is part of the first screen: the loading layer and the first strip wait for the server time, so nothing pops in after the spiral', () => {
   // the gate is defined at the very top, before anything can call finishLoading
   assert.ok(app.indexOf('const serverTimeReady = new Promise') > 0 && app.indexOf('const serverTimeReady = new Promise') < app.indexOf('async function finishLoading()'));
-  assert.match(app, /Promise\.all\(\[document\.fonts\?\.ready, serverTimeReady, \.\.\.pictures\.map\(settle\)\]\),\s*new Promise\(\(resolve\) => setTimeout\(resolve, 1800\)\)/, 'the layer waits for it, but never longer than for the fonts and pictures');
-  assert.match(app, /await Promise\.race\(\[Promise\.all\(\[prayerReady, serverTimeReady\]\), new Promise\(\(resolve\) => setTimeout\(resolve, 600\)\)\]\);\s*pinnedStrip\.hidden = !pinned\.length;/, 'the first strip is built after the time is known');
+  assert.match(app, /Promise\.all\(\[document\.fonts\?\.ready, serverTimeReady, accountReady, \.\.\.pictures\.map\(settle\)\]\),\s*new Promise\(\(resolve\) => setTimeout\(resolve, 1800\)\)/, 'the layer waits for server time and account state, but never longer than for fonts and pictures');
+  assert.match(app, /await Promise\.race\(\[Promise\.all\(\[prayerReady, serverTimeReady, accountReady\]\), new Promise\(\(resolve\) => setTimeout\(resolve, 1500\)\)\]\);\s*pinnedStrip\.hidden = !pinned\.length;/, 'the first strip is built after the time and account check or bounded wait');
   const sync = app.slice(app.indexOf('async function syncServerTime()'), app.indexOf('syncServerTime();\ndocument.addEventListener'));
   assert.match(sync, /\} catch \{[^}]*\}\s*resolveServerTime\(\);[^\n]*\n\s*refreshPrayerCountdown\(\);\n\s*syncPrayerCard\(\);/, 'an answer and a failure both open the gate and refresh the prayer time');
   assert.ok(!/return;/.test(sync), 'no early exit can skip the gate');

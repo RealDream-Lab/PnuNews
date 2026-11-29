@@ -13,9 +13,9 @@ export function formatBuildDate(value) {
 }
 
 // Resolves to the text, or '' when there is no build info (404, offline, damaged file): the About dialog then simply has no such line.
-export async function loadBuildDate() {
+export async function loadBuildDate({ signal } = {}) {
   try {
-    const response = await fetch('/build-info.json', { cache: 'no-cache', headers: { accept: 'application/json' } });
+    const response = await fetch('/build-info.json', { cache: 'no-cache', headers: { accept: 'application/json' }, signal });
     if (!response.ok) return '';
     return formatBuildDate((await response.json())?.builtAt);
   } catch {
