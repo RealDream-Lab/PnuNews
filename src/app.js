@@ -99,7 +99,7 @@ export function createApp({ pool, config, clock = Date.now, fetchImpl = fetch, s
   app.use('/api/admin', createAdminRouter({ pool, config, clock, uploadRoot: config.uploadDir, portalImporter, fetchImpl, smsBudget }));
   app.use('/api/reader', createReaderRouter({ pool, config, clock, ippanel, smsBudget }));
   app.use(createPublicRouter({ pool, config, clock, fetchImpl, staticAssets }));
-  app.use(createMediaRouter({ pool, uploadRoot: config.uploadDir }));
+  app.use(createMediaRouter({ pool, uploadRoot: config.uploadDir, config, clock }));
   if (staticAssets) app.use(createStaticMiddleware(staticAssets));
   app.use('/api', (request, response) => response.status(404).json({ error: 'مسیر پیدا نشد.' }));
   app.use((error, request, response, next) => {

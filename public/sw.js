@@ -1,18 +1,18 @@
-const CACHE_NAME = 'pnunews-shell-v0.1.171';
+const CACHE_NAME = 'pnunews-shell-v0.1.172';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/offline.html',
   '/icons/pnu-logo.v3.png',
-  '/reader/styles.v0.1.171.css',
-  '/reader/app.v0.1.171.js',
-  '/shared/theme.v0.1.171.js',
-  '/shared/dock.v0.1.171.js',
-  '/shared/live-plan.v0.1.171.js',
-  '/shared/quick-search.v0.1.171.js',
-  '/shared/bookmarks.v0.1.171.js',
-  '/shared/network-error.v0.1.171.js',
-  '/shared/prayer-card.v0.1.171.js',
+  '/reader/styles.v0.1.172.css',
+  '/reader/app.v0.1.172.js',
+  '/shared/theme.v0.1.172.js',
+  '/shared/dock.v0.1.172.js',
+  '/shared/live-plan.v0.1.172.js',
+  '/shared/quick-search.v0.1.172.js',
+  '/shared/bookmarks.v0.1.172.js',
+  '/shared/network-error.v0.1.172.js',
+  '/shared/prayer-card.v0.1.172.js',
   '/shared/praytime.v3.2.js',
   '/fonts/Vazirmatn-Regular.v1.woff2',
 
@@ -37,11 +37,15 @@ self.addEventListener('activate', (event) => {
     .map((key) => caches.delete(key)))).then(() => self.clients.claim()));
 });
 
+// A response marked private (the internal news of a colleague, their pictures) is never kept in any cache of this device: whoever uses
+// the device afterwards must not find it there.
+const isPrivate = (response) => /\b(private|no-store)\b/i.test(response.headers.get('Cache-Control') || '');
+
 function staleWhileRevalidate(request, cacheName, event) {
   const cachePromise = caches.open(cacheName);
   const update = cachePromise.then(async (cache) => {
     const response = await fetch(request);
-    if (response.ok) {
+    if (response.ok && !isPrivate(response)) {
       await cache.put(request, response.clone());
       if (cacheName === IMAGE_CACHE) {
         const keys = await cache.keys();
@@ -74,7 +78,7 @@ async function fetchFeedFresh(request) {
 }
 
 async function storeFeed(cache, key, response) {
-  if (!response.ok) return;
+  if (!response.ok || isPrivate(response)) return;
   await cache.put(key, response.clone());
   const keys = await cache.keys();
   await Promise.all(keys.slice(0, Math.max(0, keys.length - FEED_CACHE_MAX_ENTRIES)).map((old) => cache.delete(old)));
@@ -122,6 +126,8 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname === '/api/public/feed') {
     // Only the first page is ever cached; later pages (cursor) always come straight from the network.
     if (url.searchParams.has('cursor')) return;
+    // A colleague's feed holds internal news: straight to the network, never read from or written to a cache.
+    if (url.searchParams.has('colleague')) return;
     event.respondWith(handleFeed(request, url, event));
     return;
   }

@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v0.1.171.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.171.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.171.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.171.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.171.js';
+import { initDock } from '/shared/dock.v0.1.172.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.172.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.172.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.172.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.172.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -190,8 +190,37 @@ function categoryParams() {
 }
 
 // Query string part of the feed request that depends on the reader's choices.
+// A colleague (the server says so in /api/reader/me) also gets the internal news of their region in the same feed. The flag only makes
+// the request private for the service worker (which never keeps it); the server decides again on every request from the session.
+let colleagueViewer = false;
 function feedPreferenceParams() {
-  return { country: prefs.country ? '1' : '0', province: prefs.province ? '1' : '0', siblings: prefs.siblings ? '1' : '0' };
+  return { country: prefs.country ? '1' : '0', province: prefs.province ? '1' : '0', siblings: prefs.siblings ? '1' : '0', ...(colleagueViewer ? { colleague: '1' } : {}) };
+}
+
+// The first time a colleague is recognised on a device, the three switches for the news of other levels are turned off so that the page
+// stays on their own center; after that the stored choice is theirs and is never touched again. Returns true when something changed.
+const COLLEAGUE_DEFAULTS_KEY = 'pnu.colleague-defaults';
+function applyColleagueDefaults() {
+  try {
+    if (localStorage.getItem(COLLEAGUE_DEFAULTS_KEY)) return false;
+    localStorage.setItem(COLLEAGUE_DEFAULTS_KEY, '1');
+  } catch { return false; }
+  const changed = prefs.country || prefs.province || prefs.siblings;
+  prefs.country = false;
+  prefs.province = false;
+  prefs.siblings = false;
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {}
+  return changed;
+}
+
+// Called whenever the signed-in reader becomes known or changes. A change in what the feed may contain refreshes it once.
+function syncColleague(user) {
+  const was = colleagueViewer;
+  colleagueViewer = Boolean(user?.colleague);
+  let changed = was !== colleagueViewer;
+  if (colleagueViewer && applyColleagueDefaults()) changed = true;
+  if (changed && state.city && !state.newsId) resetFeed();
+  else if (changed) feedPrefsStale = true;
 }
 
 // The install / update cards float just above the footer, whatever its height is (the radio makes it taller on phones).
@@ -456,7 +485,7 @@ function cardMarkup(item, { featured = false } = {}) {
   </article>`;
   }
   const label = publisherLabel(item);
-  const badge = '';
+  const badge = item.audience === 'staff' ? '<span class="internal-label">داخلی</span>' : '';
   const category = label ? `<span class="card-kicker publisher-kicker" data-scope="${escapeHtml(item.scope.type)}">${escapeHtml(label)}</span>` : '';
   const urgent = item.is_urgent ? '<span class="urgent-label">فوری</span>' : '';
   const source = item.publisher_unit ? `<span class="card-source">${escapeHtml(item.publisher_unit)}</span><i aria-hidden="true"></i>` : '';
@@ -1034,7 +1063,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v0.1.171.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v0.1.172.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1474,7 +1503,8 @@ function renderNewsPage(item, initial) {
   // Two lines: the person, then the university unit (e.g. "دانشگاه پیام‌نور بیجار").
   const signatureParts = [item.publisher_name ? `<strong>${escapeHtml(item.publisher_name)}</strong>` : '', item.publisher_unit ? `<span>${escapeHtml(item.publisher_unit)}</span>` : ''].filter(Boolean);
   const signature = signatureParts.length ? `<p class="news-signature">${signatureParts.join('')}</p>` : '';
-  const category = item.category?.name ? `<span>${escapeHtml(item.category.name)}</span>` : '';
+  const internal = item.audience === 'staff' ? '<span class="internal-label">خبر داخلی همکاران</span>' : '';
+  const category = [internal, item.category?.name ? `<span>${escapeHtml(item.category.name)}</span>` : ''].join('');
   const date = new Date(item.published_at);
   const fullDate = `${dateFormatter.format(date)} — ${timeFormatter.format(date)}`;
   const cover = item.cover?.src ? `<div class="news-page-cover-frame">${placeholderMarkup(item.cover.dominant_color)}<img class="news-page-cover" referrerpolicy="no-referrer" src="${escapeHtml(item.cover.src)}" srcset="${escapeHtml(item.cover.srcset ?? '')}" sizes="(max-width: 790px) 100vw, 790px" width="${Number(item.cover.width) || 1280}" height="${Number(item.cover.height) || 720}" fetchpriority="high" alt="${escapeHtml(item.title)}"></div>` : '';
@@ -1739,7 +1769,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v0.1.171.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v0.1.172.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -1759,7 +1789,7 @@ function startBookmarkSync() {
         try { body = await response.json(); } catch { body = null; }
         return { status: response.status, body };
       },
-      onUnauthorized: () => { readerUser = null; syncAccountUi(); },
+      onUnauthorized: () => { readerUser = null; syncColleague(null); syncAccountUi(); },
       onMerged: () => hydrateSavedSnapshots(),
     });
     controller.start();
@@ -1838,6 +1868,7 @@ function syncAccountUi() {
       if (!settleAccountCheck()) return; // the timed-out request must not reveal a profile after the loading layer
       clearTimeout(deadline);
       readerUser = user;
+      syncColleague(user);
       syncAccountUi();
     }).catch(() => {
       clearTimeout(deadline);
@@ -1847,7 +1878,7 @@ function syncAccountUi() {
 }
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v0.1.171.js');
+  accountModule ??= import('/shared/reader-account.v0.1.172.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -1856,7 +1887,7 @@ accountButton.addEventListener('click', async () => {
       defaultUnitId: state.city?.id ?? null,
       authMethod: state.config?.reader?.auth_method === 'sms_receive' ? 'sms_receive' : 'sms_send', // missing or unknown: the original method
       showToast,
-      onUser: (user) => { readerUser = user; syncAccountUi(); },
+      onUser: (user) => { readerUser = user; syncColleague(user); syncAccountUi(); },
       onDisabled: () => { state.config = { ...state.config, reader: { ...state.config?.reader, signup_enabled: false } }; syncAccountUi(); },
       onMethod: (method) => { state.config = { ...state.config, reader: { ...state.config?.reader, auth_method: method } }; },
     });
@@ -2041,7 +2072,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v0.1.171.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v0.1.172.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -2685,7 +2716,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.171.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.172.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

@@ -694,3 +694,7 @@ html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 .news-card:hover,.pinned-card:hover,.account-card:hover{z-index:1;transform:translateY(-4px);box-shadow:var(--lift-shadow)}
 .pinned-strip{padding-top:.5rem;margin-top:-.4rem}
 }
+
+/* A small label on the internal news of colleagues (over a cover it is a light pill on the dark strip). */
+.internal-label{flex:none;display:inline-flex;align-items:center;padding:.08rem .5rem;border-radius:999px;background:var(--primary-soft,rgba(80,120,255,.16));color:var(--primary);font-size:.72rem;font-weight:700;line-height:1.6}
+.card-meta-overlay .internal-label{background:rgba(255,255,255,.2);color:#fff}

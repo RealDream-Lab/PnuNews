@@ -31,8 +31,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="مدیریت خبرها" />
     <meta name="application-name" content="مدیریت خبرها" />
-    <link rel="stylesheet" href="/dashboard/styles.v0.1.171.css" />
-    <script src="/shared/theme.v0.1.171.js"></script>
+    <link rel="stylesheet" href="/dashboard/styles.v0.1.172.css" />
+    <script src="/shared/theme.v0.1.172.js"></script>
     <title>مدیریت خبرها — اخبار پیام‌نور</title>
   </head>
   <body>
@@ -720,6 +720,30 @@
                       /><span>اطلاعیه</span></label
                     >
                   </div>
+                </div>
+                <div class="type-group">
+                  <span class="field-label">مخاطب</span>
+                  <div class="seg" role="radiogroup" aria-label="مخاطب خبر">
+                    <label class="seg-item"
+                      ><input
+                        type="radio"
+                        name="audience"
+                        value="public"
+                        checked
+                      /><span>عموم</span></label
+                    >
+                    <label class="seg-item"
+                      ><input
+                        type="radio"
+                        name="audience"
+                        value="staff"
+                      /><span>فقط همکاران</span></label
+                    >
+                  </div>
+                  <p class="card-hint">
+                    خبر «فقط همکاران» برای عموم نه دیده می‌شود و نه پیدا؛ همکارِ هر
+                    محدوده فقط خبر داخلی مرکز خودش، استان خودش و سازمان مرکزی را می‌بیند.
+                  </p>
                 </div>
                 <label
                   >دسته‌بندی<select name="category_id" required></select
@@ -1772,6 +1796,6 @@
       <div id="update-root"></div>
       <div id="install-root"></div>
     </div>
-    <script type="module" src="/dashboard/dashboard.v0.1.171.js"></script>
+    <script type="module" src="/dashboard/dashboard.v0.1.172.js"></script>
   </body>
 </html>
