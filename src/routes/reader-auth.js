@@ -330,7 +330,9 @@ export function createReaderRouter({ pool, config, clock = Date.now, ippanel, sm
   });
 
   // Not signed in is an ordinary answer here ({ user: null }), not an error: the reader asks once on every visit.
-  router.get('/me', authenticate, (request, response) => response.json({ user: request.reader }));
+  // `colleague`: the reader may see the internal news of their region (lib/colleague.js). The server decides this again on every request; the flag
+  // only tells the page to ask for the private version of the feed.
+  router.get('/me', authenticate, (request, response) => response.json({ user: request.reader ? { ...request.reader, colleague: Boolean(request.reader.staff) } : request.reader }));
 
   router.patch('/me', authenticate, async (request, response, next) => {
     try {

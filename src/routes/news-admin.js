@@ -1,6 +1,7 @@
 import express from 'express';
 import { appEvents, emitNewsPublished } from '../events.js';
 import { ensureDefaultCategory } from '../news/default-category.js';
+import { AUDIENCES } from '../lib/colleague.js';
 import { canAssignNews, canDeleteNews, canEditNews, canPublishTo, canViewNews, newsVisibilitySql } from '../auth/policy.js';
 import { normalizeNewsInput, sanitizeBodyHtml } from '../news/content.js';
 import { FLAG_LIFETIME_HOURS, flagsExpiredFor, flagsHaveExpired } from '../news/flag-expiry.js';
@@ -199,7 +200,7 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
       values.push(paged ? limit : limit + 1);
       const [items] = await pool.execute(
         `SELECT n.id, n.title, n.summary, n.category_id, n.news_type, n.status, n.published_at, n.expires_at,
-                n.is_pinned, n.is_urgent, n.view_count, n.origin_region_id, n.publisher_name,
+                n.is_pinned, n.is_urgent, n.audience, n.view_count, n.origin_region_id, n.publisher_name,
                 n.publisher_unit, n.source_url, n.created_by, n.updated_at, r.name AS origin_region_name,
                 r.type AS origin_region_type, c.name AS category_name,
                 creator.role AS creator_role, creator.full_name AS creator_name, dom.name AS creator_domain_name,
@@ -274,6 +275,8 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
     if (!categoryId && !wantsDefaultCategory) return response.status(400).json({ error: 'انتخاب دسته‌بندی الزامی است.' });
     const newsType = request.body?.news_type ?? 'news';
     if (!NEWS_TYPES.has(newsType)) return response.status(400).json({ error: 'نوع مطلب باید «خبر» یا «اطلاعیه» باشد.' });
+    const audience = request.body?.audience ?? 'public';
+    if (!AUDIENCES.includes(audience)) return response.status(400).json({ error: 'مخاطب خبر باید «عموم» یا «فقط همکاران» باشد.' });
     try {
       const regions = await loadRegions(pool);
       const targets = await validateTargets(pool, request.user, request.body?.targets ?? [], regions);
@@ -289,9 +292,9 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
       try {
         await connection.beginTransaction();
         const [result] = await connection.execute(
-          `INSERT INTO news (title, summary, body_html, search_text, category_id, news_type, origin_region_id, created_by, updated_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [content.title, content.summary, content.body_html, content.search_text, categoryId, newsType, request.user.region_id, request.user.id, request.user.id],
+          `INSERT INTO news (title, summary, body_html, search_text, category_id, news_type, audience, origin_region_id, created_by, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [content.title, content.summary, content.body_html, content.search_text, categoryId, newsType, audience, request.user.region_id, request.user.id, request.user.id],
         );
         newsId = result.insertId;
         await updateNewsTargets(connection, newsId, targets);
@@ -448,6 +451,10 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
       }
       const newsType = request.body?.news_type === undefined ? context.news.news_type : request.body.news_type;
       if (!NEWS_TYPES.has(newsType)) return response.status(400).json({ error: 'نوع مطلب باید «خبر» یا «اطلاعیه» باشد.' });
+      const audience = request.body?.audience === undefined ? (context.news.audience ?? 'public') : request.body.audience;
+      if (!AUDIENCES.includes(audience)) return response.status(400).json({ error: 'مخاطب خبر باید «عموم» یا «فقط همکاران» باشد.' });
+      // A news that came from the portal feed is always public (it is the university's own public article).
+      if (audience === 'staff' && context.news.source_hash) return response.status(400).json({ error: 'خبر دریافت‌شده از پورتال را نمی‌توان «فقط همکاران» کرد.' });
       let targets = null;
       if (request.body?.targets !== undefined) {
         const existingTargets = await loadTargets(pool, id);
@@ -460,12 +467,13 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
       try {
         await connection.beginTransaction();
         await connection.execute(
-          `UPDATE news SET title = ?, summary = ?, body_html = ?, search_text = ?, category_id = ?, news_type = ?, expires_at = ?, updated_by = ?
+          `UPDATE news SET title = ?, summary = ?, body_html = ?, search_text = ?, category_id = ?, news_type = ?, audience = ?, expires_at = ?, updated_by = ?
            WHERE id = ? AND deleted_at IS NULL`,
-          [content.title, content.summary, content.body_html, content.search_text, categoryId, newsType, expiresAt, request.user.id, id],
+          [content.title, content.summary, content.body_html, content.search_text, categoryId, newsType, audience, expiresAt, request.user.id, id],
         );
         if (targets) await updateNewsTargets(connection, id, targets);
-        await auditNews(connection, request.user.id, 'news.update', id, request, targets ? { target_ids: targets.map((target) => target.id) } : null);
+        const changes = { ...(targets ? { target_ids: targets.map((target) => target.id) } : {}), ...(audience !== (context.news.audience ?? 'public') ? { audience } : {}) };
+        await auditNews(connection, request.user.id, 'news.update', id, request, Object.keys(changes).length ? changes : null);
         await connection.commit();
       } catch (error) {
         await connection.rollback();

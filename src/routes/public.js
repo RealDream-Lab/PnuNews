@@ -7,6 +7,8 @@ import { createRateLimiter } from '../lib/ratelimit.js';
 import { normalizeBrandName } from '../lib/fa.js';
 import { fetchNowPlaying, makeRadioResolver, resolveNowPlayingUrl } from '../lib/nowplaying.js';
 import { sanitizeBodyHtml } from '../news/content.js';
+import { audienceVisibility, colleagueOrigins } from '../lib/colleague.js';
+import { readerAuth } from '../lib/reader-session.js';
 import { sortCategoriesByNewsCount } from '../news/category-order.js';
 
 const FEED_SCOPES = new Set(['all', 'country', 'province', 'city']);
@@ -92,6 +94,8 @@ function publicItem(row) {
     publisher_name: row.publisher_name,
     publisher_unit: row.publisher_unit,
     source_url: row.source_url || null,
+    // «staff»: an internal news (only a colleague is ever sent one); the card carries a «داخلی» label
+    audience: row.audience === 'staff' ? 'staff' : 'public',
     scope: { type: row.scope_type, id: Number(row.scope_region_id), name: row.scope_name },
     cover: image ? { ...image, dominant_color: row.cover_dominant_color, width: row.cover_width, height: row.cover_height } : (external ?? defaultCover(row.news_type)),
   };
@@ -164,29 +168,40 @@ async function feedRegionIds(pool, city, { country, province, siblings }) {
 
 // News the reader's center can see: published, already due, not deleted/expired, aimed at one of regionIds
 // (and, when a scope is chosen, also aimed at a region of that type). Shared by the feed and the category counts.
-function visibleNewsFilters(regionIds, scope) {
+// Only public news, unless `origins` (the region chain of a colleague, see lib/colleague.js) is given: then the internal news of those
+// regions is added, always (whatever the reader's own choices about national, provincial and sibling-center news are).
+function visibleNewsFilters(regionIds, scope, origins = null) {
   const marks = regionIds.map(() => '?').join(', ');
-  const filters = [
-    "n.status = 'published'",
-    'n.published_at <= UTC_TIMESTAMP()',
-    'n.deleted_at IS NULL',
-    '(n.expires_at IS NULL OR n.expires_at > UTC_TIMESTAMP())',
-    `EXISTS (SELECT 1 FROM news_targets visible_target WHERE visible_target.news_id = n.id AND visible_target.region_id IN (${marks}))`,
-  ];
-  const values = [...regionIds];
+  const publicParts = [`EXISTS (SELECT 1 FROM news_targets visible_target WHERE visible_target.news_id = n.id AND visible_target.region_id IN (${marks}))`];
+  const publicValues = [...regionIds];
   if (scope !== 'all') {
-    filters.push(`EXISTS (
+    publicParts.push(`EXISTS (
       SELECT 1 FROM news_targets scope_target JOIN regions scope_region ON scope_region.id = scope_target.region_id
       WHERE scope_target.news_id = n.id AND scope_region.type = ?
     )`);
-    values.push(scope);
+    publicValues.push(scope);
   }
-  return { filters, values };
+  // the scope tab of an internal news is the type of the region that published it
+  const staffScope = scope === 'all' ? {} : {
+    staffExtraSql: 'EXISTS (SELECT 1 FROM regions origin_scope WHERE origin_scope.id = n.origin_region_id AND origin_scope.type = ?)',
+    staffExtraValues: [scope],
+  };
+  const { sql: branch, values } = audienceVisibility(origins, publicParts.join(' AND '), publicValues, staffScope);
+  return {
+    filters: [
+      "n.status = 'published'",
+      'n.published_at <= UTC_TIMESTAMP()',
+      'n.deleted_at IS NULL',
+      '(n.expires_at IS NULL OR n.expires_at > UTC_TIMESTAMP())',
+      branch,
+    ],
+    values,
+  };
 }
 
 // Active categories that have at least one visible news item for this reader, with that count.
-async function visibleCategoryCounts(pool, regionIds, scope) {
-  const { filters, values } = visibleNewsFilters(regionIds, scope);
+async function visibleCategoryCounts(pool, regionIds, scope, origins = null) {
+  const { filters, values } = visibleNewsFilters(regionIds, scope, origins);
   const [rows] = await pool.execute(
     `SELECT c.id, c.name, COUNT(*) AS news_count
      FROM news n JOIN categories c ON c.id = n.category_id AND c.is_active = 1
@@ -197,9 +212,9 @@ async function visibleCategoryCounts(pool, regionIds, scope) {
   return sortCategoriesByNewsCount(rows).map((row) => ({ id: Number(row.id), name: row.name, news_count: Number(row.news_count) || 0 }));
 }
 
-async function feedRows(pool, city, { scope, cursor, limit, regionIds, categoryId = null, pinned = false }) {
+async function feedRows(pool, city, { scope, cursor, limit, regionIds, categoryId = null, pinned = false, origins = null }) {
   const marks = regionIds.map(() => '?').join(', ');
-  const { filters, values } = visibleNewsFilters(regionIds, scope);
+  const { filters, values } = visibleNewsFilters(regionIds, scope, origins);
   if (categoryId) {
     filters.push('n.category_id = ?');
     values.push(categoryId);
@@ -214,10 +229,11 @@ async function feedRows(pool, city, { scope, cursor, limit, regionIds, categoryI
     `SELECT n.id, n.title, n.summary, n.news_type, n.category_id, c.name AS category_name,
             n.published_at, n.expires_at, n.is_pinned, n.is_urgent, n.view_count,
             n.publisher_name, n.publisher_unit, n.source_url,
-            n.source_image_url, cover.stored_name AS cover_stored_name, cover.width AS cover_width,
+            n.source_image_url, n.audience, cover.stored_name AS cover_stored_name, cover.width AS cover_width,
             cover.height AS cover_height, cover.dominant_color AS cover_dominant_color,
-            matched.id AS scope_region_id, matched.type AS scope_type, matched.name AS scope_name
+            COALESCE(matched.id, origin.id) AS scope_region_id, COALESCE(matched.type, origin.type) AS scope_type, COALESCE(matched.name, origin.name) AS scope_name
      FROM news n
+     LEFT JOIN regions origin ON origin.id = n.origin_region_id
      LEFT JOIN categories c ON c.id = n.category_id
      LEFT JOIN attachments cover ON cover.id = n.cover_attachment_id
      LEFT JOIN regions matched ON matched.id = (
@@ -275,12 +291,12 @@ function makeHtmlShell({ title, summary, image, canonical, siteTitle }) {
 ${imageMeta}
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(summary)}">
-<link rel="stylesheet" href="/reader/styles.v0.1.171.css">
-<script src="/shared/theme.v0.1.171.js"></script>
+<link rel="stylesheet" href="/reader/styles.v0.1.172.css">
+<script src="/shared/theme.v0.1.172.js"></script>
 </head>
 <body>
 <main id="app" class="reader-app"><header class="site-header"><a href="/">${escapeHtml(siteTitle)}</a></header><article class="news-page"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(summary)}</p><p>برای مشاهدهٔ کامل خبر، برنامهٔ مرورگر خود را به‌روز کنید.</p></article></main>
-<script type="module" src="/reader/app.v0.1.171.js"></script>
+<script type="module" src="/reader/app.v0.1.172.js"></script>
 </body>
 </html>`;
 }
@@ -293,6 +309,15 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
   // use up the 120 requests the rest of the public API (config, news, categories) shares, and its answers are cached.
   const feedRateLimit = createRateLimiter({ limit: 300, windowMs: 60_000, clock });
   const isFeedRequest = (request) => request.method === 'GET' && request.originalUrl.split('?')[0] === '/api/public/feed';
+  // Who is looking: null for everyone, or the region chain of a colleague (lib/colleague.js). A colleague's answers are never cached for
+  // others (the cache key carries the chain) and are sent `private, no-store`, so no shared cache and no service worker keeps them.
+  const authenticateReader = readerAuth({ pool, config, clock });
+  async function viewerOrigins(request, response) {
+    await new Promise((resolve, reject) => { authenticateReader(request, response, (error) => (error ? reject(error) : resolve())); });
+    return colleagueOrigins(pool, request.reader);
+  }
+  const viewerKey = (origins) => (origins ? `:c${origins.join('-')}` : '');
+  const cacheControl = (origins, shared) => (origins ? 'private, no-store' : shared);
   const viewDedupe = new Map();
   // One view per news and visitor address in half an hour (a refresh or a second tap is not another reader). True when counted.
   async function countView(id, request) {
@@ -426,12 +451,13 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
     try {
       const city = await loadVisibleCity(pool, cityId);
       if (!city) return response.status(400).json({ error: 'مرکز دانشگاهی انتخاب‌شده در دسترس نیست.' });
-      const key = `categories:${cityId}:${scope}:${Number(flags.country)}${Number(flags.province)}${Number(flags.siblings)}`;
+      const origins = await viewerOrigins(request, response);
+      const key = `categories:${cityId}:${scope}:${Number(flags.country)}${Number(flags.province)}${Number(flags.siblings)}${viewerKey(origins)}`;
       const result = await cache.get(key, async () => {
         const regionIds = await feedRegionIds(pool, city, flags);
-        return { categories: await visibleCategoryCounts(pool, regionIds, scope) };
+        return { categories: await visibleCategoryCounts(pool, regionIds, scope, origins) };
       });
-      response.setHeader('Cache-Control', 'public, max-age=15');
+      response.setHeader('Cache-Control', cacheControl(origins, 'public, max-age=15'));
       return response.json(result);
     } catch (error) {
       return next(error);
@@ -460,12 +486,13 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
     try {
       const city = await loadVisibleCity(pool, cityId);
       if (!city) return response.status(400).json({ error: 'مرکز دانشگاهی انتخاب‌شده در دسترس نیست.' });
-      const key = `feed:${cityId}:${scope}:${categoryId ?? 0}:${Number(flags.country)}${Number(flags.province)}${Number(flags.siblings)}:${requestedLimit}:${request.query.cursor ?? ''}`;
+      const origins = await viewerOrigins(request, response);
+      const key = `feed:${cityId}:${scope}:${categoryId ?? 0}:${Number(flags.country)}${Number(flags.province)}${Number(flags.siblings)}:${requestedLimit}:${request.query.cursor ?? ''}${viewerKey(origins)}`;
       const result = await cache.get(key, async () => {
         const regionIds = await feedRegionIds(pool, city, flags);
         const [rows, pinnedRows] = await Promise.all([
-          feedRows(pool, city, { scope, cursor, limit: requestedLimit, regionIds, categoryId }),
-          cursor ? Promise.resolve([]) : feedRows(pool, city, { scope, cursor: null, limit: 6, regionIds, categoryId, pinned: true }),
+          feedRows(pool, city, { scope, cursor, limit: requestedLimit, regionIds, categoryId, origins }),
+          cursor ? Promise.resolve([]) : feedRows(pool, city, { scope, cursor: null, limit: 6, regionIds, categoryId, pinned: true, origins }),
         ]);
         const hasMore = rows.length > requestedLimit;
         const items = rows.slice(0, requestedLimit).map(publicItem);
@@ -475,7 +502,7 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
           ...(cursor ? {} : { pinned: pinnedRows.map(publicItem) }),
         };
       });
-      response.setHeader('Cache-Control', 'public, max-age=15');
+      response.setHeader('Cache-Control', cacheControl(origins, 'public, max-age=15'));
       return response.json(result);
     } catch (error) {
       return next(error);
@@ -488,25 +515,27 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
     const ids = [...new Set(String(request.query.ids ?? '').split(',').map((part) => idValue(part.trim())).filter(Boolean))];
     if (!ids.length || ids.length > 40) return response.status(400).json({ error: 'فهرست خبرها معتبر نیست.' });
     try {
+      const origins = await viewerOrigins(request, response);
+      const visible = audienceVisibility(origins, 'EXISTS (SELECT 1 FROM news_targets target WHERE target.news_id = n.id)');
       const [rows] = await pool.query(
-        `SELECT n.id, n.title, n.summary, n.news_type, n.published_at, n.publisher_unit, n.source_url, n.source_image_url,
+        `SELECT n.id, n.title, n.summary, n.news_type, n.published_at, n.publisher_unit, n.source_url, n.source_image_url, n.audience,
                 cover.stored_name AS cover_stored_name, cover.dominant_color AS cover_dominant_color
          FROM news n LEFT JOIN attachments cover ON cover.id = n.cover_attachment_id
          WHERE n.id IN (?) AND n.status = 'published' AND n.published_at <= UTC_TIMESTAMP()
            AND n.deleted_at IS NULL AND (n.expires_at IS NULL OR n.expires_at > UTC_TIMESTAMP())
-           AND EXISTS (SELECT 1 FROM news_targets target WHERE target.news_id = n.id)`,
-        [ids],
+           AND ${visible.sql}`,
+        [ids, ...visible.values],
       );
       const items = rows.map((row) => {
         const image = imageUrls(row.cover_stored_name);
         const external = !image && row.source_image_url ? { src: row.source_image_url, srcset: '', external: true } : null;
         return {
           id: Number(row.id), title: row.title, summary: row.summary, published_at: row.published_at.toISOString(),
-          publisher_unit: row.publisher_unit, source_url: row.source_url || null,
+          publisher_unit: row.publisher_unit, source_url: row.source_url || null, audience: row.audience === 'staff' ? 'staff' : 'public',
           cover: image ? { ...image, dominant_color: row.cover_dominant_color } : (external ?? defaultCover(row.news_type)),
         };
       });
-      response.setHeader('Cache-Control', 'public, max-age=30');
+      response.setHeader('Cache-Control', cacheControl(origins, 'public, max-age=30'));
       return response.json({ items });
     } catch (error) {
       return next(error);
@@ -517,18 +546,21 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
     const id = idValue(request.params.id);
     if (!id) return response.status(404).json({ error: 'خبر پیدا نشد.' });
     try {
+      // An internal news is «not found» for anyone who is not a colleague of its region: the answer never says that it exists.
+      const origins = await viewerOrigins(request, response);
+      const visible = audienceVisibility(origins, 'EXISTS (SELECT 1 FROM news_targets target WHERE target.news_id = n.id)');
       const [rows] = await pool.execute(
         `SELECT n.id, n.title, n.summary, n.body_html, n.news_type, n.category_id, c.name AS category_name,
-                n.published_at, n.expires_at, n.is_pinned, n.is_urgent, n.view_count,
+                n.published_at, n.expires_at, n.is_pinned, n.is_urgent, n.view_count, n.audience,
                 n.publisher_name, n.publisher_unit, n.source_url, n.source_image_url, n.cover_attachment_id,
                 settings.v AS byline_show_person
          FROM news n LEFT JOIN categories c ON c.id = n.category_id
          LEFT JOIN settings ON settings.k = 'byline_show_person'
          WHERE n.id = ? AND n.status = 'published' AND n.published_at <= UTC_TIMESTAMP()
            AND n.deleted_at IS NULL AND (n.expires_at IS NULL OR n.expires_at > UTC_TIMESTAMP())
-           AND EXISTS (SELECT 1 FROM news_targets target WHERE target.news_id = n.id)
+           AND ${visible.sql}
          LIMIT 1`,
-        [id],
+        [id, ...visible.values],
       );
       const news = rows[0];
       if (!news) return response.status(404).json({ error: 'خبر پیدا نشد.' });
@@ -553,9 +585,10 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
         publisher_name: news.publisher_name,
         publisher_unit: news.publisher_unit,
       };
+      if (origins) response.setHeader('Cache-Control', 'private, no-store');
       return response.json({
         item: {
-          id: Number(news.id), title: news.title, summary: news.summary,
+          id: Number(news.id), title: news.title, summary: news.summary, audience: news.audience === 'staff' ? 'staff' : 'public',
           news_type: news.news_type === 'announcement' ? 'announcement' : 'news',
           body_html: sanitizeBodyHtml(news.body_html, { brand: true }),
           source_url: news.source_url || null,
@@ -586,7 +619,7 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
     try {
       const [rows] = await pool.execute(
         `SELECT n.view_count, n.source_url FROM news n
-         WHERE n.id = ? AND n.status = 'published' AND n.published_at <= UTC_TIMESTAMP()
+         WHERE n.id = ? AND n.audience = 'public' AND n.status = 'published' AND n.published_at <= UTC_TIMESTAMP()
            AND n.deleted_at IS NULL AND (n.expires_at IS NULL OR n.expires_at > UTC_TIMESTAMP())
            AND EXISTS (SELECT 1 FROM news_targets target WHERE target.news_id = n.id)
          LIMIT 1`,
@@ -644,14 +677,31 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
          FROM news n
          LEFT JOIN attachments cover ON cover.id = n.cover_attachment_id
          LEFT JOIN settings ON settings.k = 'site_title'
-         WHERE n.id = ? AND n.status = 'published' AND n.published_at <= UTC_TIMESTAMP()
+         WHERE n.id = ? AND n.audience = 'public' AND n.status = 'published' AND n.published_at <= UTC_TIMESTAMP()
            AND n.deleted_at IS NULL AND (n.expires_at IS NULL OR n.expires_at > UTC_TIMESTAMP())
            AND EXISTS (SELECT 1 FROM news_targets target WHERE target.news_id = n.id)
          LIMIT 1`,
         [id],
       );
       const news = rows[0];
-      if (!news) return response.status(404).type('text/plain').send('خبر پیدا نشد.');
+      if (!news) {
+        // An internal news is shared as a plain link too: a colleague of its region gets the app (which then asks for it with their
+        // session), without any title, summary or picture in the page itself; everybody else gets the same «not found» as for any missing news.
+        const origins = await viewerOrigins(request, response);
+        if (origins) {
+          const [internal] = await pool.execute(
+            `SELECT 1 FROM news n WHERE n.id = ? AND n.audience = 'staff' AND n.origin_region_id IN (${origins.map(() => '?').join(', ')})
+               AND n.status = 'published' AND n.published_at <= UTC_TIMESTAMP() AND n.deleted_at IS NULL LIMIT 1`,
+            [id, ...origins],
+          );
+          const shell = staticAssets?.get('/index.html')?.body.toString('utf8');
+          if (internal.length && shell) {
+            response.setHeader('Cache-Control', 'private, no-store');
+            return response.type('html').send(shell);
+          }
+        }
+        return response.status(404).type('text/plain').send('خبر پیدا نشد.');
+      }
       const title = normalizeBrandName(plainString(news.title, 240));
       const summary = normalizeBrandName(plainString(news.summary, 600));
       const imagePath = imageUrls(news.stored_name)?.src ?? defaultCover(news.news_type).src;

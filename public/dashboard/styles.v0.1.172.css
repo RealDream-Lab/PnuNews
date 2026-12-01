@@ -494,3 +494,5 @@ html select:not([multiple]){padding-inline-start:.8rem}
 .reader-edit-field[hidden]{display:none}
 .reader-edit-check{display:flex;align-items:center;gap:.5rem;margin:0 0 .8rem;font-size:.9rem}
 .reader-edit-form .form-error{margin:0 0 .8rem}
+
+.internal-label{display:inline-flex;margin-inline-start:.4rem;padding:.05rem .5rem;border-radius:999px;background:var(--primary-soft);color:var(--primary);font-size:.72rem;font-weight:700}

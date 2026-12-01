@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v0.1.171.js";
+import { initRichEditor } from "/shared/rich-editor.v0.1.172.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -907,7 +907,7 @@ function renderNewsTable(items) {
     <td><strong>${escapeHtml(item.title)}</strong>${item.source_url ? ' <span class="auto-badge">خودکار</span>' : ""}${item.creator_domain_name ? ` <span class="auto-badge">${escapeHtml(item.creator_domain_name)}</span>` : ""}<br><small>${escapeHtml(item.summary || "")}</small></td>
     <td>${escapeHtml(item.origin_region_name)}<br><small>${escapeHtml(scopeLabel(item.targets))}</small></td>
     <td>${escapeHtml(item.category_name || "—")}</td>
-    <td><span class="status-badge ${escapeHtml(item.status)}">${statusLabel(item.status)}</span><span class="urgent-label" data-urgent-for="${Number(item.id)}"${item.is_urgent ? "" : " hidden"}> · فوری</span></td>
+    <td><span class="status-badge ${escapeHtml(item.status)}">${statusLabel(item.status)}</span><span class="urgent-label" data-urgent-for="${Number(item.id)}"${item.is_urgent ? "" : " hidden"}> · فوری</span>${item.audience === "staff" ? '<span class="internal-label">فقط همکاران</span>' : ""}</td>
     <td>${faDigits.format(item.view_count)}</td><td>${formatDate(item.updated_at)}</td>
     <td><div class="compact-actions">${flagButtons(item)}<button class="mini-button" type="button" data-action="edit-news" data-id="${Number(item.id)}">${item.source_url && !FEED_ROLES.includes(state.user.role) ? "مشاهده" : "بازکردن"}</button></div></td>
   </tr>`,
@@ -1212,6 +1212,7 @@ function editorSnapshot() {
     body: document.getElementById("editor-body").innerHTML,
     category: form.elements.category_id.value,
     type: form.elements.news_type.value,
+    audience: form.elements.audience.value,
     pinned: form.elements.is_pinned.checked,
     urgent: form.elements.is_urgent.checked,
     mode: form.elements.schedule_mode.value,
@@ -1279,6 +1280,7 @@ function resetEditor() {
   });
   form.querySelector('input[name="schedule_mode"][value="now"]').checked = true;
   form.querySelector('input[name="news_type"][value="news"]').checked = true;
+  form.querySelector('input[name="audience"][value="public"]').checked = true;
   document.getElementById("editor-media").open = false;
   document.getElementById("editor-more").open = false;
   resetUploads();
@@ -1311,6 +1313,9 @@ async function openEditor(id) {
     setCategoryOptions(item.category_id);
     form.querySelector(
       `input[name="news_type"][value="${item.news_type === "announcement" ? "announcement" : "news"}"]`,
+    ).checked = true;
+    form.querySelector(
+      `input[name="audience"][value="${item.audience === "staff" ? "staff" : "public"}"]`,
     ).checked = true;
     renderTargetPicker(
       "editor-target-fieldset",
@@ -1416,6 +1421,7 @@ function editorPayload() {
       form.elements.news_type.value === "announcement"
         ? "announcement"
         : "news",
+    audience: form.elements.audience.value === "staff" ? "staff" : "public",
     targets: requireTargets("editor-target-fieldset"),
     expires_at: state.newsDates.expires_at,
   };
