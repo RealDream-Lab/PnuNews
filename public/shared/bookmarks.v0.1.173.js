@@ -43,6 +43,8 @@ export function cleanSnap(snap) {
     unit: text(snap?.unit, 120),
     sourceUrl: addressText(snap?.sourceUrl, { secureOnly: true }),
     link: LINKS.has(snap?.link) ? snap.link : '',
+    // an internal news (colleagues only): the page removes these from the device when the reader stops being a colleague
+    audience: snap?.audience === 'staff' ? 'staff' : '',
   };
   return Object.fromEntries(Object.entries(clean).filter(([, value]) => value));
 }
@@ -58,6 +60,7 @@ export function snapFromItem(item) {
     publishedAt: item?.published_at,
     unit: item?.publisher_unit,
     sourceUrl: item?.source_url,
+    audience: item?.audience,
   });
 }
 

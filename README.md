@@ -37,3 +37,5 @@ npm run dev
 - [`docs/PROGRESS.md`](docs/PROGRESS.md): milestoneها و کارهای باقی‌مانده
 - [`docs/QA-READER-ACCOUNTS.md`](docs/QA-READER-ACCOUNTS.md): چک‌لیست دستی حساب خوانندگان
 - [`docs/INBOUND-SMS-LOGIN.md`](docs/INBOUND-SMS-LOGIN.md): ورود با پیامکِ ارسالی از طرف خواننده (وب‌هوک ippanel)
+
+کانال اختصاصی همکاران (خبر «فقط همکاران»، فهرست شمارهٔ همکاران با CSV، درخواست و تأیید، ترک و اخراج) در [`docs/COLLEAGUES.md`](docs/COLLEAGUES.md) توضیح داده شده است.

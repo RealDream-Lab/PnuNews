@@ -273,5 +273,5 @@ test('the page: a colleague is recognised from the server, the three level switc
   assert.match(app, /const badge = item\.audience === 'staff' \? '<span class="internal-label">داخلی<\/span>' : '';/);
   assert.equal((app.match(/syncColleague\(/g) ?? []).length, 4, 'defined once and called when the reader becomes known, changes or is gone');
   const reader = read('src/routes/reader-auth.js');
-  assert.match(reader, /colleague: Boolean\(request\.reader\.staff\)/);
+  assert.match(reader, /const decorate = async \(user\) => \(\{ \.\.\.user, colleague: Boolean\(await colleagueOrigins\(pool, user\)\) \}\);/);
 });

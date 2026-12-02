@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v0.1.172.js";
+import { initRichEditor } from "/shared/rich-editor.v0.1.173.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -703,6 +703,188 @@ function applyCalendarDate() {
 
 const FEED_ROLES = ["super_admin", "country_admin"];
 
+
+// ---- همکاران: فهرست، بارگذاری CSV، درخواست‌ها ----
+const COLLEAGUE_STATUS = { active: "فعال", left: "ترک کرده", removed: "اخراج‌شده" };
+const COLLEAGUE_REPORT = [
+  ["new", "جدید"],
+  ["duplicate", "تکراری (از قبل هست)"],
+  ["left", "خودشان ترک کرده‌اند"],
+  ["removed", "اخراج‌شده"],
+  ["elsewhere", "در محل دیگر ثبت‌اند"],
+  ["invalid", "ردیف نامعتبر"],
+];
+// +989121234567 → ۰۹۱۲۱۲۳۴۵۶۷ (the number as a person writes it)
+const phoneText = (phone) => String(phone ?? "").replace(/^\+98/, "0").replace(/\d/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[digit]);
+const colleagues = { csv: "", regions: [], page: 1, ready: false, newCount: 0 };
+
+// A CSV saved by a Persian Excel is often not UTF-8 (Windows-1256): try UTF-8 strictly, then the Windows one.
+async function readCsvFile(file) {
+  const bytes = await file.arrayBuffer();
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1256").decode(bytes);
+  }
+}
+
+async function loadColleagues() {
+  if (!colleagues.ready) {
+    colleagues.regions = (await api("/api/admin/colleagues/regions")).regions;
+    document.getElementById("colleagues-region").innerHTML = colleagues.regions
+      .map((region) => `<option value="${Number(region.id)}">${escapeHtml(region.name)}</option>`)
+      .join("");
+    colleagues.ready = true;
+  }
+  await Promise.all([loadColleagueRequests(), loadColleagueList(1)]);
+}
+
+function renderColleaguePreview(result) {
+  const target = document.getElementById("colleagues-preview");
+  const rows = COLLEAGUE_REPORT.filter(([key]) => result.report[key] > 0)
+    .map(([key, label]) => `<li><strong>${faDigits.format(result.report[key])}</strong> ${label}</li>`)
+    .join("");
+  const issues = result.issues
+    .slice(0, 30)
+    .map((issue) => `<li>${issue.line ? `ردیف ${faDigits.format(issue.line)}: ` : ""}${escapeHtml(issue.reason)}</li>`)
+    .join("");
+  target.innerHTML = `<p>${faDigits.format(result.total)} ردیف خوانده شد:</p><ul class="colleague-report">${rows || "<li>هیچ ردیف معتبری پیدا نشد.</li>"}</ul>${issues ? `<details><summary>مشکل‌ها و ردیف‌های ثبت‌نشده</summary><ul class="colleague-issues">${issues}</ul></details>` : ""}`;
+  colleagues.newCount = result.report.new;
+  document.getElementById("colleagues-commit").disabled = result.report.new === 0;
+}
+
+async function previewColleagueFile() {
+  const file = document.getElementById("colleagues-file").files?.[0];
+  const target = document.getElementById("colleagues-preview");
+  colleagues.csv = "";
+  document.getElementById("colleagues-commit").disabled = true;
+  if (!file) { target.innerHTML = ""; return; }
+  if (file.size > 400_000) { target.innerHTML = '<p class="portal-status is-error">فایل بزرگ‌تر از حد مجاز است.</p>'; return; }
+  try {
+    colleagues.csv = await readCsvFile(file);
+    const result = await api("/api/admin/colleagues/import", {
+      method: "POST",
+      body: { region_id: Number(document.getElementById("colleagues-region").value), csv: colleagues.csv, commit: false },
+    });
+    renderColleaguePreview(result);
+  } catch (error) {
+    target.innerHTML = `<p class="portal-status is-error">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+async function commitColleagueFile() {
+  const regionSelect = document.getElementById("colleagues-region");
+  const regionName = regionSelect.selectedOptions[0]?.textContent ?? "";
+  const sure = await confirmDialog({
+    title: "ثبت همکاران جدید",
+    text: `${faDigits.format(colleagues.newCount)} همکار جدید در «${regionName}» ثبت می‌شود و با ورود با شمارهٔ خودشان خبرهای داخلی را می‌بینند. ادامه می‌دهید؟`,
+    confirmText: "ثبت",
+    cancelText: "انصراف",
+  });
+  if (!sure) return;
+  const button = document.getElementById("colleagues-commit");
+  button.disabled = true;
+  try {
+    const result = await api("/api/admin/colleagues/import", {
+      method: "POST",
+      body: { region_id: Number(regionSelect.value), csv: colleagues.csv, commit: true },
+    });
+    showToast(`${faDigits.format(result.report.new)} همکار ثبت شد.`);
+    document.getElementById("colleagues-file").value = "";
+    document.getElementById("colleagues-preview").innerHTML = "";
+    colleagues.csv = "";
+    await loadColleagueList(1);
+  } catch (error) {
+    showToast(error.message);
+    button.disabled = false;
+  }
+}
+
+async function loadColleagueList(page = colleagues.page) {
+  colleagues.page = page;
+  const params = new URLSearchParams({ page: String(page) });
+  const q = document.getElementById("colleagues-search").value.trim();
+  const status = document.getElementById("colleagues-status").value;
+  if (q) params.set("q", q);
+  if (status) params.set("status", status);
+  const data = await api(`/api/admin/colleagues?${params}`);
+  const banner = document.getElementById("colleagues-banner");
+  banner.hidden = data.pending === 0;
+  banner.textContent = data.pending ? `${faDigits.format(data.pending)} درخواست همکاری منتظر پاسخ شماست.` : "";
+  document.getElementById("colleagues-list").innerHTML = data.items.length
+    ? `<div class="colleague-rows">${data.items
+        .map(
+          (item) => `<article class="compact-item" data-member="${Number(item.id)}"><div class="compact-item-main"><strong>${escapeHtml(item.first_name)} ${escapeHtml(item.last_name)}</strong><small><bdi dir="ltr">${escapeHtml(phoneText(item.phone))}</bdi> · ${escapeHtml(item.region_name)} · ${COLLEAGUE_STATUS[item.status] ?? ""}${item.position ? ` · ${escapeHtml(item.position)}` : ""}</small></div><div class="compact-actions">${
+            item.status === "active"
+              ? `<button class="mini-button" type="button" data-colleague-action="kick" data-id="${Number(item.id)}">اخراج</button>`
+              : `<button class="mini-button" type="button" data-colleague-action="restore" data-id="${Number(item.id)}">بازگرداندن</button>`
+          }<button class="mini-button" type="button" data-colleague-action="delete" data-id="${Number(item.id)}">حذف از فهرست</button></div></article>`,
+        )
+        .join("")}</div>`
+    : '<p class="empty-panel">هنوز همکاری در فهرست نیست.</p>';
+  const pages = Math.max(1, Math.ceil(data.total / data.page_size));
+  document.getElementById("colleagues-pager").innerHTML = pages > 1
+    ? `<button class="mini-button" type="button" data-colleague-page="${page - 1}" ${page <= 1 ? "disabled" : ""}>قبلی</button><span>${faDigits.format(page)} از ${faDigits.format(pages)}</span><button class="mini-button" type="button" data-colleague-page="${page + 1}" ${page >= pages ? "disabled" : ""}>بعدی</button>`
+    : "";
+}
+
+async function loadColleagueRequests() {
+  const data = await api("/api/admin/colleagues/requests?status=pending");
+  document.getElementById("colleagues-requests").innerHTML = data.items.length
+    ? data.items
+        .map(
+          (item) => `<article class="compact-item" data-request="${Number(item.id)}"><div class="compact-item-main"><strong>${escapeHtml(item.first_name)} ${escapeHtml(item.last_name)}</strong><small><bdi dir="ltr">${escapeHtml(phoneText(item.phone))}</bdi> · ${escapeHtml(item.region_name)}${item.position ? ` · ${escapeHtml(item.position)}` : ""} · ${formatDate(new Date(item.created_at))}</small></div><div class="compact-actions"><button class="mini-button" type="button" data-request-action="approve" data-id="${Number(item.id)}">تأیید</button><button class="mini-button" type="button" data-request-action="reject" data-id="${Number(item.id)}">رد</button></div></article>`,
+        )
+        .join("")
+    : '<p class="empty-panel">درخواست بازی نیست.</p>';
+}
+
+function initColleagues() {
+  document.getElementById("colleagues-file").addEventListener("change", previewColleagueFile);
+  document.getElementById("colleagues-region").addEventListener("change", previewColleagueFile);
+  document.getElementById("colleagues-commit").addEventListener("click", commitColleagueFile);
+  let timer = 0;
+  document.getElementById("colleagues-search").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => loadColleagueList(1), 300); });
+  document.getElementById("colleagues-status").addEventListener("change", () => loadColleagueList(1));
+  document.getElementById("colleagues-pager").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-colleague-page]");
+    if (button && !button.disabled) loadColleagueList(Number(button.dataset.colleaguePage));
+  });
+  document.getElementById("colleagues-list").addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-colleague-action]");
+    if (!button) return;
+    const id = Number(button.dataset.id);
+    const action = button.dataset.colleagueAction;
+    const texts = {
+      kick: ["اخراج از کانال", "دسترسی این همکار به خبرهای داخلی همین لحظه قطع و خبرهای داخلی ذخیره‌شده‌اش پاک می‌شود. فقط شما یا مدیر ارشد می‌توانید او را برگردانید. ادامه می‌دهید؟", "اخراج"],
+      delete: ["حذف از فهرست", "این شماره از فهرست حذف می‌شود و دسترسی‌اش قطع می‌شود. ادامه می‌دهید؟", "حذف"],
+    };
+    if (texts[action]) {
+      const [title, text, confirmText] = texts[action];
+      if (!(await confirmDialog({ title, text, tone: "danger", confirmText, cancelText: "انصراف" }))) return;
+    }
+    try {
+      await api(`/api/admin/colleagues/${id}${action === "delete" ? "" : `/${action}`}`, { method: action === "delete" ? "DELETE" : "POST", body: action === "delete" ? undefined : {} });
+      await loadColleagueList();
+    } catch (error) {
+      showToast(error.message);
+    }
+  });
+  document.getElementById("colleagues-requests").addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-request-action]");
+    if (!button) return;
+    const action = button.dataset.requestAction;
+    const id = Number(button.dataset.id);
+    if (action === "reject" && !(await confirmDialog({ title: "رد درخواست", text: "درخواست رد می‌شود و تا یک هفته نمی‌تواند دوباره درخواست بدهد.", tone: "danger", confirmText: "رد", cancelText: "انصراف" }))) return;
+    try {
+      await api(`/api/admin/colleagues/requests/${id}/${action}`, { method: "POST", body: {} });
+      await Promise.all([loadColleagueRequests(), loadColleagueList()]);
+    } catch (error) {
+      showToast(error.message);
+    }
+  });
+}
+
 function goToView(view) {
   // «مراکز و واحدها» and «مدیریت کاربران» are one page now.
   if (view === "regions") view = "users";
@@ -710,7 +892,7 @@ function goToView(view) {
   if (view === "readers" && state.user?.role !== "super_admin") view = "dashboard";
   // Domain users manage nobody and have no event log.
   if (
-    (view === "users" || view === "audit") &&
+    (view === "users" || view === "audit" || view === "colleagues") &&
     !USERS_VIEW_ROLES.includes(state.user?.role)
   )
     view = "dashboard";
@@ -747,6 +929,7 @@ function goToView(view) {
   else if (actualView === "users") loadStructure();
   else if (actualView === "categories") loadCategories();
   else if (actualView === "domains") loadDomains();
+  else if (actualView === "colleagues") loadColleagues();
   else if (actualView === "readers") loadReaders();
   else if (actualView === "settings") loadSettings();
   else if (actualView === "audit") loadAudit(1);
@@ -4392,6 +4575,7 @@ function bindEvents() {
   document
     .getElementById("news-filter-button")
     .addEventListener("click", () => loadNewsList(1));
+  initColleagues();
   initReadersPanel();
   const pagerHandlers = {
     "news-pager": (page) => loadNewsList(page),

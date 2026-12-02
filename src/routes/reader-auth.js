@@ -1,4 +1,6 @@
 import express from 'express';
+import { colleagueOrigins, memberRecord } from '../lib/colleague.js';
+import { createColleagueRequest, createReaderColleagueRouter } from './reader-colleague.js';
 import { createRateLimiter } from '../lib/ratelimit.js';
 import { createBookmarkRouter } from './reader-bookmarks.js';
 import {
@@ -136,6 +138,10 @@ export function createReaderRouter({ pool, config, clock = Date.now, ippanel, sm
 
   router.use('/auth', authLimit);
   router.use('/bookmarks', createBookmarkRouter({ pool, clock, authenticate }));
+  router.use('/colleague', createReaderColleagueRouter({ pool, clock, authenticate }));
+
+  // `colleague` tells the page whether this reader may see the internal news. The server decides again on every request (lib/colleague.js).
+  const decorate = async (user) => ({ ...user, colleague: Boolean(await colleagueOrigins(pool, user)) });
 
   async function unitExists(unitId) {
     const [rows] = await pool.execute("SELECT id FROM regions WHERE id = ? AND type = 'city' AND visibility_override <> 'hide' LIMIT 1", [unitId]);
@@ -283,7 +289,19 @@ export function createReaderRouter({ pool, config, clock = Date.now, ippanel, sm
   // 2b. The number is proven by one of the two methods; what follows is the same: a known number gets its session, a new one a signup token.
   async function proofAccepted(request, response, phone, now, extra = {}) {
     const [users] = await pool.execute('SELECT id, phone, first_name, last_name, is_student, student_no, unit_id FROM reader_users WHERE phone = ?', [phone]);
-    if (users[0]) return { ok: true, ...extra, user: await startSession(request, response, users[0]) };
+    if (users[0]) return { ok: true, ...extra, user: await decorate(await startSession(request, response, users[0])) };
+    // A number that the manager of a place has put in the colleagues' list needs no signup form: the account is made at once, with the
+    // name from the list (the person did not type it, so it is the manager's word and cannot be changed later).
+    const member = await memberRecord(pool, phone);
+    if (member?.status === 'active') {
+      const created = new Date(now);
+      await pool.execute(
+        'INSERT IGNORE INTO reader_users (phone, first_name, last_name, is_student, student_no, unit_id, created_at) VALUES (?, ?, ?, 0, NULL, ?, ?)',
+        [phone, member.first_name, member.last_name, member.region_id, created],
+      );
+      const [made] = await pool.execute('SELECT id, phone, first_name, last_name, is_student, student_no, unit_id FROM reader_users WHERE phone = ?', [phone]);
+      if (made[0]) return { ok: true, ...extra, user: await decorate(await startSession(request, response, made[0])) };
+    }
     return { ok: true, ...extra, needs_signup: true, signup_token: signSignupToken(config.appSecret, phone, now) };
   }
 
@@ -312,7 +330,13 @@ export function createReaderRouter({ pool, config, clock = Date.now, ippanel, sm
         throw error;
       }
       const user = await startSession(request, response, { id: userId, phone: proven.phone, ...values });
-      return response.status(201).json({ ok: true, user });
+      // «همکار هستم»: the person asks to join the colleagues' channel; until a manager approves they are an ordinary reader.
+      let colleagueRequest = null;
+      if (body.colleague === true) {
+        const asked = await createColleagueRequest(pool, { phone: proven.phone, first_name: values.first_name, last_name: values.last_name, unit_id: values.unit_id }, { regionId: values.unit_id, now: clock() });
+        colleagueRequest = asked.ok ? 'pending' : asked.error;
+      }
+      return response.status(201).json({ ok: true, user: await decorate(user), colleague_request: colleagueRequest });
     } catch (error) {
       return next(error);
     }
@@ -332,7 +356,11 @@ export function createReaderRouter({ pool, config, clock = Date.now, ippanel, sm
   // Not signed in is an ordinary answer here ({ user: null }), not an error: the reader asks once on every visit.
   // `colleague`: the reader may see the internal news of their region (lib/colleague.js). The server decides this again on every request; the flag
   // only tells the page to ask for the private version of the feed.
-  router.get('/me', authenticate, (request, response) => response.json({ user: request.reader ? { ...request.reader, colleague: Boolean(request.reader.staff) } : request.reader }));
+  router.get('/me', authenticate, async (request, response, next) => {
+    try {
+      response.json({ user: request.reader ? await decorate(request.reader) : request.reader });
+    } catch (error) { next(error); }
+  });
 
   router.patch('/me', authenticate, async (request, response, next) => {
     try {
@@ -344,6 +372,9 @@ export function createReaderRouter({ pool, config, clock = Date.now, ippanel, sm
       if (parsed.error) return fail(response, 400, parsed.error);
       const { values } = parsed;
       if (!(await unitExists(values.unit_id))) return fail(response, 400, 'unit');
+      // A colleague's name is the one the manager entered; it cannot be changed here (so nobody can take another colleague's name).
+      const member = await memberRecord(pool, request.reader.phone);
+      if (member?.status === 'active') { values.first_name = member.first_name; values.last_name = member.last_name; }
       try {
         await pool.execute(
           'UPDATE reader_users SET first_name = ?, last_name = ?, is_student = ?, student_no = ?, unit_id = ? WHERE id = ?',
@@ -354,7 +385,7 @@ export function createReaderRouter({ pool, config, clock = Date.now, ippanel, sm
         if (key) return fail(response, 409, key);
         throw error;
       }
-      return response.json({ user: { ...request.reader, ...values } });
+      return response.json({ user: await decorate({ ...request.reader, ...values }) });
     } catch (error) {
       return next(error);
     }

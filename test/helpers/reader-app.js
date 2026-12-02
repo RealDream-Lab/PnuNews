@@ -27,7 +27,7 @@ export const CLIENT = { baseUrl: 'https://edge.ippanel.com/v1', apiKey: 'SECRET-
 // ---------- an in-memory database that answers exactly the statements the reader code uses ----------
 
 export function memoryDatabase({ settings = {} } = {}) {
-  const db = { staffSessions: new Map(), staffUsers: new Map(), settings: new Map(Object.entries(settings)), otps: [], challenges: [], inboundLog: [], users: [], sessions: [], smsLog: [], audit: [], regions: [{ id: 51, type: 'city', visibility_override: 'auto' }, { id: 50, type: 'province', visibility_override: 'auto' }], counters: {}, statements: [] };
+  const db = { members: [], requests: [], regionTree: new Map([[51, { id: 51, parent_id: 5, name: 'تهران جنوب' }], [5, { id: 5, parent_id: 1, name: 'تهران' }], [1, { id: 1, parent_id: null, name: 'ایران' }], [52, { id: 52, parent_id: 5, name: 'ری' }]]), staffSessions: new Map(), staffUsers: new Map(), settings: new Map(Object.entries(settings)), otps: [], challenges: [], inboundLog: [], users: [], sessions: [], smsLog: [], audit: [], regions: [{ id: 51, type: 'city', visibility_override: 'auto' }, { id: 50, type: 'province', visibility_override: 'auto' }], counters: {}, statements: [] };
   const id = (table) => { db.counters[table] = (db.counters[table] ?? 0) + 1; return db.counters[table]; };
   const duplicate = (key, value) => Object.assign(new Error(`Duplicate entry '${value}' for key '${key}'`), { code: 'ER_DUP_ENTRY' });
   const rows = (list) => [list, []];
@@ -93,6 +93,24 @@ export function memoryDatabase({ settings = {} } = {}) {
       return done();
     }],
     [/^UPDATE reader_users SET first_name = \?, last_name = \?, unit_id = \? WHERE id = \?$/, ([first_name, last_name, unit_id, userId]) => { Object.assign(db.users.find((u) => u.id === userId), { first_name, last_name, unit_id }); return done(); }],
+    // ---- the colleagues' channel ----
+    [/^DELETE b FROM reader_bookmarks b JOIN news n ON n\.id = b\.news_id JOIN reader_users u ON u\.id = b\.user_id WHERE u\.phone = \? AND n\.audience = 'staff'$/, ([phone]) => { (db.purged ??= []).push(phone); return done(); }],
+    [/^SELECT id, parent_id FROM regions WHERE id = \?$/, ([regionId]) => rows(db.regionTree.has(regionId) ? [{ ...db.regionTree.get(regionId) }] : [])],
+    [/^SELECT id FROM regions WHERE id = \?$/, ([regionId]) => rows(db.regionTree.has(regionId) ? [{ id: regionId }] : [])],
+    [/^SELECT id, phone, first_name, last_name, position, region_id, status FROM colleague_members WHERE phone = \? LIMIT 1$/, ([phone]) => rows(db.members.filter((m) => m.phone === phone).slice(0, 1).map((m) => ({ ...m })))],
+    [/^INSERT IGNORE INTO reader_users \(phone, first_name, last_name, is_student, student_no, unit_id, created_at\) VALUES \(\?, \?, \?, 0, NULL, \?, \?\)$/, ([phone, first_name, last_name, unit_id, created_at]) => {
+      if (db.users.some((u) => u.phone === phone)) return done({ affectedRows: 0 });
+      db.users.push({ id: id('users'), phone, first_name, last_name, is_student: 0, student_no: null, unit_id, created_at, last_login_at: null });
+      return done({ affectedRows: 1 });
+    }],
+    [/^SELECT id FROM colleague_requests WHERE phone = \? AND status = 'pending' LIMIT 1$/, ([phone]) => rows(db.requests.filter((q) => q.phone === phone && q.status === 'pending').slice(0, 1).map((q) => ({ id: q.id })))],
+    [/^SELECT decided_at FROM colleague_requests WHERE phone = \? AND status = 'rejected' ORDER BY id DESC LIMIT 1$/, ([phone]) => rows(db.requests.filter((q) => q.phone === phone && q.status === 'rejected').sort((a, b) => b.id - a.id).slice(0, 1).map((q) => ({ decided_at: q.decided_at })))],
+    [/^INSERT INTO colleague_requests \(phone, first_name, last_name, position, region_id, status, created_at\) VALUES/, ([phone, first_name, last_name, position, region_id, status, created_at]) => { db.requests.push({ id: id('requests'), phone, first_name, last_name, position, region_id, status, created_at, decided_at: null }); return done(); }],
+    [/^UPDATE colleague_requests SET status = 'cancelled', decided_at = \? WHERE phone = \? AND status = 'pending'$/, ([at, phone]) => { const hit = db.requests.filter((q) => q.phone === phone && q.status === 'pending'); hit.forEach((q) => { q.status = 'cancelled'; q.decided_at = at; }); return done({ affectedRows: hit.length }); }],
+    [/^SELECT m\.status, r\.name AS region_name FROM colleague_members m JOIN regions r ON r\.id = m\.region_id WHERE m\.phone = \? LIMIT 1$/, ([phone]) => rows(db.members.filter((m) => m.phone === phone).slice(0, 1).map((m) => ({ status: m.status, region_name: db.regionTree.get(m.region_id)?.name ?? '' })))],
+    [/^SELECT q\.status, q\.decided_at, q\.reason, r\.name AS region_name FROM colleague_requests q JOIN regions r ON r\.id = q\.region_id WHERE q\.phone = \? AND q\.status IN \('pending', 'rejected'\) ORDER BY q\.id DESC LIMIT 1$/, ([phone]) => rows(db.requests.filter((q) => q.phone === phone && ['pending', 'rejected'].includes(q.status)).sort((a, b) => b.id - a.id).slice(0, 1).map((q) => ({ status: q.status, decided_at: q.decided_at, reason: q.reason ?? null, region_name: db.regionTree.get(q.region_id)?.name ?? '' })))],
+    [/^UPDATE colleague_members SET status = 'left', status_changed_at = \? WHERE id = \?$/, ([at, memberId]) => { Object.assign(db.members.find((m) => m.id === memberId), { status: 'left', status_changed_at: at }); return done(); }],
+    [/^UPDATE colleague_members SET status = 'active', status_changed_at = \? WHERE id = \?$/, ([at, memberId]) => { Object.assign(db.members.find((m) => m.id === memberId), { status: 'active', status_changed_at: at }); return done(); }],
     // ---- the inbound-SMS method (sms_receive) ----
     [/^SELECT COUNT\(\*\) AS n FROM reader_inbound_challenges WHERE phone = \? AND created_at > \?$/, ([phone, since]) => rows([{ n: db.challenges.filter((c) => c.phone === phone && c.created_at > since).length }])],
     [/^SELECT COUNT\(\*\) AS n FROM reader_inbound_challenges WHERE ip = \? AND created_at > \?$/, ([ip, since]) => rows([{ n: db.challenges.filter((c) => c.ip === ip && c.created_at > since).length }])],
@@ -129,7 +147,9 @@ export function memoryDatabase({ settings = {} } = {}) {
     for (const [pattern, handler] of handlers) if (pattern.test(text)) return handler(params);
     throw new Error(`unhandled SQL in the test database: ${text}`);
   };
-  db.pool = { execute: run, query: run };
+  // the one thing the real driver has and this does not: a connection for a transaction (nothing to undo here, the steps simply run)
+  const connection = { execute: run, query: run, beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release: () => {} };
+  db.pool = { execute: run, query: run, getConnection: async () => connection };
   return db;
 }
 
@@ -144,13 +164,16 @@ export async function httpCall(server, path, { method = 'GET', body, cookie, for
     if (body !== undefined) { headers['content-type'] = 'application/json'; headers.origin = `http://127.0.0.1:${server.address().port}`; }
     if (form !== undefined) headers['content-type'] = 'application/x-www-form-urlencoded';
     if (cookie) headers.cookie = cookie;
+    const payload = form !== undefined ? form : (body !== undefined ? JSON.stringify(body) : undefined);
+    // DELETE (and GET) have no default framing for a body in Node: say how long it is
+    if (payload !== undefined) headers['content-length'] = Buffer.byteLength(payload);
     const req = http.request({ host: '127.0.0.1', port: server.address().port, path, method, headers }, (res) => {
       let text = '';
       res.on('data', (chunk) => { text += chunk; });
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text, json: /json/.test(res.headers['content-type'] ?? '') && text ? JSON.parse(text) : null, cookie: (res.headers['set-cookie'] ?? []).map((line) => line.split(';')[0]).find((pair) => pair.startsWith('pnu_reader=')) }));
     });
     req.on('error', reject);
-    req.end(form !== undefined ? form : (body !== undefined ? JSON.stringify(body) : undefined));
+    req.end(payload);
   });
 }
 

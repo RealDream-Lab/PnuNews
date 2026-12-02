@@ -289,7 +289,7 @@ test('a new reader: code, verification, signup form, session; the same number la
     assert.equal(proven.json.needs_signup, true);
     assert.equal(proven.cookie, undefined, 'no session before the form');
     assert.equal(signed.status, 201);
-    assert.deepEqual(signed.json.user, { id: 1, phone: '+989121234567', first_name: 'علی', last_name: 'رضایی', is_student: true, student_no: '4012345678', unit_id: 51 });
+    assert.deepEqual(signed.json.user, { id: 1, phone: '+989121234567', first_name: 'علی', last_name: 'رضایی', is_student: true, student_no: '4012345678', unit_id: 51, colleague: false });
     assert.ok(signed.cookie, 'the session cookie is set');
     assert.ok(!db.sessions.some((s) => s.token_hash === signed.cookie.split('=')[1]), 'only a hash of the token is stored');
     assert.equal(db.sessions.length, 1);

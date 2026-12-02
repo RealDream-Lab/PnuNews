@@ -496,3 +496,8 @@ html select:not([multiple]){padding-inline-start:.8rem}
 .reader-edit-form .form-error{margin:0 0 .8rem}
 
 .internal-label{display:inline-flex;margin-inline-start:.4rem;padding:.05rem .5rem;border-radius:999px;background:var(--primary-soft);color:var(--primary);font-size:.72rem;font-weight:700}
+
+.colleagues-filters{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:.7rem}.colleagues-filters input{flex:1 1 12rem}
+.colleague-report,.colleague-issues{margin:.4rem 0;padding-inline-start:1.2rem;display:grid;gap:.15rem}.colleague-issues{font-size:.85rem;color:var(--muted)}
+.colleague-rows{display:grid;gap:.5rem}
+#colleagues-pager{display:flex;align-items:center;justify-content:center;gap:.8rem;margin-top:.7rem}
