@@ -6,8 +6,8 @@
 //   sms_send    (default, also when the value is missing or unknown): we send a code, the reader types it.
 //   sms_receive: the reader sends an SMS from their own SIM to our line; the page waits and the server tells it when it arrived
 //                (step «inbound»). The signup form and the profile after the proof are the same for both.
-import { bindDigitField, codeDigits, formatPhone, isNationalPhone, nationalPhone, studentDigits, toFaDigits } from '/shared/digits.v0.1.172.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.172.js';
+import { bindDigitField, codeDigits, formatPhone, isNationalPhone, nationalPhone, studentDigits, toFaDigits } from '/shared/digits.v0.1.173.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.173.js';
 
 export const BENEFIT_TEXT = 'با ساختن حساب، دنیای خبری خودتان را بسازید: خبرهای دلخواه را نشان‌دار کنید و در هر دستگاهی دوباره پیدا کنید. اگر دانشجو هستید و شمارهٔ دانشجویی‌تان را وارد کنید، اطلاع‌رسانی‌های ویژهٔ مرکز و دانشگاه خودتان زودتر به دستتان می‌رسد و از قابلیت‌های شخصی‌سازی‌شدهٔ آینده نیز پیش از دیگران بهره‌مند می‌شوید. ثبت‌نام فقط چند لحظه طول می‌کشد و راهی است برای اینکه سامانه بیشتر به نیاز شما نزدیک شود.';
 
@@ -55,7 +55,7 @@ async function api(path, { method = 'POST', body } = {}) {
   const response = await fetchOrExplain(path, {
     method,
     headers: { accept: 'application/json', 'content-type': 'application/json' },
-    body: JSON.stringify(body ?? {}),
+    body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
   });
   let data = {};
   try { data = await response.json(); } catch { /* an empty or broken body */ }
@@ -143,10 +143,12 @@ function unitOptions(selectedId) {
 // The fields shared by the signup form and the profile.
 function personFields(values = {}) {
   const student = Boolean(values.is_student);
+  // a colleague's name is the manager's word: shown, not editable (the server ignores a typed one anyway)
+  const locked = values.colleague ? ' readonly' : '';
   return `
     <div class="account-two">
-      <label class="account-field"><span>نام</span><input name="first_name" type="text" autocomplete="given-name" maxlength="60" required value="${escapeHtml(values.first_name ?? '')}"></label>
-      <label class="account-field"><span>نام خانوادگی</span><input name="last_name" type="text" autocomplete="family-name" maxlength="60" required value="${escapeHtml(values.last_name ?? '')}"></label>
+      <label class="account-field"><span>نام</span><input name="first_name" type="text" autocomplete="given-name" maxlength="60" required value="${escapeHtml(values.first_name ?? '')}"${locked}></label>
+      <label class="account-field"><span>نام خانوادگی</span><input name="last_name" type="text" autocomplete="family-name" maxlength="60" required value="${escapeHtml(values.last_name ?? '')}"${locked}></label>
     </div>
     <label class="account-field"><span>مرکز دانشگاهی</span><select name="unit_id" required>${unitOptions(values.unit_id ?? context?.defaultUnitId)}</select></label>
     <label class="account-switch"><input type="checkbox" name="is_student"${student ? ' checked' : ''}><span class="account-switch-track" aria-hidden="true"></span><span>دانشجو هستم</span></label>
@@ -202,6 +204,100 @@ function staffProfileTemplate(user) {
       </div>`;
 }
 
+// The message that comes with asking to be a colleague: the number is not in the managers' list, so a manager has to say yes.
+function askColleagueNote() {
+  return new Promise((resolve) => {
+    const note = document.createElement('dialog');
+    note.className = 'info-dialog account-note';
+    note.setAttribute('aria-label', 'درخواست همکاری');
+    note.innerHTML = `<div class="info-panel"><div class="account-note-body"><h2 class="info-title">درخواست همکاری</h2><p>این شماره در فهرست همکاران نیست. عضویت در کانال اختصاصی همکاران باید توسط مدیر مرکز شما تأیید شود. تا آن زمان مثل یک عضو عادی می‌توانید خبرها را بخوانید.</p><div class="account-row"><button class="account-primary" type="button" data-note-ok>ادامه و ارسال درخواست</button><button class="account-link" type="button" data-note-cancel>انصراف</button></div></div></div>`;
+    document.body.append(note);
+    const done = (value) => { note.close(); note.remove(); resolve(value); };
+    note.addEventListener('click', (event) => {
+      if (event.target.closest('[data-note-ok]')) done(true);
+      else if (event.target.closest('[data-note-cancel]') || event.target === note) done(false);
+    });
+    note.addEventListener('cancel', (event) => { event.preventDefault(); done(false); });
+    note.showModal();
+  });
+}
+
+// Asking before something the reader cannot easily undo (leaving the channel clears their saved internal news).
+function askSure(title, text, ok) {
+  return new Promise((resolve) => {
+    const box = document.createElement('dialog');
+    box.className = 'info-dialog account-note';
+    box.setAttribute('aria-label', title);
+    box.innerHTML = `<div class="info-panel"><div class="account-note-body"><h2 class="info-title">${escapeHtml(title)}</h2><p>${escapeHtml(text)}</p><div class="account-row"><button class="account-primary" type="button" data-note-ok>${escapeHtml(ok)}</button><button class="account-link" type="button" data-note-cancel>انصراف</button></div></div></div>`;
+    document.body.append(box);
+    const done = (value) => { box.close(); box.remove(); resolve(value); };
+    box.addEventListener('click', (event) => {
+      if (event.target.closest('[data-note-ok]')) done(true);
+      else if (event.target.closest('[data-note-cancel]') || event.target === box) done(false);
+    });
+    box.addEventListener('cancel', (event) => { event.preventDefault(); done(false); });
+    box.showModal();
+  });
+}
+
+// What the profile says about the colleagues' channel, from the server (it decides; this only draws).
+function colleagueBlockMarkup(info) {
+  const place = info.region_name ? ` «${escapeHtml(info.region_name)}»` : '';
+  switch (info.state) {
+    case 'member': return `<p>شما عضو کانال اختصاصی همکاران${place} هستید و خبرهای داخلی را می‌بینید.</p><button class="account-link" type="button" data-colleague-act="leave">ترک کانال اختصاصی</button>`;
+    case 'left': return '<p>شما کانال اختصاصی همکاران را ترک کرده‌اید.</p><button class="account-link" type="button" data-colleague-act="join">پیوستن دوباره</button>';
+    case 'removed': return '<p>مدیر شما را از کانال اختصاصی همکاران خارج کرده است. فقط مدیر می‌تواند دوباره شما را اضافه کند.</p>';
+    case 'pending': return `<p>درخواست همکاری شما در انتظار تأیید مدیر${place} است. تا آن زمان مثل یک عضو عادی خبرها را می‌خوانید.</p><button class="account-link" type="button" data-colleague-act="cancel">لغو درخواست</button>`;
+    case 'rejected': return `<p>درخواست همکاری شما رد شد${info.reason ? `: ${escapeHtml(info.reason)}` : ''}.${info.can_retry ? '' : ' بعد از یک هفته می‌توانید دوباره درخواست بدهید.'}</p>${info.can_retry ? '<button class="account-link" type="button" data-colleague-act="request">درخواست همکاری</button>' : ''}`;
+    case 'none': return '<button class="account-link" type="button" data-colleague-act="request">درخواست همکاری</button>';
+    default: return '';
+  }
+}
+
+async function loadColleagueBlock() {
+  const box = panelBody()?.querySelector('[data-colleague-block]');
+  if (!box) return;
+  try {
+    const info = await api('/api/reader/colleague', { method: 'GET' });
+    if (view !== 'profile' || !box.isConnected) return;
+    box.innerHTML = colleagueBlockMarkup(info);
+    box.hidden = !box.innerHTML;
+  } catch { /* offline or signed out: the block just stays hidden */ }
+}
+
+// After the membership changed the page has to know (the feed shows or hides the internal news).
+async function refreshAccountUser() {
+  try {
+    const answer = await api('/api/reader/me', { method: 'GET' });
+    if (answer.user) { context.user = answer.user; context.onUser?.(answer.user); }
+  } catch { /* the next page load will know */ }
+}
+
+async function colleagueAct(act) {
+  try {
+    if (act === 'leave') {
+      if (!(await askSure('ترک کانال اختصاصی', 'با ترک کانال، خبرهای داخلی را نمی‌بینید و خبرهای داخلی ذخیره‌شدهٔ شما پاک می‌شود. هر وقت خواستید می‌توانید دوباره بپیوندید.', 'ترک کانال'))) return;
+      await api('/api/reader/colleague/leave');
+      context.showToast?.('کانال اختصاصی را ترک کردید');
+    } else if (act === 'join') {
+      await api('/api/reader/colleague/join');
+      context.showToast?.('به کانال اختصاصی پیوستید');
+    } else if (act === 'cancel') {
+      await api('/api/reader/colleague/request', { method: 'DELETE' });
+      context.showToast?.('درخواست لغو شد');
+    } else if (act === 'request') {
+      if (!(await askColleagueNote())) return;
+      await api('/api/reader/colleague/request');
+      context.showToast?.('درخواست همکاری ثبت شد');
+    }
+    await refreshAccountUser();
+    await loadColleagueBlock();
+  } catch (error) {
+    context.showToast?.(error.message);
+    await loadColleagueBlock();
+  }
+}
+
 function render(next, { error = '', focus = true } = {}) {
   if (next !== 'inbound') stopInbound(); // a step change ends the waiting for an SMS
   view = next;
@@ -235,6 +331,7 @@ function render(next, { error = '', focus = true } = {}) {
     signup: `
       <form class="account-form" data-form="signup" novalidate>
         ${personFields({})}
+        <label class="account-switch"><input type="checkbox" name="colleague"><span class="account-switch-track" aria-hidden="true"></span><span>همکار هستم</span></label>
         <p class="account-error" role="alert" hidden></p>
         <button class="account-primary" type="submit">تکمیل ثبت‌نام</button>
       </form>`,
@@ -244,11 +341,13 @@ function render(next, { error = '', focus = true } = {}) {
         ${personFields(user ?? {})}
         <p class="account-error" role="alert" hidden></p>
         <button class="account-primary" type="submit">ذخیرهٔ تغییرات</button>
+        <div class="account-colleague" data-colleague-block hidden></div>
         <button class="account-secondary" type="button" data-logout>خروج از حساب</button>
       </form>`,
   };
   panelBody().innerHTML = templates[next];
   setError(error);
+  if (next === 'profile' && !user?.staff) loadColleagueBlock();
 
   const phone = fieldOf('phone');
   if (phone) bindDigitField(phone, nationalPhone);
@@ -496,8 +595,9 @@ const handlers = {
     if (problem) return setError(problem);
     setError('');
     try {
-      const answer = await busy(button, 'در حال ثبت…', () => api('/api/reader/auth/signup', { body: { token: flow.token, ...person } }));
-      finish(answer.user, `خوش آمدید ${answer.user.first_name}`);
+      const colleague = form.elements.colleague?.checked === true;
+      const answer = await busy(button, 'در حال ثبت…', () => api('/api/reader/auth/signup', { body: { token: flow.token, ...person, ...(colleague ? { colleague: true } : {}) } }));
+      finish(answer.user, answer.colleague_request === 'pending' ? 'ثبت‌نام انجام شد؛ درخواست همکاری شما برای تأیید مدیر ثبت شد' : `خوش آمدید ${answer.user.first_name}`);
     } catch (error) {
       if (error.code === 'tokenExpired') { flow.token = ''; render('phone', { error: error.message }); } else setError(error.message);
     }
@@ -537,6 +637,8 @@ function build() {
   dialog.addEventListener('click', async (event) => {
     if (event.target === dialog || event.target.closest('[data-dialog-close]')) return dialog.close();
     if (event.target.closest('[data-edit-phone]')) { stopTimer(); return render('phone'); }
+    const colleagueButton = event.target.closest('[data-colleague-act]');
+    if (colleagueButton) return colleagueAct(colleagueButton.dataset.colleagueAct);
     if (event.target.closest('[data-inbound-refresh]')) return requestInbound(event.target.closest('[data-inbound-refresh]'));
     const copy = event.target.closest('[data-copy]');
     if (copy) {
@@ -565,6 +667,11 @@ function build() {
     if (run) run(form, form.querySelector('.account-primary'));
   });
   dialog.addEventListener('change', (event) => {
+    if (event.target.name === 'colleague' && event.target.checked) {
+      const box = event.target;
+      askColleagueNote().then((ok) => { if (!ok) box.checked = false; });
+      return;
+    }
     if (event.target.name !== 'is_student') return;
     const reveal = panelBody().querySelector('[data-student-field]');
     reveal.classList.toggle('is-open', event.target.checked);

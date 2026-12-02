@@ -31,8 +31,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="مدیریت خبرها" />
     <meta name="application-name" content="مدیریت خبرها" />
-    <link rel="stylesheet" href="/dashboard/styles.v0.1.172.css" />
-    <script src="/shared/theme.v0.1.172.js"></script>
+    <link rel="stylesheet" href="/dashboard/styles.v0.1.173.css" />
+    <script src="/shared/theme.v0.1.173.js"></script>
     <title>مدیریت خبرها — اخبار پیام‌نور</title>
   </head>
   <body>
@@ -307,6 +307,13 @@
             >
               <svg class="icon"><use href="#admin-icon-map" /></svg>ساختار و
               کاربران
+            </button>
+            <button
+              type="button"
+              data-view="colleagues"
+              data-show-roles="super_admin,country_admin,province_admin,city_admin"
+            >
+              <svg class="icon"><use href="#admin-icon-users" /></svg>همکاران
             </button>
             <button type="button" data-view="categories" data-super-only>
               <svg class="icon"><use href="#admin-icon-tag" /></svg>دسته‌بندی‌ها
@@ -1194,6 +1201,47 @@
               </aside>
             </div>
           </section>
+          <section id="colleagues-view" class="admin-view" data-panel="colleagues" hidden>
+            <div class="view-heading">
+              <div>
+                <p class="eyebrow">کانال اختصاصی همکاران</p>
+                <h1>همکاران</h1>
+              </div>
+            </div>
+            <div id="colleagues-banner" class="notice-banner" role="status" hidden></div>
+            <section class="panel settings-card" aria-labelledby="colleagues-upload-title">
+              <h2 id="colleagues-upload-title">بارگذاری فهرست همکاران</h2>
+              <p class="card-hint">
+                فایل CSV با ستون‌های «شمارهٔ موبایل، نام، نام خانوادگی» و (اختیاری) «سمت». سرستون لازم نیست. هر شماره فقط در یک
+                محل ثبت می‌شود، و همکارانی که خودشان کانال را ترک کرده‌اند یا اخراج شده‌اند با بارگذاری دوباره برنمی‌گردند.
+              </p>
+              <label>محل همکاران<select id="colleagues-region"></select></label>
+              <label>فایل CSV<input id="colleagues-file" type="file" accept=".csv,.txt,text/csv,text/plain" /></label>
+              <div id="colleagues-preview" aria-live="polite"></div>
+              <div class="settings-actions">
+                <button id="colleagues-commit" class="button primary" type="button" disabled>ثبت همکاران جدید</button>
+              </div>
+            </section>
+            <section class="panel settings-card" aria-labelledby="colleagues-requests-title">
+              <h2 id="colleagues-requests-title">درخواست‌های همکاری</h2>
+              <p class="card-hint">کسانی که شمارهٔ آن‌ها در فهرست نبود و درخواست داده‌اند. تا تأیید شما، آن‌ها خوانندهٔ عادی‌اند. پیش از تأیید، هویت را بیرون از سامانه بررسی کنید.</p>
+              <div id="colleagues-requests"></div>
+            </section>
+            <section class="panel settings-card" aria-labelledby="colleagues-list-title">
+              <h2 id="colleagues-list-title">اعضای فهرست</h2>
+              <div class="colleagues-filters">
+                <input id="colleagues-search" type="search" placeholder="جست‌وجوی نام یا شماره" autocomplete="off" />
+                <select id="colleagues-status" aria-label="وضعیت">
+                  <option value="">همهٔ وضعیت‌ها</option>
+                  <option value="active">فعال</option>
+                  <option value="left">ترک کرده</option>
+                  <option value="removed">اخراج‌شده</option>
+                </select>
+              </div>
+              <div id="colleagues-list"></div>
+              <div id="colleagues-pager" class="pager"></div>
+            </section>
+          </section>
           <section id="readers-view" class="admin-view" data-panel="readers" hidden>
             <div class="view-heading">
               <div>
@@ -1796,6 +1844,6 @@
       <div id="update-root"></div>
       <div id="install-root"></div>
     </div>
-    <script type="module" src="/dashboard/dashboard.v0.1.172.js"></script>
+    <script type="module" src="/dashboard/dashboard.v0.1.173.js"></script>
   </body>
 </html>
