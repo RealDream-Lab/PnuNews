@@ -31,8 +31,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="مدیریت خبرها" />
     <meta name="application-name" content="مدیریت خبرها" />
-    <link rel="stylesheet" href="/dashboard/styles.v0.1.176.css" />
-    <script src="/shared/theme.v0.1.176.js"></script>
+    <link rel="stylesheet" href="/dashboard/styles.v0.1.177.css" />
+    <script src="/shared/theme.v0.1.177.js"></script>
     <title>مدیریت خبرها — اخبار پیام‌نور</title>
   </head>
   <body>
@@ -311,7 +311,7 @@
             <button
               type="button"
               data-view="colleagues"
-              data-show-roles="super_admin,country_admin,province_admin,city_admin"
+              data-show-roles="city_admin"
             >
               <svg class="icon"><use href="#admin-icon-users" /></svg>همکاران
             </button>
@@ -1213,9 +1213,8 @@
               <h2 id="colleagues-upload-title">بارگذاری فهرست همکاران</h2>
               <p class="card-hint">
                 فایل CSV با ستون‌های «شمارهٔ موبایل، نام، نام خانوادگی» و (اختیاری) «سمت». سرستون لازم نیست. هر شماره فقط در یک
-                محل ثبت می‌شود، و همکارانی که خودشان کانال را ترک کرده‌اند یا اخراج شده‌اند با بارگذاری دوباره برنمی‌گردند.
+                مرکز ثبت می‌شود، و همکارانی که خودشان کانال را ترک کرده‌اند یا اخراج شده‌اند با بارگذاری دوباره برنمی‌گردند.
               </p>
-              <label>محل همکاران<select id="colleagues-region"></select></label>
               <label>فایل CSV<input id="colleagues-file" type="file" accept=".csv,.txt,text/csv,text/plain" /></label>
               <div id="colleagues-preview" aria-live="polite"></div>
               <div class="settings-actions">
@@ -1844,6 +1843,6 @@
       <div id="update-root"></div>
       <div id="install-root"></div>
     </div>
-    <script type="module" src="/dashboard/dashboard.v0.1.176.js"></script>
+    <script type="module" src="/dashboard/dashboard.v0.1.177.js"></script>
   </body>
 </html>

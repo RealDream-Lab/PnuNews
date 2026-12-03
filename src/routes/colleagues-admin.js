@@ -3,10 +3,10 @@ import { COLLEAGUE_CSV_MAX_CHARS, parseColleagueCsv } from '../lib/colleague-csv
 import { manageableRegions } from '../lib/colleague.js';
 
 // فهرست همکاران و درخواست‌های همکاری (پنل مدیران). هر مدیر فقط محل‌های خودش را می‌بیند و تغییر می‌دهد (manageableRegions):
-// مدیر ارشد همه، مدیر استان استان و مراکزش، مدیر مرکز مرکز خودش. شمارهٔ کامل فقط برای همین مدیرها نمایش داده می‌شود؛
+// فقط مدیر مرکز دانشگاهی (آخرین حلقهٔ ساختار)، و فقط برای مرکز خودش. شمارهٔ کامل فقط برای همین مدیرها نمایش داده می‌شود؛
 // در گزارش رویدادها فقط تعداد نوشته می‌شود، هرگز شماره.
 const PAGE_SIZE = 30;
-const ROLES = new Set(['super_admin', 'country_admin', 'province_admin', 'city_admin']);
+const ROLES = new Set(['city_admin']);
 const STATUSES = new Set(['active', 'left', 'removed']);
 const MESSAGE = Object.freeze({
   region: 'محل انتخاب‌شده معتبر نیست یا اجازهٔ مدیریت آن را ندارید.',
@@ -41,7 +41,7 @@ export async function purgeInternalBookmarks(connection, phone) {
 export function createColleagueAdminRouter({ pool, clock = Date.now }) {
   const router = express.Router();
   router.use((request, response, next) => {
-    if (!ROLES.has(request.user?.role)) return response.status(403).json({ error: 'این بخش برای نقش شما فعال نیست.' });
+    if (!ROLES.has(request.user?.role)) return response.status(403).json({ error: 'این بخش فقط برای مدیر مرکز دانشگاهی فعال است.' });
     return next();
   });
 
@@ -92,7 +92,8 @@ export function createColleagueAdminRouter({ pool, clock = Date.now }) {
   router.post('/import', async (request, response, next) => {
     try {
       const regions = await manageableRegions(pool, request.user);
-      const regionId = Number(request.body?.region_id);
+      // the list belongs to the manager's own center: no choice of place (a sent one must be exactly that center)
+      const regionId = Number(request.body?.region_id ?? request.user.region_id);
       if (!Number.isSafeInteger(regionId) || !idsOf(regions).includes(regionId)) return response.status(400).json({ error: MESSAGE.region });
       const csv = request.body?.csv;
       if (typeof csv !== 'string' || !csv.trim()) return response.status(400).json({ error: MESSAGE.csv });
