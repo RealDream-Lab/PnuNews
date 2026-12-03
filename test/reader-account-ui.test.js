@@ -149,3 +149,14 @@ test('the dialog is a bottom sheet on phones and a centred dialog elsewhere', ()
   const phones = /@media\(max-width:639px\)\{([\s\S]*?)\n\}/.exec(styles)?.[1] ?? '';
   assert.ok(!phones.includes('.account-button'), 'the header has no account button to place any more');
 });
+
+test('«دانشجو» and «همکار» cannot be touched until the first name, the last name and the center are filled', () => {
+  const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const module = readFileSync(new URL(`../public/shared/reader-account.v${version}.js`, import.meta.url), 'utf8');
+  assert.match(module, /name="is_student" data-needs-person/);
+  assert.match(module, /name="colleague" data-needs-person/);
+  assert.match(module, /return value\('first_name'\)\.length >= 2 && value\('last_name'\)\.length >= 2 && Boolean\(value\('unit_id'\)\);/);
+  assert.match(module, /box\.disabled = !ready;\s*if \(!ready && box\.checked\) \{\s*box\.checked = false;/, 'emptying a field switches them off again');
+  assert.match(module, /dialog\.addEventListener\('input', \(event\) => gatePersonSwitches\(event\.target\.closest\?\.\('form'\)\)\);/);
+  assert.match(module, /data-person-hint>برای انتخاب «دانشجو» یا «همکار»، ابتدا نام، نام خانوادگی و مرکز را وارد کنید/);
+});
