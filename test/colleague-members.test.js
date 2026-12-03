@@ -359,3 +359,14 @@ test('deleting from the list is sent as JSON like every other write, so the serv
   assert.match(js, /\{ method: action === "delete" \? "DELETE" : "POST", body: \{\} \}/);
   assert.match(js, /if \(body === undefined && method !== "GET" && !formData\) body = \{\};\s*if \(body !== undefined\) headers\["content-type"\] = "application\/json";/, 'the safety net in the shared helper');
 });
+
+test('the request line: the number (in colour), the position, then «date ساعت time» without a dash; no city name; the title says «درخواست‌های همکاران»', () => {
+  const version = JSON.parse(read('package.json')).version;
+  const js = read(`public/dashboard/dashboard.v${version}.js`);
+  const block = js.slice(js.indexOf('async function loadColleagueRequests'), js.indexOf('function initColleagues'));
+  assert.match(block, /<bdi class="colleague-phone" dir="ltr">\$\{escapeHtml\(phoneText\(item\.phone\)\)\}<\/bdi>/);
+  assert.match(block, /\$\{dateDisplay\.format\(new Date\(item\.created_at\)\)\} ساعت \$\{dateTimeDisplay\.format\(new Date\(item\.created_at\)\)\}/);
+  assert.ok(!block.includes('region_name') && !block.includes(' — '), 'no city name and no dash');
+  assert.match(read('public/dashboard/index.html'), /<h2 id="colleagues-requests-title">درخواست‌های همکاران<\/h2>/);
+  assert.match(read(`public/dashboard/styles.v${version}.css`), /\.colleague-phone\{color:var\(--primary\);font-weight:700\}/);
+});
