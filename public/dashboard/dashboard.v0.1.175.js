@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v0.1.174.js";
+import { initRichEditor } from "/shared/rich-editor.v0.1.175.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -835,7 +835,7 @@ async function loadColleagueRequests() {
   document.getElementById("colleagues-requests").innerHTML = data.items.length
     ? data.items
         .map(
-          (item) => `<article class="compact-item" data-request="${Number(item.id)}"><div class="compact-item-main"><strong>${escapeHtml(item.first_name)} ${escapeHtml(item.last_name)}</strong><small><bdi dir="ltr">${escapeHtml(phoneText(item.phone))}</bdi> · ${escapeHtml(item.region_name)}${item.position ? ` · ${escapeHtml(item.position)}` : ""} · ${formatDate(new Date(item.created_at))}</small></div><div class="compact-actions"><button class="mini-button" type="button" data-request-action="approve" data-id="${Number(item.id)}">تأیید</button><button class="mini-button" type="button" data-request-action="reject" data-id="${Number(item.id)}">رد</button></div></article>`,
+          (item) => `<article class="compact-item" data-request="${Number(item.id)}"><div class="compact-item-main"><strong>${escapeHtml(item.first_name)} ${escapeHtml(item.last_name)}</strong><small><bdi class="colleague-phone" dir="ltr">${escapeHtml(phoneText(item.phone))}</bdi>${item.position ? ` · ${escapeHtml(item.position)}` : ""} · ${dateDisplay.format(new Date(item.created_at))} ساعت ${dateTimeDisplay.format(new Date(item.created_at))}</small></div><div class="compact-actions"><button class="mini-button" type="button" data-request-action="approve" data-id="${Number(item.id)}">تأیید</button><button class="mini-button" type="button" data-request-action="reject" data-id="${Number(item.id)}">رد</button></div></article>`,
         )
         .join("")
     : '<p class="empty-panel">درخواست بازی نیست.</p>';
