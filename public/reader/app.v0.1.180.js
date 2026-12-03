@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v0.1.179.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.179.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.179.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.179.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.179.js';
+import { initDock } from '/shared/dock.v0.1.180.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.180.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.180.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.180.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.180.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -197,18 +197,23 @@ function categoryParams() {
 // Query string part of the feed request that depends on the reader's choices.
 // A colleague (the server says so in /api/reader/me) also gets the internal news of their region in the same feed. The flag only makes
 // the request private for the service worker (which never keeps it); the server decides again on every request from the session.
-let colleagueViewer = false;
+// The last visit's answer is the first guess: a reader who was a colleague asks for the private feed from the very first request (fresh, never
+// from a cache), and the real answer of /api/reader/me corrects the guess a moment later if it was wrong.
+const WAS_COLLEAGUE_KEY = 'pnu.was-colleague';
+let colleagueViewer = (() => { try { return localStorage.getItem(WAS_COLLEAGUE_KEY) === '1'; } catch { return false; } })();
 function feedPreferenceParams() {
   return { country: prefs.country ? '1' : '0', province: prefs.province ? '1' : '0', siblings: prefs.siblings ? '1' : '0', ...(colleagueViewer ? { colleague: '1' } : {}) };
 }
 
-// The first time a colleague is recognised on a device, the three switches for the news of other levels are turned off so that the page
-// stays on their own center; after that the stored choice is theirs and is never touched again. Returns true when something changed.
+// The first time a given colleague is recognised on a device, the three switches for the news of other levels are turned off so that the page
+// stays on their own center; after that the stored choice is theirs and is never touched again (it is remembered per reader, so a new
+// colleague on a device that another colleague used gets the same start). Returns true when something changed.
 const COLLEAGUE_DEFAULTS_KEY = 'pnu.colleague-defaults';
-function applyColleagueDefaults() {
+function applyColleagueDefaults(user) {
+  const who = String(user?.id ?? 'unknown');
   try {
-    if (localStorage.getItem(COLLEAGUE_DEFAULTS_KEY)) return false;
-    localStorage.setItem(COLLEAGUE_DEFAULTS_KEY, '1');
+    if (localStorage.getItem(COLLEAGUE_DEFAULTS_KEY) === who) return false;
+    localStorage.setItem(COLLEAGUE_DEFAULTS_KEY, who);
   } catch { return false; }
   const changed = prefs.country || prefs.province || prefs.siblings;
   prefs.country = false;
@@ -221,7 +226,6 @@ function applyColleagueDefaults() {
 // Called whenever the signed-in reader becomes known or changes. A change in what the feed may contain refreshes it once.
 // The internal news a reader saved are removed from this device when they are no longer a colleague (left, sent away, signed out): the next
 // person to use the device must not find their titles in the saved list.
-const WAS_COLLEAGUE_KEY = 'pnu.was-colleague';
 function forgetInternalBookmarks() {
   try {
     if (!localStorage.getItem(WAS_COLLEAGUE_KEY)) return;
@@ -235,7 +239,7 @@ function syncColleague(user) {
   colleagueViewer = Boolean(user?.colleague);
   if (colleagueViewer) { try { localStorage.setItem(WAS_COLLEAGUE_KEY, '1'); } catch {} } else forgetInternalBookmarks();
   let changed = was !== colleagueViewer;
-  if (colleagueViewer && applyColleagueDefaults()) changed = true;
+  if (colleagueViewer && applyColleagueDefaults(user)) changed = true;
   if (changed && state.city && !state.newsId) resetFeed();
   else if (changed) feedPrefsStale = true;
 }
@@ -1080,7 +1084,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v0.1.179.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v0.1.180.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1793,7 +1797,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v0.1.179.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v0.1.180.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -1901,8 +1905,24 @@ function syncAccountUi() {
   }
 }
 
+// The membership can change while the page is open (a manager brings the reader back, or sends them away): the page asks again when it comes to
+// the foreground and every minute and a half while it is visible, so the internal news appear or go without a refresh.
+let lastAccountCheck = Date.now();
+async function recheckAccount() {
+  if (!readerUser || document.hidden) return;
+  try {
+    const { user } = await getJson('/api/reader/me');
+    lastAccountCheck = Date.now();
+    readerUser = user ?? null;
+    syncColleague(readerUser);
+    syncAccountUi();
+  } catch { /* offline: the next time */ }
+}
+setInterval(recheckAccount, 90_000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
+
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v0.1.179.js');
+  accountModule ??= import('/shared/reader-account.v0.1.180.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2096,7 +2116,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v0.1.179.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v0.1.180.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -2748,7 +2768,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.179.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.180.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

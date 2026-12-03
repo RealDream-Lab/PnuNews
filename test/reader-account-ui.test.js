@@ -90,7 +90,7 @@ test('the account card is the first card of the strip, hidden until the main adm
   assert.match(app, /accountButton\.hidden = !\(enabled \|\| signedIn\);/, 'a signed-in reader keeps the card when signup is switched off');
   assert.match(app, /accountButton\.classList\.toggle\('is-signed-in', signedIn\)/);
   assert.match(app, /if \(state\.config && !readerChecked\)/, 'the question «am I signed in?» is asked once per visit, signup switch or not');
-  assert.equal(app.split('syncAccountUi();').length - 1, 6, 'after the first config, after every refreshed config, after the answer of /me, after the two callbacks of the dialog, and when the sync finds the session gone');
+  assert.equal(app.split('syncAccountUi();').length - 1, 7, 'after the first config, after every refreshed config, after the answer of /me, after the two callbacks of the dialog, when the sync finds the session gone, and after the periodic question about the membership');
   assert.match(app, /getJson\('\/api\/reader\/me', \{ signal: controller\.signal \}\)/);
 });
 
