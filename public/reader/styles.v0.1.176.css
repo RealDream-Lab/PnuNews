@@ -702,3 +702,5 @@ html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 .account-colleague{display:grid;gap:.5rem;padding:.8rem .9rem;border-radius:12px;background:var(--surface-soft);font-size:.9rem;line-height:1.9}.account-colleague p{margin:0}.account-colleague[hidden]{display:none}
 .account-note{width:min(calc(100% - 1.5rem),420px)}.account-note-body{display:grid;gap:.8rem;padding:1.1rem;border-radius:18px;background:var(--surface);box-shadow:0 18px 50px rgba(0,0,0,.35)}.account-note-body p{margin:0;line-height:2}
 .account-field input[readonly]{opacity:.75;cursor:not-allowed}
+
+.account-switch:has(input:disabled){opacity:.5;cursor:not-allowed}.account-switch input:disabled{cursor:not-allowed}.account-hint[hidden]{display:none}
