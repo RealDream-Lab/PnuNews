@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v0.1.178.js";
+import { initRichEditor } from "/shared/rich-editor.v0.1.179.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -3546,10 +3546,17 @@ async function loadSettings() {
     form.elements.radio_enabled.checked = settings.radio_enabled === "1";
     form.elements.byline_show_person.checked =
       settings.byline_show_person === "1";
+    form.elements.strip_hint_seconds.value = settings.strip_hint_seconds ?? "1";
+    showStripHintSeconds(form);
     document.getElementById("settings-error").textContent = "";
   } catch (error) {
     document.getElementById("settings-error").textContent = error.message;
   }
+}
+
+function showStripHintSeconds(form) {
+  const seconds = Number(form.elements.strip_hint_seconds.value);
+  document.getElementById("strip-hint-output").textContent = `${faDigits.format(seconds)} ثانیه برای هر کارت`;
 }
 
 async function saveSettings(event) {
@@ -3569,6 +3576,7 @@ async function saveSettings(event) {
         byline_show_person: form.elements.byline_show_person.checked
           ? "1"
           : "0",
+        strip_hint_seconds: form.elements.strip_hint_seconds.value,
       },
     });
     state.settings = result.settings;
@@ -4558,6 +4566,9 @@ function bindEvents() {
   document
     .getElementById("settings-form")
     .addEventListener("submit", saveSettings);
+  document
+    .getElementById("settings-form")
+    .elements.strip_hint_seconds.addEventListener("input", (event) => showStripHintSeconds(event.target.form));
   bindCategoryEvents();
   bindDomainEvents();
   bindUploadZones();

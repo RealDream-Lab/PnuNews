@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v0.1.178.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.178.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.178.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.178.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.178.js';
+import { initDock } from '/shared/dock.v0.1.179.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.179.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.179.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.179.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.179.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -1080,7 +1080,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v0.1.178.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v0.1.179.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1793,7 +1793,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v0.1.178.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v0.1.179.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -1902,7 +1902,7 @@ function syncAccountUi() {
 }
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v0.1.178.js');
+  accountModule ??= import('/shared/reader-account.v0.1.179.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2096,7 +2096,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v0.1.178.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v0.1.179.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -2471,11 +2471,19 @@ updatePinnedNav();
 // back, so the reader notices there are more up there. It waits until the loading layer is gone and the strip has stopped
 // changing, never runs for reduced motion, in a background tab, on an article, or when the strip is off screen, and gives up
 // at the first touch, wheel, key or scroll of the reader's own (leaving the strip wherever they put it).
-// It goes all the way to the end of the last card and back. The time grows with the distance (about 450 px a second) but stays
-// between one and two and a half seconds each way, so a short strip is not hurried and a long one does not drag.
+// It goes all the way to the end of the last card and back. Each card takes the same time (one second unless the main admin chose another,
+// half a second to three in /api/public/config), so a strip of five cards moves for five seconds each way; never less than half a second.
 const PINNED_HINT_HOLD_MS = 350;
-const PINNED_HINT_SPEED = 0.45; // px per ms
-const pinnedHintLeg = (distance) => Math.min(2500, Math.max(1000, distance / PINNED_HINT_SPEED));
+const PINNED_HINT_MIN_LEG_MS = 500;
+function pinnedHintSeconds() {
+  const seconds = Number(state.config?.strip_hint_seconds);
+  return Number.isFinite(seconds) && seconds >= 0.5 && seconds <= 3 ? seconds : 1;
+}
+// how long one way takes: the number of cards the strip has to pass (its scrollable length in card widths) times the time per card
+const pinnedHintLeg = (distance) => {
+  const cardWidth = pinnedStrip.scrollWidth / Math.max(1, pinnedStrip.children.length);
+  return Math.max(PINNED_HINT_MIN_LEG_MS, (distance / Math.max(1, cardWidth)) * pinnedHintSeconds() * 1000);
+};
 let pinnedHintDone = false;
 let pinnedHintTimer = 0;
 const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2);
@@ -2740,7 +2748,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.178.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.179.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {
