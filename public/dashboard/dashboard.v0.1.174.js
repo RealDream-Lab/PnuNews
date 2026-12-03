@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v0.1.173.js";
+import { initRichEditor } from "/shared/rich-editor.v0.1.174.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -433,6 +433,8 @@ const promptDialog = (options) =>
 
 async function api(path, { method = "GET", body, formData } = {}) {
   const headers = { accept: "application/json" };
+  // every write is JSON, also one without a body (the server refuses other kinds of request)
+  if (body === undefined && method !== "GET" && !formData) body = {};
   if (body !== undefined) headers["content-type"] = "application/json";
   const response = await fetch(path, {
     method,
@@ -864,7 +866,7 @@ function initColleagues() {
       if (!(await confirmDialog({ title, text, tone: "danger", confirmText, cancelText: "انصراف" }))) return;
     }
     try {
-      await api(`/api/admin/colleagues/${id}${action === "delete" ? "" : `/${action}`}`, { method: action === "delete" ? "DELETE" : "POST", body: action === "delete" ? undefined : {} });
+      await api(`/api/admin/colleagues/${id}${action === "delete" ? "" : `/${action}`}`, { method: action === "delete" ? "DELETE" : "POST", body: {} });
       await loadColleagueList();
     } catch (error) {
       showToast(error.message);
