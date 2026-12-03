@@ -268,10 +268,23 @@ test('the page: a colleague is recognised from the server, the three level switc
   const version = JSON.parse(read('package.json')).version;
   const app = read(`public/reader/app.v${version}.js`);
   assert.match(app, /\.\.\.\(colleagueViewer \? \{ colleague: '1' \} : \{\}\)/);
-  assert.match(app, /if \(localStorage\.getItem\(COLLEAGUE_DEFAULTS_KEY\)\) return false;\s*localStorage\.setItem\(COLLEAGUE_DEFAULTS_KEY, '1'\);/, 'once per device: the reader\'s own choice is never overwritten afterwards');
+  assert.match(app, /if \(localStorage\.getItem\(COLLEAGUE_DEFAULTS_KEY\) === who\) return false;\s*localStorage\.setItem\(COLLEAGUE_DEFAULTS_KEY, who\);/, 'once per reader on a device: the reader\'s own choice is never overwritten afterwards');
   assert.match(app, /prefs\.country = false;\s*prefs\.province = false;\s*prefs\.siblings = false;/);
   assert.match(app, /const badge = item\.audience === 'staff' \? '<span class="internal-label">داخلی<\/span>' : '';/);
-  assert.equal((app.match(/syncColleague\(/g) ?? []).length, 4, 'defined once and called when the reader becomes known, changes or is gone');
+  assert.equal((app.match(/syncColleague\(/g) ?? []).length, 5, 'defined once and called when the reader becomes known, changes, is gone, or is asked about again');
   const reader = read('src/routes/reader-auth.js');
   assert.match(reader, /const decorate = async \(user\) => \(\{ \.\.\.user, colleague: Boolean\(await colleagueOrigins\(pool, user\)\) \}\);/);
+});
+
+test('a colleague\'s feed is never served from the shared cache (the people who publish see a new news at once); a public one is', async () => {
+  const db = database();
+  await publicApp(db, async ({ get }) => {
+    await get(FEED, COLLEAGUE);
+    await get(FEED, COLLEAGUE);
+    assert.equal(db.newsQueries().filter((entry) => !/n\.is_pinned = 1/.test(entry.sql)).length, 2, 'asked twice, answered twice from the database');
+    const before = db.newsQueries().length;
+    await get(FEED);
+    await get(FEED);
+    assert.equal(db.newsQueries().length - before, 2, 'a public feed: one question (the page and the pinned cards), the second visitor is answered from the cache');
+  });
 });

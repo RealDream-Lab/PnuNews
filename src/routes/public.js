@@ -291,12 +291,12 @@ function makeHtmlShell({ title, summary, image, canonical, siteTitle }) {
 ${imageMeta}
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(summary)}">
-<link rel="stylesheet" href="/reader/styles.v0.1.179.css">
-<script src="/shared/theme.v0.1.179.js"></script>
+<link rel="stylesheet" href="/reader/styles.v0.1.180.css">
+<script src="/shared/theme.v0.1.180.js"></script>
 </head>
 <body>
 <main id="app" class="reader-app"><header class="site-header"><a href="/">${escapeHtml(siteTitle)}</a></header><article class="news-page"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(summary)}</p><p>برای مشاهدهٔ کامل خبر، برنامهٔ مرورگر خود را به‌روز کنید.</p></article></main>
-<script type="module" src="/reader/app.v0.1.179.js"></script>
+<script type="module" src="/reader/app.v0.1.180.js"></script>
 </body>
 </html>`;
 }
@@ -456,10 +456,12 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
       if (!city) return response.status(400).json({ error: 'مرکز دانشگاهی انتخاب‌شده در دسترس نیست.' });
       const origins = await viewerOrigins(request, response);
       const key = `categories:${cityId}:${scope}:${Number(flags.country)}${Number(flags.province)}${Number(flags.siblings)}${viewerKey(origins)}`;
-      const result = await cache.get(key, async () => {
+      const build = async () => {
         const regionIds = await feedRegionIds(pool, city, flags);
         return { categories: await visibleCategoryCounts(pool, regionIds, scope, origins) };
-      });
+      };
+      // a colleague's answer is never kept (the people who publish must see a new news at once)
+      const result = origins ? await build() : await cache.get(key, build);
       response.setHeader('Cache-Control', cacheControl(origins, 'public, max-age=15'));
       return response.json(result);
     } catch (error) {
@@ -491,7 +493,7 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
       if (!city) return response.status(400).json({ error: 'مرکز دانشگاهی انتخاب‌شده در دسترس نیست.' });
       const origins = await viewerOrigins(request, response);
       const key = `feed:${cityId}:${scope}:${categoryId ?? 0}:${Number(flags.country)}${Number(flags.province)}${Number(flags.siblings)}:${requestedLimit}:${request.query.cursor ?? ''}${viewerKey(origins)}`;
-      const result = await cache.get(key, async () => {
+      const build = async () => {
         const regionIds = await feedRegionIds(pool, city, flags);
         const [rows, pinnedRows] = await Promise.all([
           feedRows(pool, city, { scope, cursor, limit: requestedLimit, regionIds, categoryId, origins }),
@@ -504,7 +506,9 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
           next_cursor: hasMore ? encodeCursor(rows[requestedLimit - 1]) : null,
           ...(cursor ? {} : { pinned: pinnedRows.map(publicItem) }),
         };
-      });
+      };
+      // a colleague's answer is never kept (the people who publish must see a new news at once)
+      const result = origins ? await build() : await cache.get(key, build);
       response.setHeader('Cache-Control', cacheControl(origins, 'public, max-age=15'));
       return response.json(result);
     } catch (error) {
