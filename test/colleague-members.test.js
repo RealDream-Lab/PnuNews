@@ -352,3 +352,10 @@ test('the reader pages: «همکار» on the signup form with the message, and 
   assert.match(module, /\/api\/reader\/colleague\/leave/);
   assert.match(module, /colleague: true/);
 });
+
+test('deleting from the list is sent as JSON like every other write, so the server does not refuse it', () => {
+  const version = JSON.parse(read('package.json')).version;
+  const js = read(`public/dashboard/dashboard.v${version}.js`);
+  assert.match(js, /\{ method: action === "delete" \? "DELETE" : "POST", body: \{\} \}/);
+  assert.match(js, /if \(body === undefined && method !== "GET" && !formData\) body = \{\};\s*if \(body !== undefined\) headers\["content-type"\] = "application\/json";/, 'the safety net in the shared helper');
+});
