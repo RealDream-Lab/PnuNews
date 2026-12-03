@@ -56,7 +56,7 @@ function adminDb({ members = [], requests = [] } = {}) {
   const state = { members: members.map((m, i) => ({ id: i + 1, position: null, status: 'active', status_changed_at: new Date(0), ...m })), requests: requests.map((q, i) => ({ id: i + 1, position: null, status: 'pending', reason: null, created_at: new Date(0), ...q })), audit: [], purged: [], nextId: 100 };
   const run = async (sql, params = []) => {
     const t = sql.replace(/\s+/g, ' ').trim();
-    if (/^SELECT id, name, type, parent_id FROM regions/.test(t)) return [regions.map((r) => ({ ...r })), []];
+    if (/^SELECT id, name, type, parent_id FROM regions WHERE id = \?$/.test(t)) return [regions.filter((r) => r.id === params[0]).map((r) => ({ ...r })), []];
     if (/^SELECT COUNT\(\*\) AS n FROM colleague_members m WHERE/.test(t)) return [[{ n: state.members.filter((m) => params.includes(m.region_id)).length }], []];
     if (/^SELECT m\.id, m\.phone, m\.first_name, m\.last_name, m\.position, m\.region_id, r\.name AS region_name, m\.status, m\.status_changed_at FROM colleague_members m JOIN regions r/.test(t)) {
       return [state.members.filter((m) => params.includes(m.region_id)).map((m) => ({ ...m, region_name: regions.find((r) => r.id === m.region_id).name })), []];
@@ -117,14 +117,11 @@ const CITY_ADMIN = { id: 11, role: 'city_admin', region_id: 51 };
 const PROVINCE_ADMIN = { id: 12, role: 'province_admin', region_id: 5 };
 const SUPER = { id: 1, role: 'super_admin', region_id: 1 };
 
-test('who manages which places: the central admin all, a province its own and its cities, a city only itself, a domain user nothing', async () => {
+test('only a center manager has a colleagues list, and only for their own center; nobody above them and no domain user does', async () => {
   const { pool } = adminDb();
   const ids = async (user) => (await manageableRegions(pool, user)).map((region) => region.id);
-  assert.deepEqual((await ids(SUPER)).sort((a, b) => a - b), [1, 5, 6, 51, 52, 61]);
-  assert.deepEqual((await ids(PROVINCE_ADMIN)).sort((a, b) => a - b), [5, 51, 52]);
   assert.deepEqual(await ids(CITY_ADMIN), [51]);
-  assert.deepEqual(await ids({ role: 'country_admin', region_id: 1 }), [1]);
-  assert.deepEqual(await ids({ role: 'domain_user', region_id: 51 }), []);
+  for (const user of [SUPER, PROVINCE_ADMIN, { role: 'country_admin', region_id: 1 }, { role: 'domain_user', region_id: 51 }]) assert.deepEqual(await ids(user), [], user.role);
 });
 
 test('a manager uploads the list: the preview changes nothing, the real upload adds only the new numbers, and says why the others were not', async () => {
@@ -163,6 +160,7 @@ test('a manager only works on their own places; bad input is refused; a domain u
   await managerApp(CITY_ADMIN, db, async (call) => {
     assert.equal((await call('/import', { method: 'POST', body: { region_id: 61, csv: '09125555555,علی,رضایی', commit: true } })).status, 400, 'another province');
     assert.equal((await call('/import', { method: 'POST', body: { region_id: 52, csv: '09125555555,علی,رضایی', commit: true } })).status, 400, 'a sibling city');
+    assert.equal((await call('/import', { method: 'POST', body: { csv: '09125555555,علی,رضایی', commit: false } })).status, 200, 'no place is asked for: it is the manager\'s own center');
     assert.equal((await call('/import', { method: 'POST', body: { region_id: 51, csv: '', commit: true } })).status, 400);
     assert.equal((await call('/import', { method: 'POST', body: { region_id: 'x', csv: 'a' } })).status, 400);
     assert.equal(db.state.members.length, 1);
@@ -174,9 +172,12 @@ test('a manager only works on their own places; bad input is refused; a domain u
     assert.equal((await call('/')).status, 403);
     assert.equal((await call('/import', { method: 'POST', body: {} })).status, 403);
   });
-  await managerApp(PROVINCE_ADMIN, db, async (call) => {
-    assert.equal((await call('/import', { method: 'POST', body: { region_id: 52, csv: '09125555555,علی,رضایی', commit: true } })).status, 200, 'a province may fill its own cities');
-  });
+  for (const user of [PROVINCE_ADMIN, SUPER]) {
+    await managerApp(user, db, async (call) => {
+      assert.equal((await call('/')).status, 403, `${user.role} has no colleagues list`);
+      assert.equal((await call('/import', { method: 'POST', body: { region_id: 52, csv: '09125555555,علی,رضایی', commit: true } })).status, 403);
+    });
+  }
 });
 
 test('kicking out, bringing back, deleting: each acts on one place\'s member, ends the internal-news access, and clears their saved internal news', async () => {
@@ -335,8 +336,10 @@ test('the manager panel has the colleagues page for managers only, with the uplo
   const version = JSON.parse(read('package.json')).version;
   const html = read('public/dashboard/index.html');
   const js = read(`public/dashboard/dashboard.v${version}.js`);
-  for (const id of ['colleagues-view', 'colleagues-file', 'colleagues-region', 'colleagues-preview', 'colleagues-list', 'colleagues-requests']) assert.match(html, new RegExp(`id="${id}"`), id);
-  assert.match(html, /data-view="colleagues"/);
+  for (const id of ['colleagues-view', 'colleagues-file', 'colleagues-preview', 'colleagues-list', 'colleagues-requests']) assert.match(html, new RegExp(`id="${id}"`), id);
+  assert.ok(!html.includes('colleagues-region'), 'no choice of place any more');
+  assert.match(html, /data-view="colleagues"\s+data-show-roles="city_admin"/);
+  assert.match(js, /\(view === "colleagues" && state\.user\?\.role !== "city_admin"\)/);
   assert.match(js, /\/api\/admin\/colleagues\/import/);
   assert.match(js, /commit: false/);
   assert.match(js, /commit: true/);

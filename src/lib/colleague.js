@@ -38,17 +38,12 @@ export async function colleagueOrigins(pool, reader) {
   return member?.status === 'active' ? regionChain(pool, member.region_id) : null;
 }
 
-// محل‌هایی که یک مدیر می‌تواند فهرست همکارانشان را مدیریت کند: مدیر ارشد همه، مدیر استان استان خودش و مراکزش، مدیر مرکز مرکز خودش،
-// روابط عمومی سازمان مرکزی کشور. کاربر حوزه هیچ.
+// محل‌هایی که یک مدیر می‌تواند فهرست همکارانشان را مدیریت کند: فقط مدیر مرکز دانشگاهی (آخرین حلقهٔ ساختار) و فقط مرکز خودش.
+// مدیر ارشد، روابط عمومی مرکزی، مدیر استان و کاربر حوزه هیچ.
 export async function manageableRegions(pool, user) {
-  const [rows] = await pool.execute('SELECT id, name, type, parent_id FROM regions ORDER BY FIELD(type, \'country\', \'province\', \'city\'), sort_order, name');
-  const all = rows.map((row) => ({ id: Number(row.id), name: row.name, type: row.type, parent_id: row.parent_id == null ? null : Number(row.parent_id) }));
-  const own = Number(user.region_id);
-  if (user.role === 'super_admin') return all;
-  if (user.role === 'country_admin') return all.filter((region) => region.id === own);
-  if (user.role === 'province_admin') return all.filter((region) => region.id === own || region.parent_id === own);
-  if (user.role === 'city_admin') return all.filter((region) => region.id === own);
-  return [];
+  if (user.role !== 'city_admin') return [];
+  const [rows] = await pool.execute('SELECT id, name, type, parent_id FROM regions WHERE id = ?', [Number(user.region_id)]);
+  return rows.map((row) => ({ id: Number(row.id), name: row.name, type: row.type, parent_id: row.parent_id == null ? null : Number(row.parent_id) }));
 }
 
 // بخش SQL «این خبر برای این بیننده دیده می‌شود» (بدون شرط‌های وضعیت و زمان). برای غیرهمکار فقط خبر عمومی با مقصد؛ برای همکار، خبر
