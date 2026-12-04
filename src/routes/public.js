@@ -291,12 +291,12 @@ function makeHtmlShell({ title, summary, image, canonical, siteTitle }) {
 ${imageMeta}
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(summary)}">
-<link rel="stylesheet" href="/reader/styles.v0.1.173.css">
-<script src="/shared/theme.v0.1.173.js"></script>
+<link rel="stylesheet" href="/reader/styles.v0.1.180.css">
+<script src="/shared/theme.v0.1.180.js"></script>
 </head>
 <body>
 <main id="app" class="reader-app"><header class="site-header"><a href="/">${escapeHtml(siteTitle)}</a></header><article class="news-page"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(summary)}</p><p>برای مشاهدهٔ کامل خبر، برنامهٔ مرورگر خود را به‌روز کنید.</p></article></main>
-<script type="module" src="/reader/app.v0.1.173.js"></script>
+<script type="module" src="/reader/app.v0.1.180.js"></script>
 </body>
 </html>`;
 }
@@ -404,7 +404,7 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
     try {
       const result = await cache.get('config', async () => {
         const [settings, provinces] = await Promise.all([
-          settingsMap(pool, ['site_title', 'radio_enabled', 'radio_title', 'radio_stream_url', 'radio_nowplaying_url', 'reader_signup_enabled', 'reader_auth_method']),
+          settingsMap(pool, ['site_title', 'radio_enabled', 'radio_title', 'radio_stream_url', 'radio_nowplaying_url', 'reader_signup_enabled', 'reader_auth_method', 'strip_hint_seconds']),
           visibleRegions(pool),
         ]);
         let radio = { enabled: false };
@@ -426,7 +426,10 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
         // auth_method says how the login screen proves a number; it carries nothing secret (the receiving line is only ever sent in the
         // answer to request-inbound, never here). A missing or damaged value means the original method, sms_send.
         const reader = { signup_enabled: settings.reader_signup_enabled === '1', auth_method: settings.reader_auth_method === 'sms_receive' ? 'sms_receive' : 'sms_send' };
-        return { site_title: settings.site_title || 'اخبار پیام نور', radio, reader, provinces };
+        // seconds the hint of the top cards spends on each card (the main admin's choice, 0.5 to 3; one second when nothing valid is stored)
+        const hint = Number(settings.strip_hint_seconds);
+        const stripHintSeconds = Number.isFinite(hint) && hint >= 0.5 && hint <= 3 && Math.round(hint * 4) === hint * 4 ? hint : 1;
+        return { site_title: settings.site_title || 'اخبار پیام نور', radio, reader, strip_hint_seconds: stripHintSeconds, provinces };
       });
       response.setHeader('Cache-Control', 'public, max-age=15');
       return response.json(result);
@@ -453,10 +456,12 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
       if (!city) return response.status(400).json({ error: 'مرکز دانشگاهی انتخاب‌شده در دسترس نیست.' });
       const origins = await viewerOrigins(request, response);
       const key = `categories:${cityId}:${scope}:${Number(flags.country)}${Number(flags.province)}${Number(flags.siblings)}${viewerKey(origins)}`;
-      const result = await cache.get(key, async () => {
+      const build = async () => {
         const regionIds = await feedRegionIds(pool, city, flags);
         return { categories: await visibleCategoryCounts(pool, regionIds, scope, origins) };
-      });
+      };
+      // a colleague's answer is never kept (the people who publish must see a new news at once)
+      const result = origins ? await build() : await cache.get(key, build);
       response.setHeader('Cache-Control', cacheControl(origins, 'public, max-age=15'));
       return response.json(result);
     } catch (error) {
@@ -488,7 +493,7 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
       if (!city) return response.status(400).json({ error: 'مرکز دانشگاهی انتخاب‌شده در دسترس نیست.' });
       const origins = await viewerOrigins(request, response);
       const key = `feed:${cityId}:${scope}:${categoryId ?? 0}:${Number(flags.country)}${Number(flags.province)}${Number(flags.siblings)}:${requestedLimit}:${request.query.cursor ?? ''}${viewerKey(origins)}`;
-      const result = await cache.get(key, async () => {
+      const build = async () => {
         const regionIds = await feedRegionIds(pool, city, flags);
         const [rows, pinnedRows] = await Promise.all([
           feedRows(pool, city, { scope, cursor, limit: requestedLimit, regionIds, categoryId, origins }),
@@ -501,7 +506,9 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
           next_cursor: hasMore ? encodeCursor(rows[requestedLimit - 1]) : null,
           ...(cursor ? {} : { pinned: pinnedRows.map(publicItem) }),
         };
-      });
+      };
+      // a colleague's answer is never kept (the people who publish must see a new news at once)
+      const result = origins ? await build() : await cache.get(key, build);
       response.setHeader('Cache-Control', cacheControl(origins, 'public, max-age=15'));
       return response.json(result);
     } catch (error) {

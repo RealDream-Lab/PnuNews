@@ -6,8 +6,8 @@
 //   sms_send    (default, also when the value is missing or unknown): we send a code, the reader types it.
 //   sms_receive: the reader sends an SMS from their own SIM to our line; the page waits and the server tells it when it arrived
 //                (step «inbound»). The signup form and the profile after the proof are the same for both.
-import { bindDigitField, codeDigits, formatPhone, isNationalPhone, nationalPhone, studentDigits, toFaDigits } from '/shared/digits.v0.1.173.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.173.js';
+import { bindDigitField, codeDigits, formatPhone, isNationalPhone, nationalPhone, studentDigits, toFaDigits } from '/shared/digits.v0.1.180.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.180.js';
 
 export const BENEFIT_TEXT = 'با ساختن حساب، دنیای خبری خودتان را بسازید: خبرهای دلخواه را نشان‌دار کنید و در هر دستگاهی دوباره پیدا کنید. اگر دانشجو هستید و شمارهٔ دانشجویی‌تان را وارد کنید، اطلاع‌رسانی‌های ویژهٔ مرکز و دانشگاه خودتان زودتر به دستتان می‌رسد و از قابلیت‌های شخصی‌سازی‌شدهٔ آینده نیز پیش از دیگران بهره‌مند می‌شوید. ثبت‌نام فقط چند لحظه طول می‌کشد و راهی است برای اینکه سامانه بیشتر به نیاز شما نزدیک شود.';
 
@@ -151,7 +151,7 @@ function personFields(values = {}) {
       <label class="account-field"><span>نام خانوادگی</span><input name="last_name" type="text" autocomplete="family-name" maxlength="60" required value="${escapeHtml(values.last_name ?? '')}"${locked}></label>
     </div>
     <label class="account-field"><span>مرکز دانشگاهی</span><select name="unit_id" required>${unitOptions(values.unit_id ?? context?.defaultUnitId)}</select></label>
-    <label class="account-switch"><input type="checkbox" name="is_student"${student ? ' checked' : ''}><span class="account-switch-track" aria-hidden="true"></span><span>دانشجو هستم</span></label>
+    <label class="account-switch"><input type="checkbox" name="is_student" data-needs-person${student ? ' checked' : ''}><span class="account-switch-track" aria-hidden="true"></span><span>دانشجو هستم</span></label>
     <div class="account-reveal${student ? ' is-open' : ''}" data-student-field${student ? '' : ' inert'}>
       <div class="account-reveal-inner">
         <label class="account-field"><span>شمارهٔ دانشجویی</span><input name="student_no" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="مثلاً ۴۰۱۲۳۴۵۶۷۸" value="${escapeHtml(toFaDigits(values.student_no ?? ''))}"></label>
@@ -298,6 +298,27 @@ async function colleagueAct(act) {
   }
 }
 
+// «دانشجو» and «همکار» mean something only for a person who has said who they are: until the first name, the last name and the center are
+// filled, the two switches cannot be touched (and are switched off if the fields are emptied again).
+function personReady(form) {
+  const value = (name) => String(form.elements[name]?.value ?? '').trim();
+  return value('first_name').length >= 2 && value('last_name').length >= 2 && Boolean(value('unit_id'));
+}
+
+function gatePersonSwitches(form) {
+  if (!form?.elements) return;
+  const ready = personReady(form);
+  for (const box of form.querySelectorAll('[data-needs-person]')) {
+    box.disabled = !ready;
+    if (!ready && box.checked) {
+      box.checked = false;
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+  const hint = form.querySelector('[data-person-hint]');
+  if (hint) hint.hidden = ready;
+}
+
 function render(next, { error = '', focus = true } = {}) {
   if (next !== 'inbound') stopInbound(); // a step change ends the waiting for an SMS
   view = next;
@@ -331,7 +352,8 @@ function render(next, { error = '', focus = true } = {}) {
     signup: `
       <form class="account-form" data-form="signup" novalidate>
         ${personFields({})}
-        <label class="account-switch"><input type="checkbox" name="colleague"><span class="account-switch-track" aria-hidden="true"></span><span>همکار هستم</span></label>
+        <label class="account-switch"><input type="checkbox" name="colleague" data-needs-person><span class="account-switch-track" aria-hidden="true"></span><span>همکار هستم</span></label>
+        <p class="account-hint" data-person-hint>برای انتخاب «دانشجو» یا «همکار»، ابتدا نام، نام خانوادگی و مرکز را وارد کنید.</p>
         <p class="account-error" role="alert" hidden></p>
         <button class="account-primary" type="submit">تکمیل ثبت‌نام</button>
       </form>`,
@@ -348,6 +370,7 @@ function render(next, { error = '', focus = true } = {}) {
   panelBody().innerHTML = templates[next];
   setError(error);
   if (next === 'profile' && !user?.staff) loadColleagueBlock();
+  gatePersonSwitches(panelBody().querySelector('form[data-form="signup"], form[data-form="profile"]'));
 
   const phone = fieldOf('phone');
   if (phone) bindDigitField(phone, nationalPhone);
@@ -666,7 +689,9 @@ function build() {
     const run = handlers[form.dataset.form];
     if (run) run(form, form.querySelector('.account-primary'));
   });
+  dialog.addEventListener('input', (event) => gatePersonSwitches(event.target.closest?.('form')));
   dialog.addEventListener('change', (event) => {
+    if (event.target.name === 'unit_id') gatePersonSwitches(event.target.closest('form'));
     if (event.target.name === 'colleague' && event.target.checked) {
       const box = event.target;
       askColleagueNote().then((ok) => { if (!ok) box.checked = false; });

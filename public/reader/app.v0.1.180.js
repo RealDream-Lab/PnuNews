@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v0.1.173.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.173.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.173.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.173.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.173.js';
+import { initDock } from '/shared/dock.v0.1.180.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.180.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.180.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.180.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.180.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -116,6 +116,11 @@ let intersectionObserver = null;
 let loadRetryTimer = 0;
 
 const digits = new Intl.NumberFormat('fa-IR');
+// What editors wrote (titles, summaries, bodies) is shown with Persian digits too, like every date and count on the page. Only the text that
+// people read: addresses, attributes and code are left exactly as they are.
+const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+const faText = (value) => String(value ?? '').replace(/[0-9]/g, (digit) => FA_DIGITS[digit]);
+const faEscape = (value) => escapeHtml(faText(value));
 
 const dateFormatter = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
   timeZone: 'Asia/Tehran', day: 'numeric', month: 'long', year: 'numeric',
@@ -192,18 +197,23 @@ function categoryParams() {
 // Query string part of the feed request that depends on the reader's choices.
 // A colleague (the server says so in /api/reader/me) also gets the internal news of their region in the same feed. The flag only makes
 // the request private for the service worker (which never keeps it); the server decides again on every request from the session.
-let colleagueViewer = false;
+// The last visit's answer is the first guess: a reader who was a colleague asks for the private feed from the very first request (fresh, never
+// from a cache), and the real answer of /api/reader/me corrects the guess a moment later if it was wrong.
+const WAS_COLLEAGUE_KEY = 'pnu.was-colleague';
+let colleagueViewer = (() => { try { return localStorage.getItem(WAS_COLLEAGUE_KEY) === '1'; } catch { return false; } })();
 function feedPreferenceParams() {
   return { country: prefs.country ? '1' : '0', province: prefs.province ? '1' : '0', siblings: prefs.siblings ? '1' : '0', ...(colleagueViewer ? { colleague: '1' } : {}) };
 }
 
-// The first time a colleague is recognised on a device, the three switches for the news of other levels are turned off so that the page
-// stays on their own center; after that the stored choice is theirs and is never touched again. Returns true when something changed.
+// The first time a given colleague is recognised on a device, the three switches for the news of other levels are turned off so that the page
+// stays on their own center; after that the stored choice is theirs and is never touched again (it is remembered per reader, so a new
+// colleague on a device that another colleague used gets the same start). Returns true when something changed.
 const COLLEAGUE_DEFAULTS_KEY = 'pnu.colleague-defaults';
-function applyColleagueDefaults() {
+function applyColleagueDefaults(user) {
+  const who = String(user?.id ?? 'unknown');
   try {
-    if (localStorage.getItem(COLLEAGUE_DEFAULTS_KEY)) return false;
-    localStorage.setItem(COLLEAGUE_DEFAULTS_KEY, '1');
+    if (localStorage.getItem(COLLEAGUE_DEFAULTS_KEY) === who) return false;
+    localStorage.setItem(COLLEAGUE_DEFAULTS_KEY, who);
   } catch { return false; }
   const changed = prefs.country || prefs.province || prefs.siblings;
   prefs.country = false;
@@ -216,7 +226,6 @@ function applyColleagueDefaults() {
 // Called whenever the signed-in reader becomes known or changes. A change in what the feed may contain refreshes it once.
 // The internal news a reader saved are removed from this device when they are no longer a colleague (left, sent away, signed out): the next
 // person to use the device must not find their titles in the saved list.
-const WAS_COLLEAGUE_KEY = 'pnu.was-colleague';
 function forgetInternalBookmarks() {
   try {
     if (!localStorage.getItem(WAS_COLLEAGUE_KEY)) return;
@@ -230,7 +239,7 @@ function syncColleague(user) {
   colleagueViewer = Boolean(user?.colleague);
   if (colleagueViewer) { try { localStorage.setItem(WAS_COLLEAGUE_KEY, '1'); } catch {} } else forgetInternalBookmarks();
   let changed = was !== colleagueViewer;
-  if (colleagueViewer && applyColleagueDefaults()) changed = true;
+  if (colleagueViewer && applyColleagueDefaults(user)) changed = true;
   if (changed && state.city && !state.newsId) resetFeed();
   else if (changed) feedPrefsStale = true;
 }
@@ -474,7 +483,7 @@ function pinnedMarkup(item) {
     ? `<div class="pinned-cover-frame">${placeholderMarkup(item.cover.dominant_color)}<img referrerpolicy="no-referrer" src="${escapeHtml(item.cover.src)}" width="104" height="59" loading="lazy" alt=""></div>`
     : '';
   const classes = ['pinned-card', item.is_urgent ? 'is-urgent' : '', thumbnail ? '' : 'no-thumb'].filter(Boolean).join(' ');
-  return `<article class="${classes}" data-news-id="${item.id}"${externalAttributes(item)} tabindex="0" role="link" aria-label="${escapeHtml(item.title)}" data-search-summary="${escapeHtml(item.summary ?? '')}">${thumbnail}<div><div class="card-meta"><span class="card-kicker">${item.is_urgent ? 'خبر فوری' : 'خبر مهم'}</span>${cardSaveMarkup(item)}</div><h2>${escapeHtml(pinnedText(item))}</h2></div></article>`;
+  return `<article class="${classes}" data-news-id="${item.id}"${externalAttributes(item)} tabindex="0" role="link" aria-label="${faEscape(item.title)}" data-search-summary="${escapeHtml(item.summary ?? '')}">${thumbnail}<div><div class="card-meta"><span class="card-kicker">${item.is_urgent ? 'خبر فوری' : 'خبر مهم'}</span>${cardSaveMarkup(item)}</div><h2>${faEscape(pinnedText(item))}</h2></div></article>`;
 }
 
 const PORTAL_LABEL = 'خبرهای پورتال سازمان مرکزی';
@@ -487,11 +496,11 @@ function cardMarkup(item, { featured = false } = {}) {
     const time = `<time datetime="${escapeHtml(item.published_at)}">${relativeDate(item.published_at)}</time>`;
     const kicker = `<span class="card-kicker portal-kicker">${PORTAL_LABEL}</span>`;
     const portalClasses = ['news-card', hasCover ? '' : 'no-cover', featured ? 'is-featured' : ''].filter(Boolean).join(' ');
-    const portalSummary = item.summary ? `<p class="card-summary">${escapeHtml(item.summary)}</p>` : '';
+    const portalSummary = item.summary ? `<p class="card-summary">${faEscape(item.summary)}</p>` : '';
     const portalBody = hasCover
-      ? `<div class="card-content"><h2>${escapeHtml(item.title)}</h2>${portalSummary}</div>`
-      : `<div class="card-content"><div class="card-meta">${kicker}</div><h2>${escapeHtml(item.title)}</h2>${portalSummary}<div class="card-foot">${time}${cardViewsMarkup(item)}${cardSaveMarkup(item)}${cardShareMarkup()}</div></div>`;
-    return `<article class="${portalClasses}" data-news-id="${item.id}"${externalAttributes(item)} data-scope="${escapeHtml(item.scope.type)}" tabindex="0" role="link" aria-label="${escapeHtml(item.title)}">
+      ? `<div class="card-content"><h2>${faEscape(item.title)}</h2>${portalSummary}</div>`
+      : `<div class="card-content"><div class="card-meta">${kicker}</div><h2>${faEscape(item.title)}</h2>${portalSummary}<div class="card-foot">${time}${cardViewsMarkup(item)}${cardSaveMarkup(item)}${cardShareMarkup()}</div></div>`;
+    return `<article class="${portalClasses}" data-news-id="${item.id}"${externalAttributes(item)} data-scope="${escapeHtml(item.scope.type)}" tabindex="0" role="link" aria-label="${faEscape(item.title)}">
     ${hasCover ? coverMarkup(item, featured, `<div class="card-meta-overlay"><div class="overlay-row">${kicker}</div><div class="overlay-row">${time}</div>${cardSaveMarkup(item)}${cardShareMarkup()}</div>`) : ''}
     ${portalBody}
   </article>`;
@@ -500,18 +509,18 @@ function cardMarkup(item, { featured = false } = {}) {
   const badge = item.audience === 'staff' ? '<span class="internal-label">داخلی</span>' : '';
   const category = label ? `<span class="card-kicker publisher-kicker" data-scope="${escapeHtml(item.scope.type)}">${escapeHtml(label)}</span>` : '';
   const urgent = item.is_urgent ? '<span class="urgent-label">فوری</span>' : '';
-  const source = item.publisher_unit ? `<span class="card-source">${escapeHtml(item.publisher_unit)}</span><i aria-hidden="true"></i>` : '';
+  const source = item.publisher_unit ? `<span class="card-source">${faEscape(item.publisher_unit)}</span><i aria-hidden="true"></i>` : '';
   const time = `<time datetime="${escapeHtml(item.published_at)}">${relativeDate(item.published_at)}</time>`;
-  const summary = item.summary ? `<p class="card-summary">${escapeHtml(item.summary)}</p>` : '';
+  const summary = item.summary ? `<p class="card-summary">${faEscape(item.summary)}</p>` : '';
   const classes = ['news-card', item.is_urgent ? 'is-urgent' : '', hasCover ? '' : 'no-cover', featured ? 'is-featured' : ''].filter(Boolean).join(' ');
   // With a cover, all meta sits on a translucent black strip over the image; only title and summary stay below it.
   // Always at most two lines: related labels share the first line, source and time share the second.
   const labels = badge || category || urgent ? `<div class="overlay-row">${badge}${category}${urgent}</div>` : '';
   const overlay = `<div class="card-meta-overlay">${labels}<div class="overlay-row">${time}</div>${cardSaveMarkup(item)}${cardShareMarkup()}</div>`;
   const body = hasCover
-    ? `<div class="card-content"><h2>${escapeHtml(item.title)}</h2>${summary}</div>`
-    : `<div class="card-content">${badge || category || urgent ? `<div class="card-meta">${badge}${category}${urgent}</div>` : ''}<h2>${escapeHtml(item.title)}</h2>${summary}<div class="card-foot">${source}${time}${cardViewsMarkup(item)}${cardSaveMarkup(item)}${cardShareMarkup()}</div></div>`;
-  return `<article class="${classes}" data-news-id="${item.id}"${externalAttributes(item)} data-scope="${escapeHtml(item.scope.type)}" tabindex="0" role="link" aria-label="${escapeHtml(item.title)}">
+    ? `<div class="card-content"><h2>${faEscape(item.title)}</h2>${summary}</div>`
+    : `<div class="card-content">${badge || category || urgent ? `<div class="card-meta">${badge}${category}${urgent}</div>` : ''}<h2>${faEscape(item.title)}</h2>${summary}<div class="card-foot">${source}${time}${cardViewsMarkup(item)}${cardSaveMarkup(item)}${cardShareMarkup()}</div></div>`;
+  return `<article class="${classes}" data-news-id="${item.id}"${externalAttributes(item)} data-scope="${escapeHtml(item.scope.type)}" tabindex="0" role="link" aria-label="${faEscape(item.title)}">
     ${hasCover ? coverMarkup(item, featured, overlay) : ''}
     ${body}
   </article>`;
@@ -1075,7 +1084,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v0.1.173.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v0.1.180.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1475,7 +1484,7 @@ async function loadNewsPage(id, { initial = false } = {}) {
     target.innerHTML = renderNewsPage(item, initial);
     target.hidden = false;
     if (!initial) app.hidden = true;
-    document.title = `${item.title} — ${state.config?.site_title || 'اخبار پیام‌نور'}`;
+    document.title = `${faText(item.title)} — ${state.config?.site_title || 'اخبار پیام‌نور'}`;
     if ('mediaSession' in navigator) dock.setMediaMetadata(item.title, item.publisher_unit);
   } catch (error) {
     const target = initial ? app : newsView;
@@ -1497,6 +1506,13 @@ let currentNewsItem = null;
 function newTabLinks(html) {
   const template = document.createElement('template');
   template.innerHTML = html;
+  // digits of the readable text only: not inside code, preformatted text, scripts, or the text of a link that is itself an address
+  const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement?.closest('code, pre, script, style')) continue;
+    if (node.parentElement?.closest('a') && /^(https?:|www\.|\S+@\S+)/i.test(node.nodeValue.trim())) continue;
+    node.nodeValue = faText(node.nodeValue);
+  }
   for (const link of template.content.querySelectorAll('a[href]')) {
     if (!/^https?:\/\//i.test(link.getAttribute('href') ?? '')) continue;
     link.setAttribute('target', '_blank');
@@ -1513,19 +1529,19 @@ function pageSaveMarkup(item) {
 function renderNewsPage(item, initial) {
   currentNewsItem = item;
   // Two lines: the person, then the university unit (e.g. "دانشگاه پیام‌نور بیجار").
-  const signatureParts = [item.publisher_name ? `<strong>${escapeHtml(item.publisher_name)}</strong>` : '', item.publisher_unit ? `<span>${escapeHtml(item.publisher_unit)}</span>` : ''].filter(Boolean);
+  const signatureParts = [item.publisher_name ? `<strong>${faEscape(item.publisher_name)}</strong>` : '', item.publisher_unit ? `<span>${faEscape(item.publisher_unit)}</span>` : ''].filter(Boolean);
   const signature = signatureParts.length ? `<p class="news-signature">${signatureParts.join('')}</p>` : '';
   const internal = item.audience === 'staff' ? '<span class="internal-label">خبر داخلی همکاران</span>' : '';
-  const category = [internal, item.category?.name ? `<span>${escapeHtml(item.category.name)}</span>` : ''].join('');
+  const category = [internal, item.category?.name ? `<span>${faEscape(item.category.name)}</span>` : ''].join('');
   const date = new Date(item.published_at);
   const fullDate = `${dateFormatter.format(date)} — ${timeFormatter.format(date)}`;
-  const cover = item.cover?.src ? `<div class="news-page-cover-frame">${placeholderMarkup(item.cover.dominant_color)}<img class="news-page-cover" referrerpolicy="no-referrer" src="${escapeHtml(item.cover.src)}" srcset="${escapeHtml(item.cover.srcset ?? '')}" sizes="(max-width: 790px) 100vw, 790px" width="${Number(item.cover.width) || 1280}" height="${Number(item.cover.height) || 720}" fetchpriority="high" alt="${escapeHtml(item.title)}"></div>` : '';
+  const cover = item.cover?.src ? `<div class="news-page-cover-frame">${placeholderMarkup(item.cover.dominant_color)}<img class="news-page-cover" referrerpolicy="no-referrer" src="${escapeHtml(item.cover.src)}" srcset="${escapeHtml(item.cover.srcset ?? '')}" sizes="(max-width: 790px) 100vw, 790px" width="${Number(item.cover.width) || 1280}" height="${Number(item.cover.height) || 720}" fetchpriority="high" alt="${faEscape(item.title)}"></div>` : '';
   // Attached images except the cover; clicking one opens the lightbox (see openLightbox).
   galleryImages = (item.images ?? []).filter((image) => image.src && Number(image.id) !== Number(item.cover?.id));
   const gallery = galleryImages.map((image, index) => `<button type="button" class="gallery-image-frame" data-lightbox-index="${index}" aria-label="${escapeHtml(`نمایش بزرگ تصویر ${digits.format(index + 1)} از ${digits.format(galleryImages.length)}`)}">${placeholderMarkup(image.dominant_color)}<img src="${escapeHtml(image.src)}" srcset="${escapeHtml(image.srcset ?? '')}" sizes="(max-width: 767px) 100vw, 50vw" width="${Number(image.width) || 800}" height="${Number(image.height) || 600}" loading="lazy" decoding="async" alt="${escapeHtml(image.original_name)}"></button>`).join('');
   const files = (item.files ?? []).map((file) => `<a class="attachment-link" href="${escapeHtml(file.url)}"><span>▤ ${escapeHtml(file.original_name)}</span><span>${escapeHtml(formatBytes(file.size_bytes))}</span></a>`).join('');
   return `${initial ? '' : '<a class="news-back" href="/" data-reader-back><svg class="icon"><use href="#icon-chevron"/></svg>بازگشت به خبرها</a>'}
-    <article class="news-page" data-news-page-id="${item.id}">${cover}<h1>${escapeHtml(item.title)}</h1>
+    <article class="news-page" data-news-page-id="${item.id}">${cover}<h1>${faEscape(item.title)}</h1>
     <div class="news-details">${category}<time datetime="${escapeHtml(item.published_at)}">${fullDate}</time><span>${digits.format(item.view_count)} بازدید</span></div>
     <div class="news-body">${newTabLinks(item.body_html)}</div>
     ${signature}
@@ -1781,7 +1797,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v0.1.173.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v0.1.180.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -1889,8 +1905,24 @@ function syncAccountUi() {
   }
 }
 
+// The membership can change while the page is open (a manager brings the reader back, or sends them away): the page asks again when it comes to
+// the foreground and every minute and a half while it is visible, so the internal news appear or go without a refresh.
+let lastAccountCheck = Date.now();
+async function recheckAccount() {
+  if (!readerUser || document.hidden) return;
+  try {
+    const { user } = await getJson('/api/reader/me');
+    lastAccountCheck = Date.now();
+    readerUser = user ?? null;
+    syncColleague(readerUser);
+    syncAccountUi();
+  } catch { /* offline: the next time */ }
+}
+setInterval(recheckAccount, 90_000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
+
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v0.1.173.js');
+  accountModule ??= import('/shared/reader-account.v0.1.180.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2084,7 +2116,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v0.1.173.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v0.1.180.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -2459,11 +2491,19 @@ updatePinnedNav();
 // back, so the reader notices there are more up there. It waits until the loading layer is gone and the strip has stopped
 // changing, never runs for reduced motion, in a background tab, on an article, or when the strip is off screen, and gives up
 // at the first touch, wheel, key or scroll of the reader's own (leaving the strip wherever they put it).
-// It goes all the way to the end of the last card and back. The time grows with the distance (about 450 px a second) but stays
-// between one and two and a half seconds each way, so a short strip is not hurried and a long one does not drag.
+// It goes all the way to the end of the last card and back. Each card takes the same time (one second unless the main admin chose another,
+// half a second to three in /api/public/config), so a strip of five cards moves for five seconds each way; never less than half a second.
 const PINNED_HINT_HOLD_MS = 350;
-const PINNED_HINT_SPEED = 0.45; // px per ms
-const pinnedHintLeg = (distance) => Math.min(2500, Math.max(1000, distance / PINNED_HINT_SPEED));
+const PINNED_HINT_MIN_LEG_MS = 500;
+function pinnedHintSeconds() {
+  const seconds = Number(state.config?.strip_hint_seconds);
+  return Number.isFinite(seconds) && seconds >= 0.5 && seconds <= 3 ? seconds : 1;
+}
+// how long one way takes: the number of cards the strip has to pass (its scrollable length in card widths) times the time per card
+const pinnedHintLeg = (distance) => {
+  const cardWidth = pinnedStrip.scrollWidth / Math.max(1, pinnedStrip.children.length);
+  return Math.max(PINNED_HINT_MIN_LEG_MS, (distance / Math.max(1, cardWidth)) * pinnedHintSeconds() * 1000);
+};
 let pinnedHintDone = false;
 let pinnedHintTimer = 0;
 const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2);
@@ -2728,7 +2768,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.173.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.180.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

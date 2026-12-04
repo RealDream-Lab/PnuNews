@@ -10,7 +10,9 @@ const hint = app.slice(app.indexOf('// It goes all the way to the end'), app.ind
 
 test('the top cards give one gentle hint when more of them are hidden: out, a short hold, back', () => {
   assert.ok(hint.length > 500, 'the hint code exists');
-  assert.match(hint, /PINNED_HINT_HOLD_MS = 350;[\s\S]*PINNED_HINT_SPEED = 0\.45;[\s\S]*Math\.min\(2500, Math\.max\(1000, distance \/ PINNED_HINT_SPEED\)\)/);
+  assert.match(hint, /PINNED_HINT_HOLD_MS = 350;\s*const PINNED_HINT_MIN_LEG_MS = 500;/);
+  assert.match(hint, /return Number\.isFinite\(seconds\) && seconds >= 0\.5 && seconds <= 3 \? seconds : 1;/, 'one second a card unless a valid setting says otherwise');
+  assert.match(hint, /Math\.max\(PINNED_HINT_MIN_LEG_MS, \(distance \/ Math\.max\(1, cardWidth\)\) \* pinnedHintSeconds\(\) \* 1000\)/, 'each card takes the same time');
   assert.match(hint, /let pinnedHintDone = false;/);
   assert.match(hint, /function playPinnedHint\(\) \{\s*pinnedHintDone = true;/, 'it can only ever play once per page open');
   assert.match(hint, /if \(pinnedHintDone \|\| reducedMotion\.matches/, 'never for reduced motion, never twice');

@@ -24,7 +24,7 @@ const VISIBILITY_VALUES = new Set(['auto', 'show', 'hide']);
 const MANAGE_ROUTES = new Set(['deactivate', 'activate', 'reset-password', 'reset-2fa']);
 const ADMIN_SETTING_KEYS = new Set([
   'radio_enabled', 'radio_title', 'radio_stream_url', 'radio_nowplaying_url',
-  'byline_show_person', 'site_title',
+  'byline_show_person', 'site_title', 'strip_hint_seconds',
 ]);
 const UNIT_ADMIN_ROLES = ['country_admin', 'province_admin', 'city_admin'];
 
@@ -236,6 +236,13 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
             }
             updates[key] = url.href;
           } else updates[key] = '';
+        } else if (key === 'strip_hint_seconds') {
+          // seconds the top-cards hint spends on every card: from half a second to three, in steps of a quarter
+          const seconds = Number(value);
+          if (!Number.isFinite(seconds) || seconds < 0.5 || seconds > 3 || Math.round(seconds * 4) !== seconds * 4) {
+            return response.status(400).json({ error: 'زمان حرکت راهنمای کارت‌ها باید بین نیم تا ۳ ثانیه و با گام یک‌چهارم ثانیه باشد.' });
+          }
+          updates[key] = String(seconds);
         } else if (key === 'radio_title' || key === 'site_title') {
           if (typeof value !== 'string') return response.status(400).json({ error: 'عنوان سامانه یا رادیو معتبر نیست.' });
           const normalized = cleanFaText(value);

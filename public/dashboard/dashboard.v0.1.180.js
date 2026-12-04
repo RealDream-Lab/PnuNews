@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v0.1.173.js";
+import { initRichEditor } from "/shared/rich-editor.v0.1.180.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -433,6 +433,8 @@ const promptDialog = (options) =>
 
 async function api(path, { method = "GET", body, formData } = {}) {
   const headers = { accept: "application/json" };
+  // every write is JSON, also one without a body (the server refuses other kinds of request)
+  if (body === undefined && method !== "GET" && !formData) body = {};
   if (body !== undefined) headers["content-type"] = "application/json";
   const response = await fetch(path, {
     method,
@@ -730,10 +732,7 @@ async function readCsvFile(file) {
 
 async function loadColleagues() {
   if (!colleagues.ready) {
-    colleagues.regions = (await api("/api/admin/colleagues/regions")).regions;
-    document.getElementById("colleagues-region").innerHTML = colleagues.regions
-      .map((region) => `<option value="${Number(region.id)}">${escapeHtml(region.name)}</option>`)
-      .join("");
+    colleagues.regions = (await api("/api/admin/colleagues/regions")).regions; // the manager's own center, the only place there is
     colleagues.ready = true;
   }
   await Promise.all([loadColleagueRequests(), loadColleagueList(1)]);
@@ -764,7 +763,7 @@ async function previewColleagueFile() {
     colleagues.csv = await readCsvFile(file);
     const result = await api("/api/admin/colleagues/import", {
       method: "POST",
-      body: { region_id: Number(document.getElementById("colleagues-region").value), csv: colleagues.csv, commit: false },
+      body: { csv: colleagues.csv, commit: false },
     });
     renderColleaguePreview(result);
   } catch (error) {
@@ -773,8 +772,7 @@ async function previewColleagueFile() {
 }
 
 async function commitColleagueFile() {
-  const regionSelect = document.getElementById("colleagues-region");
-  const regionName = regionSelect.selectedOptions[0]?.textContent ?? "";
+  const regionName = colleagues.regions[0]?.name ?? "";
   const sure = await confirmDialog({
     title: "ثبت همکاران جدید",
     text: `${faDigits.format(colleagues.newCount)} همکار جدید در «${regionName}» ثبت می‌شود و با ورود با شمارهٔ خودشان خبرهای داخلی را می‌بینند. ادامه می‌دهید؟`,
@@ -787,7 +785,7 @@ async function commitColleagueFile() {
   try {
     const result = await api("/api/admin/colleagues/import", {
       method: "POST",
-      body: { region_id: Number(regionSelect.value), csv: colleagues.csv, commit: true },
+      body: { csv: colleagues.csv, commit: true },
     });
     showToast(`${faDigits.format(result.report.new)} همکار ثبت شد.`);
     document.getElementById("colleagues-file").value = "";
@@ -814,7 +812,7 @@ async function loadColleagueList(page = colleagues.page) {
   document.getElementById("colleagues-list").innerHTML = data.items.length
     ? `<div class="colleague-rows">${data.items
         .map(
-          (item) => `<article class="compact-item" data-member="${Number(item.id)}"><div class="compact-item-main"><strong>${escapeHtml(item.first_name)} ${escapeHtml(item.last_name)}</strong><small><bdi dir="ltr">${escapeHtml(phoneText(item.phone))}</bdi> · ${escapeHtml(item.region_name)} · ${COLLEAGUE_STATUS[item.status] ?? ""}${item.position ? ` · ${escapeHtml(item.position)}` : ""}</small></div><div class="compact-actions">${
+          (item) => `<article class="compact-item" data-member="${Number(item.id)}"><div class="compact-item-main"><strong>${escapeHtml(item.first_name)} ${escapeHtml(item.last_name)}</strong><small><bdi dir="ltr">${escapeHtml(phoneText(item.phone))}</bdi> · ${COLLEAGUE_STATUS[item.status] ?? ""}${item.position ? ` · ${escapeHtml(item.position)}` : ""}</small></div><div class="compact-actions">${
             item.status === "active"
               ? `<button class="mini-button" type="button" data-colleague-action="kick" data-id="${Number(item.id)}">اخراج</button>`
               : `<button class="mini-button" type="button" data-colleague-action="restore" data-id="${Number(item.id)}">بازگرداندن</button>`
@@ -833,7 +831,7 @@ async function loadColleagueRequests() {
   document.getElementById("colleagues-requests").innerHTML = data.items.length
     ? data.items
         .map(
-          (item) => `<article class="compact-item" data-request="${Number(item.id)}"><div class="compact-item-main"><strong>${escapeHtml(item.first_name)} ${escapeHtml(item.last_name)}</strong><small><bdi dir="ltr">${escapeHtml(phoneText(item.phone))}</bdi> · ${escapeHtml(item.region_name)}${item.position ? ` · ${escapeHtml(item.position)}` : ""} · ${formatDate(new Date(item.created_at))}</small></div><div class="compact-actions"><button class="mini-button" type="button" data-request-action="approve" data-id="${Number(item.id)}">تأیید</button><button class="mini-button" type="button" data-request-action="reject" data-id="${Number(item.id)}">رد</button></div></article>`,
+          (item) => `<article class="compact-item" data-request="${Number(item.id)}"><div class="compact-item-main"><strong>${escapeHtml(item.first_name)} ${escapeHtml(item.last_name)}</strong><small><bdi class="colleague-phone" dir="ltr">${escapeHtml(phoneText(item.phone))}</bdi>${item.position ? ` · ${escapeHtml(item.position)}` : ""} · ${dateDisplay.format(new Date(item.created_at))} ساعت ${dateTimeDisplay.format(new Date(item.created_at))}</small></div><div class="compact-actions"><button class="mini-button" type="button" data-request-action="approve" data-id="${Number(item.id)}">تأیید</button><button class="mini-button" type="button" data-request-action="reject" data-id="${Number(item.id)}">رد</button></div></article>`,
         )
         .join("")
     : '<p class="empty-panel">درخواست بازی نیست.</p>';
@@ -841,7 +839,6 @@ async function loadColleagueRequests() {
 
 function initColleagues() {
   document.getElementById("colleagues-file").addEventListener("change", previewColleagueFile);
-  document.getElementById("colleagues-region").addEventListener("change", previewColleagueFile);
   document.getElementById("colleagues-commit").addEventListener("click", commitColleagueFile);
   let timer = 0;
   document.getElementById("colleagues-search").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => loadColleagueList(1), 300); });
@@ -864,7 +861,7 @@ function initColleagues() {
       if (!(await confirmDialog({ title, text, tone: "danger", confirmText, cancelText: "انصراف" }))) return;
     }
     try {
-      await api(`/api/admin/colleagues/${id}${action === "delete" ? "" : `/${action}`}`, { method: action === "delete" ? "DELETE" : "POST", body: action === "delete" ? undefined : {} });
+      await api(`/api/admin/colleagues/${id}${action === "delete" ? "" : `/${action}`}`, { method: action === "delete" ? "DELETE" : "POST", body: {} });
       await loadColleagueList();
     } catch (error) {
       showToast(error.message);
@@ -892,8 +889,8 @@ function goToView(view) {
   if (view === "readers" && state.user?.role !== "super_admin") view = "dashboard";
   // Domain users manage nobody and have no event log.
   if (
-    (view === "users" || view === "audit" || view === "colleagues") &&
-    !USERS_VIEW_ROLES.includes(state.user?.role)
+    ((view === "users" || view === "audit") && !USERS_VIEW_ROLES.includes(state.user?.role)) ||
+    (view === "colleagues" && state.user?.role !== "city_admin")
   )
     view = "dashboard";
   // The news feed is only for the main admin and the central organisation's public relations.
@@ -3549,10 +3546,17 @@ async function loadSettings() {
     form.elements.radio_enabled.checked = settings.radio_enabled === "1";
     form.elements.byline_show_person.checked =
       settings.byline_show_person === "1";
+    form.elements.strip_hint_seconds.value = settings.strip_hint_seconds ?? "1";
+    showStripHintSeconds(form);
     document.getElementById("settings-error").textContent = "";
   } catch (error) {
     document.getElementById("settings-error").textContent = error.message;
   }
+}
+
+function showStripHintSeconds(form) {
+  const seconds = Number(form.elements.strip_hint_seconds.value);
+  document.getElementById("strip-hint-output").textContent = `${faDigits.format(seconds)} ثانیه برای هر کارت`;
 }
 
 async function saveSettings(event) {
@@ -3572,6 +3576,7 @@ async function saveSettings(event) {
         byline_show_person: form.elements.byline_show_person.checked
           ? "1"
           : "0",
+        strip_hint_seconds: form.elements.strip_hint_seconds.value,
       },
     });
     state.settings = result.settings;
@@ -4561,6 +4566,9 @@ function bindEvents() {
   document
     .getElementById("settings-form")
     .addEventListener("submit", saveSettings);
+  document
+    .getElementById("settings-form")
+    .elements.strip_hint_seconds.addEventListener("input", (event) => showStripHintSeconds(event.target.form));
   bindCategoryEvents();
   bindDomainEvents();
   bindUploadZones();
