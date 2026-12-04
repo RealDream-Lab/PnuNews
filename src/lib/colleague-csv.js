@@ -11,7 +11,8 @@ const HEADER_WORDS = {
   last: ['نامخانوادگی', 'فامیل', 'فامیلی', 'lastname', 'last_name', 'last', 'family', 'surname'],
   position: ['سمت', 'عنوان', 'پست', 'position', 'title', 'role'],
 };
-const squash = (cell) => normalizeDigits(cell).toLowerCase().replace(/[\s\u200c_\-‌.:]/g, '');
+// header words compared without spaces, half-spaces, diacritics (the hamza of «شمارهٔ»), tatweel and punctuation
+const squash = (cell) => normalizeDigits(cell).toLowerCase().normalize('NFC').replace(/[\u064B-\u065F\u0670\u0640\u200c\s_\-.:]/g, '').replace(/ۀ/g, 'ه');
 
 function detectDelimiter(firstLine) {
   const counts = [',', ';', '\t', '،'].map((delimiter) => [delimiter, firstLine.split(delimiter).length - 1]);
@@ -59,6 +60,9 @@ export function parseColleagueCsv(input) {
     });
     if (mapped.phone !== undefined) {
       columns = { phone: mapped.phone, first: mapped.first ?? mapped.phone + 1, last: mapped.last ?? mapped.phone + 2, position: mapped.position ?? -1 };
+      dataStart = 1;
+    } else if (!cells[0].some((value) => /\d{7,}/.test(normalizeDigits(value)))) {
+      // words we do not know but no number in them either: still a header (a mistyped phone has digits, so it stays a data row and is reported)
       dataStart = 1;
     }
   }

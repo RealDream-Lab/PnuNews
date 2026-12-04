@@ -31,8 +31,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="مدیریت خبرها" />
     <meta name="application-name" content="مدیریت خبرها" />
-    <link rel="stylesheet" href="/dashboard/styles.v0.1.180.css" />
-    <script src="/shared/theme.v0.1.180.js"></script>
+    <link rel="stylesheet" href="/dashboard/styles.v0.1.181.css" />
+    <script src="/shared/theme.v0.1.181.js"></script>
     <title>مدیریت خبرها — اخبار پیام‌نور</title>
   </head>
   <body>
@@ -1231,7 +1231,21 @@
                 فایل CSV با ستون‌های «شمارهٔ موبایل، نام، نام خانوادگی» و (اختیاری) «سمت». سرستون لازم نیست. هر شماره فقط در یک
                 مرکز ثبت می‌شود، و همکارانی که خودشان کانال را ترک کرده‌اند یا اخراج شده‌اند با بارگذاری دوباره برنمی‌گردند.
               </p>
-              <label>فایل CSV<input id="colleagues-file" type="file" accept=".csv,.txt,text/csv,text/plain" /></label>
+              <div
+                id="colleagues-drop"
+                class="drop-zone"
+                role="button"
+                tabindex="0"
+                aria-describedby="colleagues-drop-hint"
+              >
+                <strong>فایل CSV را اینجا رها کنید</strong>
+                <span id="colleagues-drop-hint">یا کلیک کنید و فایل را انتخاب کنید</span>
+                <span id="colleagues-drop-name" class="drop-name" hidden></span>
+              </div>
+              <input id="colleagues-file" type="file" accept=".csv,.txt,text/csv,text/plain" hidden />
+              <div class="settings-inline">
+                <button id="colleagues-sample" class="button outline" type="button">دریافت نمونهٔ فایل CSV</button>
+              </div>
               <div id="colleagues-preview" aria-live="polite"></div>
               <div class="settings-actions">
                 <button id="colleagues-commit" class="button primary" type="button" disabled>ثبت همکاران جدید</button>
@@ -1859,6 +1873,6 @@
       <div id="update-root"></div>
       <div id="install-root"></div>
     </div>
-    <script type="module" src="/dashboard/dashboard.v0.1.180.js"></script>
+    <script type="module" src="/dashboard/dashboard.v0.1.181.js"></script>
   </body>
 </html>
