@@ -32,6 +32,16 @@ test('CSV: phone, first name, last name, position; Persian digits, any common de
   assert.equal(quoted.rows[0].position, 'کارشناس, آموزش', 'a comma inside quotes stays inside the cell');
 });
 
+test('CSV: a header with the hamza of «شمارهٔ» or words we do not know is still a header; a first row with a mistyped number is not', () => {
+  const hamza = parseColleagueCsv('شمارهٔ موبایل,نام,نام خانوادگی\n09121234567,علی,رضایی');
+  assert.deepEqual([hamza.rows.length, hamza.problems.length], [1, 0]);
+  const unknown = parseColleagueCsv('تلفن همراه کارمند,اسم,فامیل کامل\n09121234567,علی,رضایی');
+  assert.deepEqual([unknown.rows.length, unknown.problems.length], [1, 0]);
+  const typo = parseColleagueCsv('0912123456,علی,رضایی\n09121234567,سارا,احمدی');
+  assert.deepEqual(typo.rows.map((row) => row.line), [2]);
+  assert.deepEqual(typo.problems.map((problem) => problem.line), [1], 'a data row with a wrong number is reported, never swallowed as a header');
+});
+
 test('CSV: every bad line is named with its line number, and a number twice in the file is refused the second time', () => {
   const parsed = parseColleagueCsv('09121234567,علی,رضایی\n0912,علی,رضایی\n09351112233,,احمدی\n09351112233,سارا,\n09121234567,علی,رضایی\n09131112233,سارا,احمدی');
   assert.deepEqual(parsed.rows.map((row) => row.line), [1, 6]);
@@ -372,4 +382,23 @@ test('the request line: the number (in colour), the position, then «date ساع
   assert.ok(!block.includes('region_name') && !block.includes(' — '), 'no city name and no dash');
   assert.match(read('public/dashboard/index.html'), /<h2 id="colleagues-requests-title">درخواست‌های همکاران<\/h2>/);
   assert.match(read(`public/dashboard/styles.v${version}.css`), /\.colleague-phone\{color:var\(--primary\);font-weight:700\}/);
+});
+
+test('the upload is a drop zone (also reachable by click and keyboard), and the sample file the page offers is read by the same parser', () => {
+  const version = JSON.parse(read('package.json')).version;
+  const html = read('public/dashboard/index.html');
+  const js = read(`public/dashboard/dashboard.v${version}.js`);
+  assert.match(html, /id="colleagues-drop"\s+class="drop-zone"\s+role="button"\s+tabindex="0"/);
+  assert.match(html, /id="colleagues-file" type="file" accept="\.csv,\.txt,text\/csv,text\/plain" hidden/, 'the chooser is only the fallback behind the zone');
+  assert.match(html, /id="colleagues-sample"[^>]*>دریافت نمونهٔ فایل CSV/);
+  assert.match(js, /zone\.addEventListener\("drop", \(event\) => \{\s*event\.preventDefault\(\);/);
+  assert.match(js, /previewColleagueFile\(event\.dataTransfer\?\.files\?\.\[0\]\)/);
+  assert.match(js, /event\.key === "Enter" \|\| event\.key === " "/);
+  assert.match(js, /for \(const type of \["dragenter", "dragover"\]\)/);
+  assert.match(js, /فقط فایل CSV پذیرفته می‌شود/);
+  // the sample is made in the page: take it out of the source and read it like an upload
+  const sample = new Function(`${js.slice(js.indexOf('const COLLEAGUE_SAMPLE_CSV'), js.indexOf('function downloadColleagueSample'))}\nreturn COLLEAGUE_SAMPLE_CSV;`)();
+  const parsed = parseColleagueCsv(sample);
+  assert.deepEqual(parsed.problems, []);
+  assert.deepEqual(parsed.rows.map((row) => [row.first_name, row.last_name, row.position]), [['علی', 'رضایی', 'کارشناس آموزش'], ['سارا', 'احمدی', null]]);
 });

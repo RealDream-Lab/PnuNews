@@ -503,3 +503,7 @@ html select:not([multiple]){padding-inline-start:.8rem}
 #colleagues-pager{display:flex;align-items:center;justify-content:center;gap:.8rem;margin-top:.7rem}
 
 .colleague-phone{color:var(--primary);font-weight:700}
+
+.drop-zone{display:grid;gap:.3rem;justify-items:center;text-align:center;padding:1.6rem 1rem;border:2px dashed var(--border);border-radius:var(--radius);background:var(--soft);cursor:pointer;transition:border-color .15s ease,background .15s ease}
+.drop-zone span{color:var(--muted);font-size:.88rem}.drop-zone:hover,.drop-zone:focus-visible,.drop-zone.is-over{border-color:var(--primary);background:var(--primary-soft);outline:none}
+.drop-zone:focus-visible{outline:3px solid var(--primary);outline-offset:2px}.drop-name{color:var(--primary)!important;font-weight:700;direction:ltr}

@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v0.1.180.js";
+import { initRichEditor } from "/shared/rich-editor.v0.1.181.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -752,12 +752,18 @@ function renderColleaguePreview(result) {
   document.getElementById("colleagues-commit").disabled = result.report.new === 0;
 }
 
-async function previewColleagueFile() {
-  const file = document.getElementById("colleagues-file").files?.[0];
+async function previewColleagueFile(file) {
   const target = document.getElementById("colleagues-preview");
+  const name = document.getElementById("colleagues-drop-name");
   colleagues.csv = "";
   document.getElementById("colleagues-commit").disabled = true;
-  if (!file) { target.innerHTML = ""; return; }
+  if (!file) { target.innerHTML = ""; name.hidden = true; return; }
+  name.textContent = file.name;
+  name.hidden = false;
+  if (!/\.(csv|txt)$/i.test(file.name) && !/^text\//.test(file.type)) {
+    target.innerHTML = '<p class="portal-status is-error">فقط فایل CSV پذیرفته می‌شود.</p>';
+    return;
+  }
   if (file.size > 400_000) { target.innerHTML = '<p class="portal-status is-error">فایل بزرگ‌تر از حد مجاز است.</p>'; return; }
   try {
     colleagues.csv = await readCsvFile(file);
@@ -769,6 +775,41 @@ async function previewColleagueFile() {
   } catch (error) {
     target.innerHTML = `<p class="portal-status is-error">${escapeHtml(error.message)}</p>`;
   }
+}
+
+// The sample is made here, not served: nothing to keep in step with the format (the same three columns the upload reads).
+const COLLEAGUE_SAMPLE_CSV = "\uFEFFشمارهٔ موبایل,نام,نام خانوادگی,سمت\n09120000001,علی,رضایی,کارشناس آموزش\n09120000002,سارا,احمدی,\n";
+function downloadColleagueSample() {
+  const url = URL.createObjectURL(new Blob([COLLEAGUE_SAMPLE_CSV], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "colleagues-sample.csv";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Drag and drop is the way to give the file; the click (and the keyboard) on the zone opens the ordinary file chooser for those who cannot drag.
+function initColleagueDrop() {
+  const zone = document.getElementById("colleagues-drop");
+  const input = document.getElementById("colleagues-file");
+  const open = () => input.click();
+  zone.addEventListener("click", open);
+  zone.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); }
+  });
+  for (const type of ["dragenter", "dragover"]) {
+    zone.addEventListener(type, (event) => { event.preventDefault(); zone.classList.add("is-over"); });
+  }
+  for (const type of ["dragleave", "dragend"]) zone.addEventListener(type, () => zone.classList.remove("is-over"));
+  zone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    zone.classList.remove("is-over");
+    previewColleagueFile(event.dataTransfer?.files?.[0]);
+  });
+  input.addEventListener("change", () => previewColleagueFile(input.files?.[0]));
+  document.getElementById("colleagues-sample").addEventListener("click", downloadColleagueSample);
 }
 
 async function commitColleagueFile() {
@@ -789,6 +830,7 @@ async function commitColleagueFile() {
     });
     showToast(`${faDigits.format(result.report.new)} همکار ثبت شد.`);
     document.getElementById("colleagues-file").value = "";
+    document.getElementById("colleagues-drop-name").hidden = true;
     document.getElementById("colleagues-preview").innerHTML = "";
     colleagues.csv = "";
     await loadColleagueList(1);
@@ -838,7 +880,7 @@ async function loadColleagueRequests() {
 }
 
 function initColleagues() {
-  document.getElementById("colleagues-file").addEventListener("change", previewColleagueFile);
+  initColleagueDrop();
   document.getElementById("colleagues-commit").addEventListener("click", commitColleagueFile);
   let timer = 0;
   document.getElementById("colleagues-search").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => loadColleagueList(1), 300); });
