@@ -362,6 +362,18 @@ export function createReaderRouter({ pool, config, clock = Date.now, ippanel, sm
     } catch (error) { next(error); }
   });
 
+  // The center of a reader follows the city chosen on the main page: only this number changes, nothing else of the profile.
+  router.put('/unit', authenticate, async (request, response, next) => {
+    try {
+      if (!request.reader) return fail(response, 401, 'signIn');
+      if (request.reader.staff) return fail(response, 403, 'staffProfile');
+      const unitId = Number(request.body?.unit_id);
+      if (!Number.isSafeInteger(unitId) || unitId <= 0 || !(await unitExists(unitId))) return fail(response, 400, 'unit');
+      await pool.execute('UPDATE reader_users SET unit_id = ? WHERE id = ?', [unitId, request.reader.id]);
+      return response.json({ ok: true, unit_id: unitId });
+    } catch (error) { return next(error); }
+  });
+
   router.patch('/me', authenticate, async (request, response, next) => {
     try {
       if (!request.reader) return fail(response, 401, 'signIn');

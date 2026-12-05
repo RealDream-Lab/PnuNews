@@ -131,8 +131,9 @@ test('nothing typed by the reader or sent back by the server reaches the page as
   assert.ok(fromData.length >= 6, 'the check finds the template values it is meant to check');
   // (numbers made with Number() and the option list, which escapes its own names, are the only other forms)
   assert.deepEqual(fromData.filter((expression) => !expression.includes('escapeHtml(') && !/^(Number\(|unitOptions\()/.test(expression.trim())), [], 'every inserted value goes through escapeHtml');
-  assert.match(module, /label="\$\{escapeHtml\(province\.name\)\}"/);
-  assert.match(module, /\$\{escapeHtml\(city\.name\)\}<\/option>/);
+  // the center is no longer chosen in the form: a hidden value, from the city of the main page, is the only trace of it
+  assert.match(module, /<input type="hidden" name="unit_id" value="\$\{escapeHtml\(String\(context\?\.defaultUnitId \?\? values\.unit_id \?\? ''\)\)\}">/);
+  assert.ok(!module.includes('<select name="unit_id"') && !module.includes('unitOptions'), 'no center list in the form');
   // Messages (the server's included) only ever go in as text.
   assert.match(module, /box\.textContent = message \?\? ''/);
   assert.ok(!/(?:innerHTML|insertAdjacentHTML)[^;\n]*\b(?:message|error)\b/.test(module), 'a message is never put into innerHTML');
@@ -150,7 +151,7 @@ test('the dialog is a bottom sheet on phones and a centred dialog elsewhere', ()
   assert.ok(!phones.includes('.account-button'), 'the header has no account button to place any more');
 });
 
-test('«دانشجو» and «همکار» cannot be touched until the first name, the last name and the center are filled', () => {
+test('«دانشجو» and «همکار» cannot be touched until the first name, the last name and the center (from the main page) are known', () => {
   const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
   const module = readFileSync(new URL(`../public/shared/reader-account.v${version}.js`, import.meta.url), 'utf8');
   assert.match(module, /name="is_student" data-needs-person/);
@@ -158,5 +159,15 @@ test('«دانشجو» and «همکار» cannot be touched until the first name
   assert.match(module, /return value\('first_name'\)\.length >= 2 && value\('last_name'\)\.length >= 2 && Boolean\(value\('unit_id'\)\);/);
   assert.match(module, /box\.disabled = !ready;\s*if \(!ready && box\.checked\) \{\s*box\.checked = false;/, 'emptying a field switches them off again');
   assert.match(module, /dialog\.addEventListener\('input', \(event\) => gatePersonSwitches\(event\.target\.closest\?\.\('form'\)\)\);/);
-  assert.match(module, /data-person-hint>برای انتخاب «دانشجو» یا «همکار»، ابتدا نام، نام خانوادگی و مرکز را وارد کنید/);
+  assert.match(module, /data-person-hint>برای انتخاب «دانشجو» یا «همکار»، ابتدا نام و نام خانوادگی را وارد کنید\. مرکز دانشگاهی شما همان مرکزی است که در صفحهٔ اصلی انتخاب کرده‌اید/);
+});
+
+test('the center of a reader follows the city of the main page: kept on the server a moment after a change, never for a dashboard user', () => {
+  const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const app = readFileSync(new URL(`../public/reader/app.v${version}.js`, import.meta.url), 'utf8');
+  assert.match(app, /if \(!user \|\| user\.staff \|\| !state\.city \|\| Number\(user\.unit_id\) === Number\(state\.city\.id\)\) return;/);
+  assert.match(app, /fetch\('\/api\/reader\/unit', \{ method: 'PUT', headers: \{ 'content-type': 'application\/json' \}, body: JSON\.stringify\(\{ unit_id: unitId \}\) \}\)/);
+  assert.match(app, /state\.province = province;\s*try \{ localStorage\.setItem\('pnu\.city', String\(city\.id\)\); \} catch \{\}\s*syncReaderUnit\(\);/, 'on every change of the city');
+  assert.match(app, /syncColleague\(user\);\s*syncReaderUnit\(\);/, 'and when a reader becomes known');
+  assert.match(readFileSync(new URL('../src/routes/reader-auth.js', import.meta.url), 'utf8'), /router\.put\('\/unit', authenticate[\s\S]*?if \(request\.reader\.staff\) return fail\(response, 403, 'staffProfile'\);[\s\S]*?UPDATE reader_users SET unit_id = \? WHERE id = \?/);
 });

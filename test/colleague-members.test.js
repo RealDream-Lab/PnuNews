@@ -402,3 +402,20 @@ test('the upload is a drop zone (also reachable by click and keyboard), and the 
   assert.deepEqual(parsed.problems, []);
   assert.deepEqual(parsed.rows.map((row) => [row.first_name, row.last_name, row.position]), [['علی', 'رضایی', 'کارشناس آموزش'], ['سارا', 'احمدی', null]]);
 });
+
+test('PUT /api/reader/unit: a signed-in reader\'s center follows the page; a stranger and a wrong place are refused', async () => {
+  await withReaderApp({ settings: HOME }, async ({ db, requestInbound, inboundStatus, sendSms, call, signup }) => {
+    db.regions.push({ id: 52, type: 'city', visibility_override: 'auto' });
+    assert.equal((await call('/api/reader/unit', { method: 'PUT', body: { unit_id: 52 } })).status, 401);
+    const { json } = await requestInbound('09121234567');
+    await sendSms(json.body);
+    const signed = await signup((await inboundStatus(json.handle)).json.signup_token);
+    const cookie = signed.cookie;
+    assert.equal(db.users[0].unit_id, 51);
+    const moved = await call('/api/reader/unit', { method: 'PUT', cookie, body: { unit_id: 52 } });
+    assert.deepEqual([moved.status, moved.json.unit_id, db.users[0].unit_id], [200, 52, 52]);
+    assert.equal((await call('/api/reader/me', { cookie })).json.user.unit_id, 52);
+    for (const bad of [0, -1, 'abc', null, 99999]) assert.equal((await call('/api/reader/unit', { method: 'PUT', cookie, body: { unit_id: bad } })).status, 400, String(bad));
+    assert.equal(db.users[0].unit_id, 52, 'nothing changed by a refused call');
+  });
+});

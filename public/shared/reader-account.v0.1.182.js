@@ -6,8 +6,8 @@
 //   sms_send    (default, also when the value is missing or unknown): we send a code, the reader types it.
 //   sms_receive: the reader sends an SMS from their own SIM to our line; the page waits and the server tells it when it arrived
 //                (step «inbound»). The signup form and the profile after the proof are the same for both.
-import { bindDigitField, codeDigits, formatPhone, isNationalPhone, nationalPhone, studentDigits, toFaDigits } from '/shared/digits.v0.1.181.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.181.js';
+import { bindDigitField, codeDigits, formatPhone, isNationalPhone, nationalPhone, studentDigits, toFaDigits } from '/shared/digits.v0.1.182.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.182.js';
 
 export const BENEFIT_TEXT = 'با ساختن حساب، دنیای خبری خودتان را بسازید: خبرهای دلخواه را نشان‌دار کنید و در هر دستگاهی دوباره پیدا کنید. اگر دانشجو هستید و شمارهٔ دانشجویی‌تان را وارد کنید، اطلاع‌رسانی‌های ویژهٔ مرکز و دانشگاه خودتان زودتر به دستتان می‌رسد و از قابلیت‌های شخصی‌سازی‌شدهٔ آینده نیز پیش از دیگران بهره‌مند می‌شوید. ثبت‌نام فقط چند لحظه طول می‌کشد و راهی است برای اینکه سامانه بیشتر به نیاز شما نزدیک شود.';
 
@@ -24,7 +24,7 @@ const TITLES = {
 };
 
 let dialog = null;
-let context = null; // { user, provinces, defaultUnitId, showToast, onUser, onDisabled } of the last openAccount call
+let context = null; // { user, defaultUnitId, showToast, onUser, onDisabled } of the last openAccount call
 let view = 'phone';
 const flow = { phone: '', token: '', timer: null, resendLeft: 0, busy: false, inbound: null };
 
@@ -128,17 +128,6 @@ function paintResend() {
   button.textContent = flow.resendLeft > 0 ? `ارسال دوباره کد (${faNumber.format(flow.resendLeft)})` : 'ارسال دوباره کد';
 }
 
-function unitOptions(selectedId) {
-  const provinces = context?.provinces ?? [];
-  if (!provinces.length) return '<option value="" disabled selected>فهرست مراکز هنوز آماده نیست</option>';
-  const placeholder = selectedId ? '' : '<option value="" disabled selected>انتخاب کنید…</option>';
-  return placeholder + provinces
-    .filter((province) => province.cities?.length)
-    .map((province) => `<optgroup label="${escapeHtml(province.name)}">${province.cities
-      .map((city) => `<option value="${Number(city.id)}"${Number(city.id) === Number(selectedId) ? ' selected' : ''}>${escapeHtml(city.name)}</option>`)
-      .join('')}</optgroup>`)
-    .join('');
-}
 
 // The fields shared by the signup form and the profile.
 function personFields(values = {}) {
@@ -150,7 +139,7 @@ function personFields(values = {}) {
       <label class="account-field"><span>نام</span><input name="first_name" type="text" autocomplete="given-name" maxlength="60" required value="${escapeHtml(values.first_name ?? '')}"${locked}></label>
       <label class="account-field"><span>نام خانوادگی</span><input name="last_name" type="text" autocomplete="family-name" maxlength="60" required value="${escapeHtml(values.last_name ?? '')}"${locked}></label>
     </div>
-    <label class="account-field"><span>مرکز دانشگاهی</span><select name="unit_id" required>${unitOptions(values.unit_id ?? context?.defaultUnitId)}</select></label>
+    <input type="hidden" name="unit_id" value="${escapeHtml(String(context?.defaultUnitId ?? values.unit_id ?? ''))}">
     <label class="account-switch"><input type="checkbox" name="is_student" data-needs-person${student ? ' checked' : ''}><span class="account-switch-track" aria-hidden="true"></span><span>دانشجو هستم</span></label>
     <div class="account-reveal${student ? ' is-open' : ''}" data-student-field${student ? '' : ' inert'}>
       <div class="account-reveal-inner">
@@ -353,7 +342,7 @@ function render(next, { error = '', focus = true } = {}) {
       <form class="account-form" data-form="signup" novalidate>
         ${personFields({})}
         <label class="account-switch"><input type="checkbox" name="colleague" data-needs-person><span class="account-switch-track" aria-hidden="true"></span><span>همکار هستم</span></label>
-        <p class="account-hint" data-person-hint>برای انتخاب «دانشجو» یا «همکار»، ابتدا نام، نام خانوادگی و مرکز را وارد کنید.</p>
+        <p class="account-hint" data-person-hint>برای انتخاب «دانشجو» یا «همکار»، ابتدا نام و نام خانوادگی را وارد کنید. مرکز دانشگاهی شما همان مرکزی است که در صفحهٔ اصلی انتخاب کرده‌اید.</p>
         <p class="account-error" role="alert" hidden></p>
         <button class="account-primary" type="submit">تکمیل ثبت‌نام</button>
       </form>`,
@@ -410,7 +399,7 @@ function readPerson(form) {
 function checkPerson(person) {
   if (person.first_name.length < 2) return 'نام را وارد کنید.';
   if (person.last_name.length < 2) return 'نام خانوادگی را وارد کنید.';
-  if (!person.unit_id) return 'مرکز دانشگاهی را انتخاب کنید.';
+  if (!person.unit_id) return 'ابتدا مرکز دانشگاهی را در صفحهٔ اصلی انتخاب کنید.';
   if (person.is_student && !/^\d{6,14}$/.test(person.student_no ?? '')) return 'شمارهٔ دانشجویی را فقط با رقم و بین ۶ تا ۱۴ رقم وارد کنید.';
   return '';
 }
@@ -691,7 +680,6 @@ function build() {
   });
   dialog.addEventListener('input', (event) => gatePersonSwitches(event.target.closest?.('form')));
   dialog.addEventListener('change', (event) => {
-    if (event.target.name === 'unit_id') gatePersonSwitches(event.target.closest('form'));
     if (event.target.name === 'colleague' && event.target.checked) {
       const box = event.target;
       askColleagueNote().then((ok) => { if (!ok) box.checked = false; });
@@ -705,7 +693,7 @@ function build() {
   });
 }
 
-// options: { user, provinces, defaultUnitId, authMethod, showToast, onUser(user|null), onDisabled(), onMethod(method) }
+// options: { user, defaultUnitId, authMethod, showToast, onUser(user|null), onDisabled(), onMethod(method) }
 export function openAccount(options) {
   context = options;
   if (!dialog) build();
