@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v0.1.181.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.181.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.181.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.181.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.181.js';
+import { initDock } from '/shared/dock.v0.1.182.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.182.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.182.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.182.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.182.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -286,10 +286,27 @@ function updateSelectedCity() {
   description.hidden = true;
 }
 
+// The center of a signed-in reader is the one chosen on the main page: it is kept in their profile, not asked for in a form. A change of the
+// city on the page (or a reader who becomes known with another center in the profile) is sent to the server once, a moment later.
+let unitSyncTimer = 0;
+function syncReaderUnit() {
+  clearTimeout(unitSyncTimer);
+  unitSyncTimer = setTimeout(async () => {
+    const user = readerUser;
+    if (!user || user.staff || !state.city || Number(user.unit_id) === Number(state.city.id)) return;
+    const unitId = Number(state.city.id);
+    try {
+      const response = await fetch('/api/reader/unit', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ unit_id: unitId }) });
+      if (response.ok && readerUser === user) readerUser = { ...readerUser, unit_id: unitId };
+    } catch { /* offline: the next change or visit tries again */ }
+  }, 400);
+}
+
 function setCity(city, province) {
   state.city = city;
   state.province = province;
   try { localStorage.setItem('pnu.city', String(city.id)); } catch {}
+  syncReaderUnit();
   updateSelectedCity();
   picker.close();
   newItemsBanner.hidden = true;
@@ -1084,7 +1101,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v0.1.181.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v0.1.182.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1797,7 +1814,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v0.1.181.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v0.1.182.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -1897,6 +1914,7 @@ function syncAccountUi() {
       clearTimeout(deadline);
       readerUser = user;
       syncColleague(user);
+      syncReaderUnit();
       syncAccountUi();
     }).catch(() => {
       clearTimeout(deadline);
@@ -1922,16 +1940,15 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v0.1.181.js');
+  accountModule ??= import('/shared/reader-account.v0.1.182.js');
   try {
     const module = await accountModule;
     module.openAccount({
       user: readerUser,
-      provinces: state.config?.provinces ?? [],
       defaultUnitId: state.city?.id ?? null,
       authMethod: state.config?.reader?.auth_method === 'sms_receive' ? 'sms_receive' : 'sms_send', // missing or unknown: the original method
       showToast,
-      onUser: (user) => { readerUser = user; syncColleague(user); syncAccountUi(); },
+      onUser: (user) => { readerUser = user; syncColleague(user); syncReaderUnit(); syncAccountUi(); },
       onDisabled: () => { state.config = { ...state.config, reader: { ...state.config?.reader, signup_enabled: false } }; syncAccountUi(); },
       onMethod: (method) => { state.config = { ...state.config, reader: { ...state.config?.reader, auth_method: method } }; },
     });
@@ -2116,7 +2133,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v0.1.181.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v0.1.182.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -2768,7 +2785,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.181.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.182.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

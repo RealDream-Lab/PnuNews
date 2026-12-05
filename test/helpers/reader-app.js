@@ -93,6 +93,7 @@ export function memoryDatabase({ settings = {} } = {}) {
       return done();
     }],
     [/^UPDATE reader_users SET first_name = \?, last_name = \?, unit_id = \? WHERE id = \?$/, ([first_name, last_name, unit_id, userId]) => { Object.assign(db.users.find((u) => u.id === userId), { first_name, last_name, unit_id }); return done(); }],
+    [/^UPDATE reader_users SET unit_id = \? WHERE id = \?$/, ([unitId, userId]) => { const user = db.users.find((u) => u.id === userId); if (user) user.unit_id = unitId; return done({ affectedRows: user ? 1 : 0 }); }],
     // ---- the colleagues' channel ----
     [/^DELETE b FROM reader_bookmarks b JOIN news n ON n\.id = b\.news_id JOIN reader_users u ON u\.id = b\.user_id WHERE u\.phone = \? AND n\.audience = 'staff'$/, ([phone]) => { (db.purged ??= []).push(phone); return done(); }],
     [/^SELECT id, parent_id FROM regions WHERE id = \?$/, ([regionId]) => rows(db.regionTree.has(regionId) ? [{ ...db.regionTree.get(regionId) }] : [])],
