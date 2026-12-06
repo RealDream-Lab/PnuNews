@@ -21,9 +21,9 @@ test('the server tells the editor when the flags are over, in the same answer th
   assert.match(route, /news\.flags_expired = news\.status === 'published' && flagsHaveExpired\(news\.published_at, clock\(\)\);\s*return response\.json\(\{ item: news \}\);/);
 });
 
-test('in the in-place editor the «important» and «urgent» choices are not shown once they are over, and are never sent', () => {
+test('in the in-place editor the «important» choice is not shown once it is over, and are never sent', () => {
   const editor = read(`public/shared/inline-edit.v${version}.js`);
   assert.match(editor, /dialog\.querySelector\('\.edit-flags'\)\.hidden = Boolean\(item\.flags_expired\);/);
-  assert.match(editor, /for \(const \[flag, field\] of item\.flags_expired \? \[\] : \[\['pin', 'is_pinned'\], \['urgent', 'is_urgent'\]\]\)/);
+  assert.match(editor, /for \(const \[flag, field\] of item\.flags_expired \? \[\] : \[\['pin', 'is_pinned'\]\]\)/);
   assert.match(read(`public/reader/styles.v${version}.css`), /\.edit-flags\[hidden\]\{display:none\}/, 'the hidden attribute wins over the flex layout');
 });

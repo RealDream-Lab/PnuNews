@@ -89,7 +89,6 @@ function publicItem(row) {
     published_at: row.published_at.toISOString(),
     expires_at: row.expires_at?.toISOString() ?? null,
     is_pinned: Boolean(row.is_pinned),
-    is_urgent: Boolean(row.is_urgent),
     view_count: Number(row.view_count),
     publisher_name: row.publisher_name,
     publisher_unit: row.publisher_unit,
@@ -219,7 +218,7 @@ async function feedRows(pool, city, { scope, cursor, limit, regionIds, categoryI
     filters.push('n.category_id = ?');
     values.push(categoryId);
   }
-  if (pinned) filters.push('(n.is_pinned = 1 OR n.is_urgent = 1)');
+  if (pinned) filters.push('n.is_pinned = 1');
   if (cursor) {
     filters.push('(n.published_at < ? OR (n.published_at = ? AND n.id < ?))');
     values.push(cursor.publishedAt, cursor.publishedAt, cursor.id);
@@ -227,7 +226,7 @@ async function feedRows(pool, city, { scope, cursor, limit, regionIds, categoryI
 
   const [rows] = await pool.execute(
     `SELECT n.id, n.title, n.summary, n.news_type, n.category_id, c.name AS category_name,
-            n.published_at, n.expires_at, n.is_pinned, n.is_urgent, n.view_count,
+            n.published_at, n.expires_at, n.is_pinned, n.view_count,
             n.publisher_name, n.publisher_unit, n.source_url,
             n.source_image_url, n.audience, cover.stored_name AS cover_stored_name, cover.width AS cover_width,
             cover.height AS cover_height, cover.dominant_color AS cover_dominant_color,
@@ -242,7 +241,7 @@ async function feedRows(pool, city, { scope, cursor, limit, regionIds, categoryI
        ORDER BY FIELD(target_region.type, 'country', 'province', 'city'), (target.region_id = ?) DESC, target.region_id LIMIT 1
      )
      WHERE ${filters.join(' AND ')}
-     ORDER BY ${pinned ? 'n.is_urgent DESC, n.is_pinned DESC, ' : ''}n.published_at DESC, n.id DESC
+     ORDER BY n.published_at DESC, n.id DESC
      LIMIT ?`,
     [...regionIds, Number(city.id), ...values, limit + (pinned ? 0 : 1)],
   );
@@ -291,12 +290,12 @@ function makeHtmlShell({ title, summary, image, canonical, siteTitle }) {
 ${imageMeta}
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(summary)}">
-<link rel="stylesheet" href="/reader/styles.v0.1.182.css">
-<script src="/shared/theme.v0.1.182.js"></script>
+<link rel="stylesheet" href="/reader/styles.v0.1.183.css">
+<script src="/shared/theme.v0.1.183.js"></script>
 </head>
 <body>
 <main id="app" class="reader-app"><header class="site-header"><a href="/">${escapeHtml(siteTitle)}</a></header><article class="news-page"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(summary)}</p><p>برای مشاهدهٔ کامل خبر، برنامهٔ مرورگر خود را به‌روز کنید.</p></article></main>
-<script type="module" src="/reader/app.v0.1.182.js"></script>
+<script type="module" src="/reader/app.v0.1.183.js"></script>
 </body>
 </html>`;
 }
@@ -558,7 +557,7 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
       const visible = audienceVisibility(origins, 'EXISTS (SELECT 1 FROM news_targets target WHERE target.news_id = n.id)');
       const [rows] = await pool.execute(
         `SELECT n.id, n.title, n.summary, n.body_html, n.news_type, n.category_id, c.name AS category_name,
-                n.published_at, n.expires_at, n.is_pinned, n.is_urgent, n.view_count, n.audience,
+                n.published_at, n.expires_at, n.is_pinned, n.view_count, n.audience,
                 n.publisher_name, n.publisher_unit, n.source_url, n.source_image_url, n.cover_attachment_id,
                 settings.v AS byline_show_person
          FROM news n LEFT JOIN categories c ON c.id = n.category_id
@@ -601,7 +600,7 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
           source_url: news.source_url || null,
           category: news.category_id == null ? null : { id: Number(news.category_id), name: news.category_name },
           published_at: news.published_at.toISOString(), expires_at: news.expires_at?.toISOString() ?? null,
-          is_pinned: Boolean(news.is_pinned), is_urgent: Boolean(news.is_urgent),
+          is_pinned: Boolean(news.is_pinned),
           view_count: Number(news.view_count), ...byline,
           cover: coverImage ? {
                       ...coverImage,

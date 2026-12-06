@@ -1,13 +1,14 @@
 // Inline news editing on the public reader, WordPress style: a signed-in staff member sees an "edit" button on the
 // news they may edit (same rule as the panel: canEditNews on the server) and edits title, summary, text, category,
-// type, pin and urgent flags in a dialog without leaving the page. Images, attachments and publishing targets stay
+// type and the important flag in a dialog without leaving the page. Images, attachments and publishing targets stay
 // in the panel ("ویرایش کامل در پنل").
 //
 // This module is loaded only when /api/auth/viewer reports a signed-in user, so ordinary readers never download it.
 // The server is the authority: every save goes through PUT /api/admin/news/:id, which re-checks the permission.
-import { fetchOrExplain } from '/shared/network-error.v0.1.182.js';
-import { initRichEditor } from '/shared/rich-editor.v0.1.182.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.183.js';
+import { initRichEditor } from '/shared/rich-editor.v0.1.183.js';
 
+const STAR = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.9L12 3.5z"/></svg>';
 const PENCIL = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Zm9.5-13.5 4 4"/></svg>';
 
 const TOOLS = [
@@ -43,8 +44,7 @@ const DIALOG_MARKUP = `
         <div class="rich-editor edit-body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="متن کامل خبر"></div></div>
       <div class="edit-flags">
         <label class="edit-check"><input type="checkbox" name="is_pinned"><span>سنجاق (خبر مهم)</span></label>
-        <label class="edit-check"><input type="checkbox" name="is_urgent"><span>خبر فوری</span></label>
-      </div>
+              </div>
     </fieldset>
     <p class="edit-error" role="alert" hidden></p>
     <div class="edit-actions">
@@ -57,6 +57,8 @@ const DIALOG_MARKUP = `
 export function initInlineEdit({ roots, showToast = () => {}, onSaved = () => {} }) {
   const editable = new Set();
   const checked = new Set();
+  const flags = new Map(); // id → { pinned, expired }: what the star on the card shows
+  let marking = false;
   let active = true;
   let timer = 0;
   let dialog = null;
@@ -90,6 +92,49 @@ export function initInlineEdit({ roots, showToast = () => {}, onSaved = () => {}
       node.append(button);
       node.classList.add('has-edit');
     }
+    decorateImportant(node, id, button);
+  }
+
+  // The star: marks the news important (or takes the mark off) at once, without the dialog. Same people as the pencil, and only while the
+  // mark can still be changed (the server says when it cannot: 72 hours after publishing).
+  function setStar(star, pinned) {
+    star.classList.toggle('is-on', pinned);
+    star.setAttribute('aria-pressed', String(pinned));
+    star.setAttribute('aria-label', pinned ? 'برداشتن علامت خبر مهم' : 'مهم‌کردن خبر');
+    star.title = pinned ? 'برداشتن علامت خبر مهم' : 'مهم‌کردن خبر';
+  }
+
+  function decorateImportant(node, id, editButton) {
+    const state = flags.get(id);
+    if (!state || state.expired || node.dataset.newsPageId || !editButton.isConnected || node.querySelector('[data-important-news]')) return;
+    const star = document.createElement('button');
+    star.type = 'button';
+    star.dataset.importantNews = String(id);
+    star.className = `${editButton.className} card-important`;
+    star.innerHTML = STAR;
+    setStar(star, state.pinned);
+    editButton.before(star);
+    node.classList.add('has-important');
+  }
+
+  async function toggleImportant(id) {
+    const state = flags.get(id);
+    if (!state || marking) return;
+    marking = true;
+    const wanted = !state.pinned;
+    try {
+      await api(`/api/admin/news/${id}/pin`, { method: 'POST', body: JSON.stringify({ enabled: wanted }) });
+      flags.set(id, { ...state, pinned: wanted });
+      for (const star of document.querySelectorAll(`[data-important-news="${id}"]`)) setStar(star, wanted);
+      for (const card of document.querySelectorAll(`[data-news-id="${id}"]`)) card.classList.toggle('is-important', wanted);
+      showToast(wanted ? 'خبر مهم شد.' : 'علامت مهم برداشته شد.');
+      onSaved({ id });
+    } catch (error) {
+      showToast(error.message);
+      if (error.status === 401) active = false;
+    } finally {
+      marking = false;
+    }
   }
 
   function nodes() {
@@ -105,6 +150,7 @@ export function initInlineEdit({ roots, showToast = () => {}, onSaved = () => {}
         const body = await response.json();
         for (const id of chunk) checked.add(id);
         for (const id of body.ids ?? []) editable.add(Number(id));
+        for (const [id, state] of Object.entries(body.flags ?? {})) flags.set(Number(id), { pinned: Boolean(state.pinned), expired: Boolean(state.expired) });
       } catch { /* offline: tried again on the next scan */ }
     }
   }
@@ -125,6 +171,13 @@ export function initInlineEdit({ roots, showToast = () => {}, onSaved = () => {}
 
   // The edit button sits inside a card that opens the news on click: stop that, and open the editor instead.
   document.addEventListener('click', (event) => {
+    const star = event.target.closest?.('[data-important-news]');
+    if (star) {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleImportant(Number(star.dataset.importantNews));
+      return;
+    }
     const button = event.target.closest?.('[data-edit-news]');
     if (!button) return;
     event.preventDefault();
@@ -132,13 +185,13 @@ export function initInlineEdit({ roots, showToast = () => {}, onSaved = () => {}
     openEditor(Number(button.dataset.editNews), button);
   }, true);
   document.addEventListener('keydown', (event) => {
-    if ((event.key === 'Enter' || event.key === ' ') && event.target.closest?.('[data-edit-news]')) event.stopPropagation();
+    if ((event.key === 'Enter' || event.key === ' ') && event.target.closest?.('[data-edit-news], [data-important-news]')) event.stopPropagation();
   }, true);
 
   // ---------- The dialog ----------
   const snapshotOf = (form, body) => JSON.stringify([
     form.elements.title.value.trim(), form.elements.summary.value.trim(), body.innerHTML,
-    form.elements.category_id.value, form.elements.news_type.value, form.elements.is_pinned.checked, form.elements.is_urgent.checked,
+    form.elements.category_id.value, form.elements.news_type.value, form.elements.is_pinned.checked,
   ]);
 
   // ---------- «Close without saving?» is a modal of the site, like the others, not the browser's confirm box ----------
@@ -271,8 +324,7 @@ export function initInlineEdit({ roots, showToast = () => {}, onSaved = () => {}
       form.elements.summary.value = item.summary ?? '';
       form.elements.news_type.value = item.news_type === 'announcement' ? 'announcement' : 'news';
       form.elements.is_pinned.checked = Boolean(item.is_pinned);
-      form.elements.is_urgent.checked = Boolean(item.is_urgent);
-      // Past the flags' lifetime (72 hours after publishing, decided by the server) «important» and «urgent» mean nothing and cannot be
+            // Past the flags' lifetime (72 hours after publishing, decided by the server) «important» means nothing and cannot be
       // changed any more: the two choices are not shown at all.
       dialog.querySelector('.edit-flags').hidden = Boolean(item.flags_expired);
       body.innerHTML = item.body_html || '';
@@ -313,7 +365,7 @@ export function initInlineEdit({ roots, showToast = () => {}, onSaved = () => {}
           news_type: form.elements.news_type.value === 'announcement' ? 'announcement' : 'news',
         }),
       });
-      for (const [flag, field] of item.flags_expired ? [] : [['pin', 'is_pinned'], ['urgent', 'is_urgent']]) {
+      for (const [flag, field] of item.flags_expired ? [] : [['pin', 'is_pinned']]) {
         const wanted = form.elements[field].checked;
         if (wanted !== Boolean(item[field])) await api(`/api/admin/news/${id}/${flag}`, { method: 'POST', body: JSON.stringify({ enabled: wanted }) });
       }
@@ -332,9 +384,10 @@ export function initInlineEdit({ roots, showToast = () => {}, onSaved = () => {}
 
   // ---------- Switching on and off (the viewer can sign in or out in another tab) ----------
   function clear() {
-    for (const button of document.querySelectorAll('[data-edit-news]')) button.remove();
-    for (const node of document.querySelectorAll('.has-edit')) node.classList.remove('has-edit');
+    for (const button of document.querySelectorAll('[data-edit-news], [data-important-news]')) button.remove();
+    for (const node of document.querySelectorAll('.has-edit, .has-important')) node.classList.remove('has-edit', 'has-important');
     editable.clear();
+    flags.clear();
     checked.clear();
   }
 

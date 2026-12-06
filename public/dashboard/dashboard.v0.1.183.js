@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v0.1.182.js";
+import { initRichEditor } from "/shared/rich-editor.v0.1.183.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -1068,16 +1068,14 @@ async function loadDashboard() {
   }
 }
 
-// «مهم» (pin) and «فوری» (urgent) toggles right in the lists, so the news does not have to be opened in the editor.
+// The «مهم» (important) toggle right in the lists, so the news does not have to be opened in the editor.
 // They exist only for published news inside the 72-hour window; the server decides that (`flags_expired`) and
 // re-checks it on every request.
 const FLAG_BUTTONS = [
-  ["pin", "is_pinned", "مهم", "خبر مهم (سنجاق)"],
-  ["urgent", "is_urgent", "فوری", "خبر فوری"],
+  ["pin", "is_pinned", "مهم", "خبر مهم (عنوان قرمز و بالای صفحه)"],
 ];
 const FLAG_TOASTS = {
   pin: ["علامت مهم برداشته شد.", "خبر مهم شد."],
-  urgent: ["علامت فوری برداشته شد.", "خبر فوری شد."],
 };
 
 function flagButtons(item) {
@@ -1104,9 +1102,6 @@ async function toggleFlag(button) {
       `[data-action="toggle-flag"][data-id="${id}"][data-flag="${flag}"]`,
     ))
       other.setAttribute("aria-pressed", String(enable));
-    if (flag === "urgent")
-      for (const label of document.querySelectorAll(`[data-urgent-for="${id}"]`))
-        label.hidden = !enable;
     showToast(FLAG_TOASTS[flag][enable ? 1 : 0]);
   } catch (error) {
     showToast(error.message);
@@ -1129,7 +1124,7 @@ function renderNewsTable(items) {
     <td><strong>${escapeHtml(item.title)}</strong>${item.source_url ? ' <span class="auto-badge">خودکار</span>' : ""}${item.creator_domain_name ? ` <span class="auto-badge">${escapeHtml(item.creator_domain_name)}</span>` : ""}<br><small>${escapeHtml(item.summary || "")}</small></td>
     <td>${escapeHtml(item.origin_region_name)}<br><small>${escapeHtml(scopeLabel(item.targets))}</small></td>
     <td>${escapeHtml(item.category_name || "—")}</td>
-    <td><span class="status-badge ${escapeHtml(item.status)}">${statusLabel(item.status)}</span><span class="urgent-label" data-urgent-for="${Number(item.id)}"${item.is_urgent ? "" : " hidden"}> · فوری</span>${item.audience === "staff" ? '<span class="internal-label">فقط همکاران</span>' : ""}</td>
+    <td><span class="status-badge ${escapeHtml(item.status)}">${statusLabel(item.status)}</span>${item.audience === "staff" ? '<span class="internal-label">فقط همکاران</span>' : ""}</td>
     <td>${faDigits.format(item.view_count)}</td><td>${formatDate(item.updated_at)}</td>
     <td><div class="compact-actions">${flagButtons(item)}<button class="mini-button" type="button" data-action="edit-news" data-id="${Number(item.id)}">${item.source_url && !FEED_ROLES.includes(state.user.role) ? "مشاهده" : "بازکردن"}</button></div></td>
   </tr>`,
@@ -1436,7 +1431,6 @@ function editorSnapshot() {
     type: form.elements.news_type.value,
     audience: form.elements.audience.value,
     pinned: form.elements.is_pinned.checked,
-    urgent: form.elements.is_urgent.checked,
     mode: form.elements.schedule_mode.value,
     dates: state.newsDates,
     targets: [...readTargets("editor-target-fieldset")].sort(),
@@ -1522,7 +1516,6 @@ async function openEditor(id) {
     form.elements.title.value = item.title;
     form.elements.summary.value = item.summary || "";
     form.elements.is_pinned.checked = Boolean(item.is_pinned);
-    form.elements.is_urgent.checked = Boolean(item.is_urgent);
     document.getElementById("editor-body").innerHTML = item.body_html || "";
     // The automatic portal news are edited by the main admin and the central PR only (policy.js canEditNews).
     document.getElementById("editor-heading").textContent = item.source_url
@@ -1553,7 +1546,7 @@ async function openEditor(id) {
       `input[name="schedule_mode"][value="${item.status === "scheduled" ? "later" : "now"}"]`,
     ).checked = true;
     document.getElementById("editor-more").open = Boolean(
-      item.is_pinned || item.is_urgent || item.expires_at,
+      item.is_pinned || item.expires_at,
     );
     // For a portal news the media section opens: a cover uploaded here replaces the portal's own picture.
     document.getElementById("editor-media").open = Boolean(
@@ -2073,10 +2066,7 @@ async function saveEditor() {
   }
   const savedId = id || Number(result.id);
   await uploadEditorFiles(savedId);
-  const flags = [
-    ["is_pinned", "pin"],
-    ["is_urgent", "urgent"],
-  ];
+  const flags = [["is_pinned", "pin"]];
   for (const [field, endpoint] of flags) {
     const enabled = form.elements[field].checked;
     if (Boolean(state.currentNews?.[field]) !== enabled) {

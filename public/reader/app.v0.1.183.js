@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v0.1.182.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.182.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.182.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.182.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.182.js';
+import { initDock } from '/shared/dock.v0.1.183.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.183.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.183.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.183.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.183.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -147,7 +147,7 @@ const dock = initDock({ showToast });
 
 // Saved news (bookmarks) live on this device only; see /shared/bookmarks. Created early because cards read it when they are drawn.
 const bookmarks = createBookmarkStore({ storage: (() => { try { return localStorage; } catch { return null; } })() });
-// The important/urgent items currently in the strip, so a tap on the bookmark of one of those small cards can save its snapshot.
+// The important items currently in the strip, so a tap on the bookmark of one of those small cards can save its snapshot.
 const pinnedItems = new Map();
 
 // ---------- Reader preferences (stored on this device only) ----------
@@ -487,7 +487,7 @@ function openCard(card) {
   navigateToNews(card.dataset.newsId);
 }
 
-// The small important/urgent cards show the summary (چکیده) instead of the title; a news without a summary shows its title,
+// The small important cards show the summary (چکیده) instead of the title; a news without a summary shows its title,
 // so a card is never empty. The title stays the card's accessible name (aria-label) and, like the summary, is searchable.
 function pinnedText(item) {
   const summary = typeof item.summary === 'string' ? item.summary.trim() : '';
@@ -499,8 +499,8 @@ function pinnedMarkup(item) {
   const thumbnail = item.cover?.src
     ? `<div class="pinned-cover-frame">${placeholderMarkup(item.cover.dominant_color)}<img referrerpolicy="no-referrer" src="${escapeHtml(item.cover.src)}" width="104" height="59" loading="lazy" alt=""></div>`
     : '';
-  const classes = ['pinned-card', item.is_urgent ? 'is-urgent' : '', thumbnail ? '' : 'no-thumb'].filter(Boolean).join(' ');
-  return `<article class="${classes}" data-news-id="${item.id}"${externalAttributes(item)} tabindex="0" role="link" aria-label="${faEscape(item.title)}" data-search-summary="${escapeHtml(item.summary ?? '')}">${thumbnail}<div><div class="card-meta"><span class="card-kicker">${item.is_urgent ? 'خبر فوری' : 'خبر مهم'}</span>${cardSaveMarkup(item)}</div><h2>${faEscape(pinnedText(item))}</h2></div></article>`;
+  const classes = ['pinned-card', 'is-important', thumbnail ? '' : 'no-thumb'].filter(Boolean).join(' ');
+  return `<article class="${classes}" data-news-id="${item.id}"${externalAttributes(item)} tabindex="0" role="link" aria-label="${faEscape(item.title)}" data-search-summary="${escapeHtml(item.summary ?? '')}">${thumbnail}<div><div class="card-meta"><span class="card-kicker">خبر مهم</span>${cardSaveMarkup(item)}</div><h2>${faEscape(pinnedText(item))}</h2></div></article>`;
 }
 
 const PORTAL_LABEL = 'خبرهای پورتال سازمان مرکزی';
@@ -525,18 +525,17 @@ function cardMarkup(item, { featured = false } = {}) {
   const label = publisherLabel(item);
   const badge = item.audience === 'staff' ? '<span class="internal-label">داخلی</span>' : '';
   const category = label ? `<span class="card-kicker publisher-kicker" data-scope="${escapeHtml(item.scope.type)}">${escapeHtml(label)}</span>` : '';
-  const urgent = item.is_urgent ? '<span class="urgent-label">فوری</span>' : '';
   const source = item.publisher_unit ? `<span class="card-source">${faEscape(item.publisher_unit)}</span><i aria-hidden="true"></i>` : '';
   const time = `<time datetime="${escapeHtml(item.published_at)}">${relativeDate(item.published_at)}</time>`;
   const summary = item.summary ? `<p class="card-summary">${faEscape(item.summary)}</p>` : '';
-  const classes = ['news-card', item.is_urgent ? 'is-urgent' : '', hasCover ? '' : 'no-cover', featured ? 'is-featured' : ''].filter(Boolean).join(' ');
+  const classes = ['news-card', item.is_pinned ? 'is-important' : '', hasCover ? '' : 'no-cover', featured ? 'is-featured' : ''].filter(Boolean).join(' ');
   // With a cover, all meta sits on a translucent black strip over the image; only title and summary stay below it.
   // Always at most two lines: related labels share the first line, source and time share the second.
-  const labels = badge || category || urgent ? `<div class="overlay-row">${badge}${category}${urgent}</div>` : '';
+  const labels = badge || category ? `<div class="overlay-row">${badge}${category}</div>` : '';
   const overlay = `<div class="card-meta-overlay">${labels}<div class="overlay-row">${time}</div>${cardSaveMarkup(item)}${cardShareMarkup()}</div>`;
   const body = hasCover
     ? `<div class="card-content"><h2>${faEscape(item.title)}</h2>${summary}</div>`
-    : `<div class="card-content">${badge || category || urgent ? `<div class="card-meta">${badge}${category}${urgent}</div>` : ''}<h2>${faEscape(item.title)}</h2>${summary}<div class="card-foot">${source}${time}${cardViewsMarkup(item)}${cardSaveMarkup(item)}${cardShareMarkup()}</div></div>`;
+    : `<div class="card-content">${badge || category ? `<div class="card-meta">${badge}${category}</div>` : ''}<h2>${faEscape(item.title)}</h2>${summary}<div class="card-foot">${source}${time}${cardViewsMarkup(item)}${cardSaveMarkup(item)}${cardShareMarkup()}</div></div>`;
   return `<article class="${classes}" data-news-id="${item.id}"${externalAttributes(item)} data-scope="${escapeHtml(item.scope.type)}" tabindex="0" role="link" aria-label="${faEscape(item.title)}">
     ${hasCover ? coverMarkup(item, featured, overlay) : ''}
     ${body}
@@ -1101,7 +1100,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v0.1.182.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v0.1.183.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1558,7 +1557,7 @@ function renderNewsPage(item, initial) {
   const gallery = galleryImages.map((image, index) => `<button type="button" class="gallery-image-frame" data-lightbox-index="${index}" aria-label="${escapeHtml(`نمایش بزرگ تصویر ${digits.format(index + 1)} از ${digits.format(galleryImages.length)}`)}">${placeholderMarkup(image.dominant_color)}<img src="${escapeHtml(image.src)}" srcset="${escapeHtml(image.srcset ?? '')}" sizes="(max-width: 767px) 100vw, 50vw" width="${Number(image.width) || 800}" height="${Number(image.height) || 600}" loading="lazy" decoding="async" alt="${escapeHtml(image.original_name)}"></button>`).join('');
   const files = (item.files ?? []).map((file) => `<a class="attachment-link" href="${escapeHtml(file.url)}"><span>▤ ${escapeHtml(file.original_name)}</span><span>${escapeHtml(formatBytes(file.size_bytes))}</span></a>`).join('');
   return `${initial ? '' : '<a class="news-back" href="/" data-reader-back><svg class="icon"><use href="#icon-chevron"/></svg>بازگشت به خبرها</a>'}
-    <article class="news-page" data-news-page-id="${item.id}">${cover}<h1>${faEscape(item.title)}</h1>
+    <article class="news-page" data-news-page-id="${item.id}">${cover}<h1${item.is_pinned ? ' class="is-important"' : ''}>${faEscape(item.title)}</h1>
     <div class="news-details">${category}<time datetime="${escapeHtml(item.published_at)}">${fullDate}</time><span>${digits.format(item.view_count)} بازدید</span></div>
     <div class="news-body">${newTabLinks(item.body_html)}</div>
     ${signature}
@@ -1814,7 +1813,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v0.1.182.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v0.1.183.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -1940,7 +1939,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v0.1.182.js');
+  accountModule ??= import('/shared/reader-account.v0.1.183.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2133,7 +2132,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v0.1.182.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v0.1.183.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -2785,7 +2784,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.182.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.183.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

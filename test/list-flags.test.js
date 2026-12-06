@@ -18,7 +18,7 @@ test('the lists get «flags_expired» from the server clock: only published news
   assert.equal(flagsExpiredFor(null), false);
   assert.match(read('src/routes/news-admin.js'), /for \(const item of items\) item\.flags_expired = flagsExpiredFor\(item, listedAt\);/);
   const stats = read('src/routes/admin.js');
-  assert.match(stats, /n\.source_url, n\.is_pinned, n\.is_urgent\s+FROM news n JOIN users creator/, 'the latest-news list needs the current state of both flags');
+  assert.match(stats, /n\.source_url, n\.is_pinned\s+FROM news n JOIN users creator/, 'the latest-news list needs the current state of the flag');
   assert.match(stats, /latest\[0\]\.map\(\(item\) => \(\{ \.\.\.item, flags_expired: flagsExpiredFor\(item, clock\(\)\) \}\)\)/);
 });
 
@@ -31,15 +31,15 @@ function buttonsFor(item) {
   return sandbox.flagButtons(item);
 }
 
-test('«مهم» and «فوری» buttons appear on published news inside the window, and show the current state', () => {
-  const open = buttonsFor({ id: 7, status: 'published', flags_expired: false, is_pinned: 1, is_urgent: 0 });
+test('the «مهم» button appears on published news inside the window and shows the current state; there is no «فوری» any more', () => {
+  const open = buttonsFor({ id: 7, status: 'published', flags_expired: false, is_pinned: 1 });
   assert.match(open, /data-flag="pin" data-id="7" aria-pressed="true"[^>]*>مهم</);
-  assert.match(open, /data-flag="urgent" data-id="7" aria-pressed="false"[^>]*>فوری</);
-  assert.equal((open.match(/data-action="toggle-flag"/g) ?? []).length, 2);
+  assert.ok(!open.includes('urgent') && !open.includes('فوری'));
+  assert.equal((open.match(/data-action="toggle-flag"/g) ?? []).length, 1);
 });
 
 test('no buttons for old news, drafts or scheduled news', () => {
-  assert.equal(buttonsFor({ id: 7, status: 'published', flags_expired: true, is_pinned: 0, is_urgent: 0 }), '');
+  assert.equal(buttonsFor({ id: 7, status: 'published', flags_expired: true, is_pinned: 0 }), '');
   assert.equal(buttonsFor({ id: 8, status: 'draft', flags_expired: false }), '');
   assert.equal(buttonsFor({ id: 9, status: 'scheduled', flags_expired: false }), '');
 });
@@ -51,12 +51,11 @@ test('the buttons sit next to «مشاهده» in the dashboard list, the news t
   const toggle = script.slice(script.indexOf('async function toggleFlag'), script.indexOf('function compactNews'));
   assert.match(toggle, /api\(`\/api\/admin\/news\/\$\{id\}\/\$\{flag\}`, \{\s*method: "POST",\s*body: \{ enabled: enable \},/);
   assert.match(toggle, /setAttribute\("aria-pressed", String\(enable\)\)/, 'updated in place, the row does not jump');
-  assert.match(toggle, /label\.hidden = !enable/, 'the «فوری» label of the table follows');
   assert.match(toggle, /catch \(error\) \{\s*showToast\(error\.message\);/, 'the server\'s refusal (e.g. window closed) is shown');
 });
 
 test('the toggle style, in both themes', () => {
   const css = read(`public/dashboard/styles.v${version}.css`);
   assert.match(css, /\.flag-toggle\[aria-pressed="true"\]\{background:var\(--primary\);border-color:var\(--primary\);color:var\(--surface\)\}/);
-  assert.match(css, /\.flag-toggle\[data-flag="urgent"\]\[aria-pressed="true"\]\{background:var\(--danger\);border-color:var\(--danger\)\}/);
+  assert.ok(!css.includes('urgent'), 'no trace of the removed flag in the panel style');
 });

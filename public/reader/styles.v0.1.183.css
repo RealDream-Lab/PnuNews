@@ -89,7 +89,9 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 .pinned-strip{display:flex;gap:.8rem;overflow-x:auto;padding:.1rem 0 1.1rem}
 .pinned-card{position:relative;flex:0 0 min(340px,86%);display:grid;grid-template-columns:104px 1fr;gap:.8rem;align-items:center;padding:.55rem;border:1px solid var(--border);border-radius:14px;background:var(--surface);min-width:0;cursor:pointer;overflow:hidden}
 .pinned-card.no-thumb{grid-template-columns:1fr;padding:.75rem .9rem}
-.pinned-card.is-urgent .card-kicker{color:var(--urgent);font-weight:700}
+.pinned-card.is-important .card-kicker{color:var(--urgent);font-weight:700}
+/* an important news has a red title, on the cards, in the strip and on its page */
+.news-card.is-important h2,.pinned-card.is-important h2,.news-page h1.is-important{color:var(--urgent)}
 .pinned-cover-frame{position:relative;width:104px;aspect-ratio:16/9;overflow:hidden;border-radius:9px;background:var(--surface-soft)}
 .pinned-cover-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 /* کارت کوچک است: نوشته ریزتر و تا سه خط نشان داده می‌شود تا عنوان بیشتری دیده شود، بی‌آنکه کارت تقریباً بلندتر شود */
@@ -103,7 +105,7 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 .news-card.no-cover::before{background:var(--primary)}
 .news-card.no-cover[data-scope="province"]::before{background:var(--teal)}
 .news-card.no-cover[data-scope="city"]::before{background:var(--amber)}
-.news-card.is-urgent::before{background:var(--urgent)}
+.news-card.is-important::before{background:var(--urgent)}
 /* Icon-only share button on the news cards: no circle, at the left end of the meta line (physical left, also in RTL) */
 .card-share{position:relative;flex:none;width:26px;height:26px;margin-inline-start:auto;padding:0;display:grid;place-items:center;border:0;background:transparent;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .12s ease,transform .12s ease}
 .card-share::before{content:"";position:absolute;inset:-8px}
@@ -120,7 +122,6 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 .overlay-row{display:flex;align-items:center;gap:.5rem;min-width:0;white-space:nowrap}
 .card-meta-overlay .scope-badge,.card-meta-overlay .scope-badge[data-scope]{min-width:0;overflow:hidden;text-overflow:ellipsis;background:rgba(255,255,255,.22);color:#fff}
 .card-meta-overlay .card-kicker{flex:none;color:#fff}
-.card-meta-overlay .urgent-label{flex:none;color:#ffb4ab}
 .card-meta-overlay .card-source{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .card-meta-overlay time{flex:none;white-space:nowrap}
 .card-meta-overlay i{width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.7;flex:none}
@@ -130,7 +131,6 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 .scope-badge{display:inline-flex;align-items:center;padding:.05rem .55rem;border-radius:999px;background:var(--primary-soft);color:var(--primary);font-size:.72rem;font-weight:500}
 .scope-badge[data-scope="province"]{background:var(--teal-soft);color:var(--teal)}
 .scope-badge[data-scope="city"]{background:var(--amber-soft);color:var(--amber)}
-.urgent-label{color:var(--urgent);font-weight:700}
 .news-card h2{font-size:1.1rem;line-height:1.7;margin:0;font-weight:700;display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .news-card.no-cover h2{font-size:1.2rem;padding-top:.2rem}
 .card-summary{color:var(--muted);margin:0;font-size:.9rem;line-height:1.8;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -462,6 +462,7 @@ html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 .card-foot .card-edit{margin-block:-4px;color:var(--muted)}
 .card-foot .card-edit+.card-share{margin-inline-start:.1rem}
 .card-meta-overlay.has-edit,.has-edit .card-meta-overlay{padding-inline-end:7rem}
+.card-meta-overlay.has-important,.has-important .card-meta-overlay{padding-inline-end:9.2rem}
 .card-meta-overlay .card-edit{position:absolute;left:4.35rem;top:50%;translate:0 -50%;margin:0;color:rgba(255,255,255,.92);pointer-events:auto}
 @media(hover:hover){.card-meta-overlay .card-edit:hover{color:#8fb8ff}}
 .card-edit-pinned{position:absolute;inset-block-end:.35rem;inset-inline-end:.4rem;margin:0;width:28px;height:28px;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:50%}
@@ -704,3 +705,9 @@ html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 .account-field input[readonly]{opacity:.75;cursor:not-allowed}
 
 .account-switch:has(input:disabled){opacity:.5;cursor:not-allowed}.account-switch input:disabled{cursor:not-allowed}.account-hint[hidden]{display:none}
+
+/* The star on a card (for the people who may edit it): same place and size as the pencil, just before it. */
+.card-important .icon{width:17px;height:17px}
+.card-important.is-on{color:var(--urgent)}.card-important.is-on .icon{fill:currentColor}
+.card-meta-overlay .card-important{left:6.35rem}
+.card-important.card-edit-pinned{inset-inline-end:2.7rem}.pinned-card.has-important h2{padding-inline-end:3.8rem}
