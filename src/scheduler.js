@@ -38,7 +38,7 @@ export function createScheduler(pool, { events = appEvents, intervalMs = 30_000 
 
     for (const id of publishedIds) emitNewsPublished(events, id);
     // A failure here must never stop publishing or the server from starting; the next tick tries again.
-    await expireFlags().catch((error) => console.error(`Expiring important/urgent flags failed: ${error.message}`));
+    await expireFlags().catch((error) => console.error(`Expiring important flags failed: ${error.message}`));
     return publishedIds;
   }
 
@@ -52,7 +52,7 @@ export function createScheduler(pool, { events = appEvents, intervalMs = 30_000 
       await connection.beginTransaction();
       const [due] = await connection.query(
         `SELECT id FROM news
-         WHERE status = 'published' AND deleted_at IS NULL AND (is_pinned = 1 OR is_urgent = 1)
+         WHERE status = 'published' AND deleted_at IS NULL AND is_pinned = 1
            AND published_at <= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ${FLAG_LIFETIME_HOURS} HOUR)
          ORDER BY id FOR UPDATE`,
       );
@@ -60,7 +60,7 @@ export function createScheduler(pool, { events = appEvents, intervalMs = 30_000 
       if (ids.length) {
         const placeholders = ids.map(() => '?').join(', ');
         await connection.execute(
-          `UPDATE news SET is_pinned = 0, is_urgent = 0, updated_at = UTC_TIMESTAMP() WHERE id IN (${placeholders})`,
+          `UPDATE news SET is_pinned = 0, updated_at = UTC_TIMESTAMP() WHERE id IN (${placeholders})`,
           ids,
         );
       }

@@ -3,7 +3,7 @@
 
 export function itemSignature(item) {
   return [
-    item.title, item.summary, item.news_type, item.is_urgent ? 1 : 0, item.is_pinned ? 1 : 0,
+    item.title, item.summary, item.news_type, item.is_pinned ? 1 : 0,
     item.category?.name ?? '', item.cover?.src ?? '', item.publisher_unit ?? '',
     item.scope?.type ?? '', item.scope?.name ?? '',
   ].join('\u0001');

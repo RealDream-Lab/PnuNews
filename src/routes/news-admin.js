@@ -200,7 +200,7 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
       values.push(paged ? limit : limit + 1);
       const [items] = await pool.execute(
         `SELECT n.id, n.title, n.summary, n.category_id, n.news_type, n.status, n.published_at, n.expires_at,
-                n.is_pinned, n.is_urgent, n.audience, n.view_count, n.origin_region_id, n.publisher_name,
+                n.is_pinned, n.audience, n.view_count, n.origin_region_id, n.publisher_name,
                 n.publisher_unit, n.source_url, n.created_by, n.updated_at, r.name AS origin_region_name,
                 r.type AS origin_region_type, c.name AS category_name,
                 creator.role AS creator_role, creator.full_name AS creator_name, dom.name AS creator_domain_name,
@@ -251,15 +251,17 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
       if (!ids.length) return response.json({ ids: [] });
       const [rows, regions] = await Promise.all([
         pool.query(
-          `SELECT n.id, n.created_by, n.source_url, creator.role AS created_by_role, creator.region_id AS created_by_region_id
+          `SELECT n.id, n.created_by, n.source_url, n.is_pinned, n.status, n.published_at, creator.role AS created_by_role, creator.region_id AS created_by_region_id
            FROM news n JOIN users creator ON creator.id = n.created_by
            WHERE n.deleted_at IS NULL AND n.id IN (${ids.map(() => '?').join(', ')})`,
           ids,
         ).then(([result]) => result),
         loadRegions(pool),
       ]);
-      const editable = rows.filter((news) => canEditNews(request.user, news, { regions })).map((news) => Number(news.id));
-      return response.json({ ids: editable });
+      const allowed = rows.filter((news) => canEditNews(request.user, news, { regions }));
+      // for each of them: is it important now, and is it too late to change that (72 hours after publishing)? The page draws the star from this.
+      const flags = Object.fromEntries(allowed.map((news) => [Number(news.id), { pinned: Boolean(news.is_pinned), expired: news.status === 'published' && flagsHaveExpired(news.published_at, clock()) }]));
+      return response.json({ ids: allowed.map((news) => Number(news.id)), flags });
     } catch (error) {
       return next(error);
     }
@@ -591,11 +593,13 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
     }
   });
 
-  for (const flag of ['pin', 'urgent']) {
+  // «مهم» تنها نشانهٔ ویژهٔ خبر است: بدون بدنه برعکس می‌کند، با {enabled} مقدار را می‌گذارد.
+  {
+    const flag = 'pin';
     router.post(`/:id/${flag}`, async (request, response, next) => {
       const id = idValue(request.params.id);
       if (!id) return response.status(400).json({ error: 'شناسهٔ خبر معتبر نیست.' });
-      const field = flag === 'pin' ? 'is_pinned' : 'is_urgent';
+      const field = 'is_pinned';
       try {
         const context = await getPolicyNews(pool, request.user, id);
         if (!context?.canView) return response.status(404).json({ error: 'خبر پیدا نشد.' });
@@ -603,7 +607,7 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
         const enabled = request.body?.enabled === undefined ? !Boolean(context.news[field]) : request.body.enabled;
         if (typeof enabled !== 'boolean') return response.status(400).json({ error: 'مقدار باید درست یا نادرست باشد.' });
         if (enabled && context.news.status === 'published' && flagsHaveExpired(context.news.published_at, clock())) {
-          return response.status(400).json({ error: `خبر مهم یا فوری فقط تا ${FLAG_LIFETIME_HOURS} ساعت پس از انتشار ممکن است؛ این خبر قدیمی‌تر است.` });
+          return response.status(400).json({ error: `خبر مهم فقط تا ${FLAG_LIFETIME_HOURS} ساعت پس از انتشار ممکن است؛ این خبر قدیمی‌تر است.` });
         }
         const connection = await pool.getConnection();
         try {

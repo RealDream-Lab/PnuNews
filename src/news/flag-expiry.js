@@ -2,7 +2,7 @@
 export const FLAG_LIFETIME_HOURS = 72;
 export const FLAG_LIFETIME_MS = FLAG_LIFETIME_HOURS * 60 * 60 * 1000;
 
-// Has the news been published for so long that it can no longer be important or urgent?
+// Has the news been published for so long that it can no longer be important?
 // A missing or future date (draft, scheduled) has not expired.
 export function flagsHaveExpired(publishedAt, now = Date.now()) {
   if (!publishedAt) return false;
