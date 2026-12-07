@@ -47,6 +47,38 @@ export function loadIppanelConfig(env = process.env) {
   return Object.freeze({ baseUrl, apiKey: text('IPPANEL_API_KEY'), patternCode: text('IPPANEL_PATTERN_CODE'), patternVariable, fromNumber, dryRun });
 }
 
+// Web Push (VAPID). Everything here is optional: without the keys push is simply unavailable (the reader hides the button, the rest of the
+// site is not affected). Giving only one of the two keys is a mistake and stops the start, so a half-set configuration is never silent.
+export function loadPushConfig(env = process.env) {
+  const text = (key) => {
+    const value = String(env[key] ?? '').trim();
+    return value.includes('CHANGE_ME') ? '' : value;
+  };
+  const publicKey = text('VAPID_PUBLIC_KEY');
+  const privateKey = text('VAPID_PRIVATE_KEY');
+  if (!publicKey && !privateKey) return Object.freeze({ publicKey: '', privateKey: '', subject: '', proxy: '' });
+  if (!publicKey || !privateKey) {
+    throw new Error('هر دو متغیر VAPID_PUBLIC_KEY و VAPID_PRIVATE_KEY را بگذارید یا هر دو را بردارید.\nSet both VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY, or neither.');
+  }
+  const decoded = (value) => (/^[A-Za-z0-9_-]+$/.test(value) ? Buffer.from(value, 'base64url') : Buffer.alloc(0));
+  const pub = decoded(publicKey);
+  if (pub.length !== 65 || pub[0] !== 0x04) {
+    throw new Error('VAPID_PUBLIC_KEY معتبر نیست (باید کلید عمومی P-256 به قالب base64url باشد؛ با scripts/generate-vapid-keys.js بسازید).\nVAPID_PUBLIC_KEY is not a valid base64url P-256 public key.');
+  }
+  if (decoded(privateKey).length !== 32) {
+    throw new Error('VAPID_PRIVATE_KEY معتبر نیست (باید ۳۲ بایت به قالب base64url باشد؛ با scripts/generate-vapid-keys.js بسازید).\nVAPID_PRIVATE_KEY is not a valid base64url 32-byte key.');
+  }
+  const subject = text('VAPID_SUBJECT');
+  if (!/^(mailto:[^\s@]+@[^\s@]+\.[^\s@]+|https:\/\/[^\s/]+(\/\S*)?)$/.test(subject)) {
+    throw new Error('VAPID_SUBJECT باید یک نشانی mailto: یا https:// معتبر باشد، مثل mailto:webmaster@pnu.ac.ir.\nVAPID_SUBJECT must be a mailto: or https:// address.');
+  }
+  const proxy = text('PUSH_PROXY');
+  if (proxy && !/^https?:\/\/[^\s/]+(:\d+)?\/?$/.test(proxy)) {
+    throw new Error('PUSH_PROXY باید مثل http://127.0.0.1:8118 باشد.\nPUSH_PROXY must look like http://127.0.0.1:8118.');
+  }
+  return Object.freeze({ publicKey, privateKey, subject, proxy });
+}
+
 export function loadConfig(env = process.env) {
   const missing = required.filter((key) => !env[key] || env[key].includes('CHANGE_ME'));
   if (missing.length) {
@@ -94,6 +126,7 @@ export function loadConfig(env = process.env) {
     }),
     appSecret: env.APP_SECRET,
     ippanel: loadIppanelConfig(env),
+    push: loadPushConfig(env),
     uploadDir: env.UPLOAD_DIR,
     // Host names that may resolve to private addresses for the radio "now playing" request (set by the server operator).
     radioTrustedHosts: Object.freeze(String(env.RADIO_TRUSTED_HOSTS ?? '').split(',').map((host) => host.trim().toLowerCase()).filter(Boolean)),

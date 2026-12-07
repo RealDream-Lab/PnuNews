@@ -23,6 +23,15 @@ PnuNews یک برنامهٔ ESM مبتنی بر Node.js 24، Express 5 و MariaD
 - **نشانک و همگام‌سازی:** خواننده نشانک را همیشه اول در `localStorage` می‌نویسد (`bookmarks`)؛ با ورود، `bookmark-sync` همهٔ رکوردها (با علامت حذف) را به `POST /api/reader/bookmarks/sync` می‌فرستد و پاسخ ادغام‌شده (آخرین تغییر برنده؛ تابع خالص `bookmark-merge`) را می‌پذیرد. خودکار: پس از تغییر، با برگشت اینترنت یا توجه، و هر ۲ دقیقه.
 - **پنل:** `/api/admin/readers/*` فقط مدیر ارشد (`settings`، `sms-status`، `users`)؛ فهرست کاربران قابل ویرایش (`PATCH /users/:id`: نام، نام خانوادگی، دانشجو و شمارهٔ دانشجویی، مرکز؛ شمارهٔ موبایل ثابت است) و حذف (`DELETE /users/:id`) است، آن هم فقط برای مدیر ارشد.
 
+## اعلان (Web Push)
+
+اشتراک **ناشناس و مخصوص دستگاه** است (نه حساب خواننده): نشانی سرویس پوش مرورگر، دو کلید رمزنگاری، مرکز (شهر) و ترجیح‌ها (نوع خبر، دستهٔ اختیاری، شهر تگ اختیاری هم‌استانی).
+
+- **داده (مهاجرت `2026120801`):** `push_subscriptions` (شناسه = هش SHA-256 نشانی؛ خود نشانی محرمانه است و هیچ‌جا در پاسخ یا لاگ نمی‌آید)، `news_push` (نگهبان «هر خبر یک‌بار»)، `push_daily_counts` (سقف روزانهٔ هر دستگاه). تنظیم‌ها در جدول `settings` با کلیدهای `push_*` و پیش‌فرض در `src/lib/push-settings.js`؛ پیش‌فرض **خاموش**.
+- **کد:** منطق بدون express در `src/push/api.js` و اعتبارسنجی در `src/push/subscriptions.js`؛ `src/routes/push.js` فقط سیم‌کشی و سقف نرخ است. مسیرها: `GET /api/public/push/config`، `POST /subscribe`، `PATCH /preferences`، `POST /unsubscribe` (زیر `/api/public/push`، پیش از روتر عمومی).
+- **امنیت:** نشانی اشتراک فقط وقتی پذیرفته می‌شود که `https` و بدون نام‌کاربری، پورت و اتصال به‌جز دامنهٔ واقعی سرویس‌های پوش (`fcm.googleapis.com`، `push.services.mozilla.com`، `push.apple.com`، `notify.windows.com`) باشد؛ چون سرور بعداً به همین نشانی POST می‌زند (SSRF). کلیدها باید P-256 معتبر باشند. مرکز باید شهر دیده‌شونده، دسته فعال و شهر تگ هم‌استانی همان مرکز باشد.
+- **پیکربندی:** `VAPID_PUBLIC_KEY`، `VAPID_PRIVATE_KEY`، `VAPID_SUBJECT`، اختیاری `PUSH_PROXY` (`loadPushConfig`)؛ ساخت کلید با `scripts/generate-vapid-keys.js` (فقط `node:crypto`).
+
 ## خواننده در مرورگر
 
 شروع با `index.html` + `theme` + `app` + `styles`؛ از ماژول‌های مشترک فقط `dock`، `live-plan`، `quick-search`، `network-error` و `bookmarks` ایستا import می‌شوند. این‌ها **تنبل** بارگذاری می‌شوند: `reader-account` و `digits` (با اولین ضربه روی دکمهٔ حساب)، `bookmark-sync` (فقط برای وارد شده)، `inline-edit` (فقط برای مدیران)، `prayer-card`، `build-date`. CSP اجازهٔ `style=""` درون‌خطی نمی‌دهد، پس هیچ قالبی از آن استفاده نمی‌کند.
