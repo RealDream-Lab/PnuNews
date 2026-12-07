@@ -611,7 +611,7 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
           );
           if (Number(subordinates[0].total) > 0) {
             await connection.rollback();
-            return response.status(409).json({ error: 'این مدیر استان هنوز مدیر زیرمجموعه دارد؛ ابتدا مدیران مراکز دانشگاهی این استان را حذف کنید.' });
+            return response.status(409).json({ error: 'این مدیر ستاد هنوز مدیر زیرمجموعه دارد؛ ابتدا مدیران مجموعه‌ها این ستاد را حذف کنید.' });
           }
         }
         // Superior: a city admin's news go to the active province admin of the same province;
@@ -723,7 +723,7 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
       const [parents] = await pool.execute('SELECT id, type FROM regions WHERE id = ?', [parentId]);
       const parent = parents[0];
       const validParent = (type === 'province' && parent?.type === 'country') || (type === 'city' && parent?.type === 'province');
-      if (!validParent) return response.status(400).json({ error: 'استان باید زیرمجموعهٔ کشور و مرکز دانشگاهی باید زیرمجموعهٔ استان باشد.' });
+      if (!validParent) return response.status(400).json({ error: 'ستاد باید زیرمجموعهٔ کشور و مجموعه باید زیرمجموعهٔ ستاد باشد.' });
       const connection = await pool.getConnection();
       let id;
       try {
@@ -797,9 +797,9 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
   // Permanently delete a university centre with everything that belongs to it: its users, the news it published
   // (and their attachments, also on disk) and its place in other news' targets. Main admin only; cities only.
   router.delete('/regions/:id', async (request, response, next) => {
-    if (!canManageRegion(request.user)) return response.status(403).json({ error: 'فقط مدیر ارشد می‌تواند مرکز دانشگاهی را حذف کند.' });
+    if (!canManageRegion(request.user)) return response.status(403).json({ error: 'فقط مدیر ارشد می‌تواند مجموعه را حذف کند.' });
     const id = parseId(request.params.id);
-    if (!id) return response.status(400).json({ error: 'شناسهٔ مرکز معتبر نیست.' });
+    if (!id) return response.status(400).json({ error: 'شناسهٔ مجموعه معتبر نیست.' });
     try {
       const connection = await pool.getConnection();
       let region;
@@ -812,21 +812,21 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
         region = regionRows[0];
         if (!region) {
           await connection.rollback();
-          return response.status(404).json({ error: 'مرکز دانشگاهی پیدا نشد.' });
+          return response.status(404).json({ error: 'مجموعه پیدا نشد.' });
         }
         if (region.type !== 'city') {
           await connection.rollback();
-          return response.status(400).json({ error: 'فقط مرکز دانشگاهی قابل حذف است؛ استان و کشور حذف نمی‌شوند.' });
+          return response.status(400).json({ error: 'فقط مجموعه قابل حذف است؛ ستاد و کشور حذف نمی‌شوند.' });
         }
         const [children] = await connection.execute('SELECT COUNT(*) AS total FROM regions WHERE parent_id = ?', [id]);
         if (Number(children[0].total) > 0) {
           await connection.rollback();
-          return response.status(409).json({ error: 'این مرکز زیرمجموعه دارد و حذف نمی‌شود.' });
+          return response.status(409).json({ error: 'این مجموعه زیرمجموعه دارد و حذف نمی‌شود.' });
         }
         const [users] = await connection.execute('SELECT id, role, is_system FROM users WHERE region_id = ? FOR UPDATE', [id]);
         if (users.some((user) => user.role === 'super_admin' || Number(user.is_system) === 1)) {
           await connection.rollback();
-          return response.status(409).json({ error: 'کاربر سیستمی یا مدیر ارشد به این مرکز وابسته است و حذف انجام نشد.' });
+          return response.status(409).json({ error: 'کاربر سیستمی یا مدیر ارشد به این مجموعه وابسته است و حذف انجام نشد.' });
         }
         const userIds = users.map((user) => Number(user.id));
 

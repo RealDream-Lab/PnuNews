@@ -31,8 +31,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="مدیریت خبرها" />
     <meta name="application-name" content="مدیریت خبرها" />
-    <link rel="stylesheet" href="/dashboard/styles.v0.1.183.css" />
-    <script src="/shared/theme.v0.1.183.js"></script>
+    <link rel="stylesheet" href="/dashboard/styles.v0.1.184.css" />
+    <script src="/shared/theme.v0.1.184.js"></script>
     <title>مدیریت خبرها — اخبار پیام‌نور</title>
   </head>
   <body>
@@ -749,7 +749,7 @@
                   </div>
                   <p class="card-hint">
                     خبر «فقط همکاران» برای عموم نه دیده می‌شود و نه پیدا؛ همکارِ هر
-                    محدوده فقط خبر داخلی مرکز خودش، استان خودش و سازمان مرکزی را می‌بیند.
+                    محدوده فقط خبر داخلی مجموعه خودش، ستاد خودش و سازمان مرکزی را می‌بیند.
                   </p>
                 </div>
                 <label
@@ -868,19 +868,19 @@
                 data-super-only
                 hidden
               >
-                ＋ افزودن استان یا مرکز
+                ＋ افزودن ستاد یا مجموعه
               </button>
             </div>
             <form id="region-form" class="panel inline-form" hidden>
-              <h2>افزودن مرکز یا واحد</h2>
+              <h2>افزودن مجموعه یا واحد</h2>
               <label
                 >نوع<select name="type">
-                  <option value="province">استان</option>
-                  <option value="city" selected>مرکز دانشگاهی</option>
+                  <option value="province">ستاد</option>
+                  <option value="city" selected>مجموعه</option>
                 </select></label
               >
               <label id="region-parent-label"
-                >استان مربوطه<select name="parent_id"></select
+                >ستاد مربوطه<select name="parent_id"></select
               ></label>
               <label class="span-2"
                 >نام<input
@@ -937,9 +937,9 @@
                 ><input
                   id="structure-search"
                   type="search"
-                  placeholder="جست‌وجوی استان، مرکز یا کاربر"
+                  placeholder="جست‌وجوی ستاد، مجموعه یا کاربر"
                   autocomplete="off"
-                  aria-label="جست‌وجوی استان، مرکز یا کاربر"
+                  aria-label="جست‌وجوی ستاد، مجموعه یا کاربر"
               /></label>
               <div
                 id="structure-filter"
@@ -1067,7 +1067,7 @@
               <p id="domain-error" class="form-error" role="alert"></p>
             </form>
             <p class="muted category-hint">
-              مدیر هر واحد (سازمان مرکزی، استان یا مرکز دانشگاهی) برای واحد
+              مدیر هر واحد (سازمان مرکزی، ستاد یا مجموعه) برای واحد
               خودش از میان این حوزه‌ها کاربر می‌سازد؛ برای هر حوزه در هر واحد
               فقط یک کاربر فعال مجاز است. کاربر حوزه فقط خبرهای خودش را می‌بیند
               و مدیر همان واحد خبرهای او را مدیریت می‌کند. حوزهٔ غیرفعال برای
@@ -1226,7 +1226,7 @@
               <h2 id="colleagues-upload-title">بارگذاری فهرست همکاران</h2>
               <p class="card-hint">
                 فایل CSV با ستون‌های «شمارهٔ موبایل، نام، نام خانوادگی» و (اختیاری) «سمت». سرستون لازم نیست. هر شماره فقط در یک
-                مرکز ثبت می‌شود، و همکارانی که خودشان کانال را ترک کرده‌اند یا اخراج شده‌اند با بارگذاری دوباره برنمی‌گردند.
+                مجموعه ثبت می‌شود، و همکارانی که خودشان کانال را ترک کرده‌اند یا اخراج شده‌اند با بارگذاری دوباره برنمی‌گردند.
               </p>
               <div
                 id="colleagues-drop"
@@ -1813,7 +1813,7 @@
             </p>
             <p class="info-meta">
               <span
-                ><svg class="icon"><use href="#admin-icon-location" /></svg>مراکز دانشگاهی فعال:
+                ><svg class="icon"><use href="#admin-icon-location" /></svg>مجموعه‌های فعال:
                 <b id="about-centers">…</b
               ></span>
             </p>
@@ -1829,8 +1829,8 @@
         </div>
         <p class="about-text">
           اخبار پیام‌نور، پایگاه خبری دانشگاه پیام‌نور است که خبرها و
-          اطلاعیه‌های سازمان مرکزی، استان‌ها و مراکز دانشگاهی را در یک‌جا گرد
-          می‌آورد. مرکز دانشگاهی خود را انتخاب کنید تا خبرهای مرتبط با شما
+          اطلاعیه‌های سازمان مرکزی، ستادها و مجموعه‌ها را در یک‌جا گرد
+          می‌آورد. مجموعه خود را انتخاب کنید تا خبرهای مرتبط با شما
           به‌صورت زنده نمایش داده شود؛ می‌توانید نوع خبرهای نمایش‌داده‌شده را
           تنظیم کنید، رادیوی دانشگاه را بشنوید، از حالت تیره و اندازهٔ دلخواه
           نوشته استفاده کنید و برنامه را مانند یک اپلیکیشن روی گوشی نصب کنید.
@@ -1870,6 +1870,6 @@
       <div id="update-root"></div>
       <div id="install-root"></div>
     </div>
-    <script type="module" src="/dashboard/dashboard.v0.1.183.js"></script>
+    <script type="module" src="/dashboard/dashboard.v0.1.184.js"></script>
   </body>
 </html>

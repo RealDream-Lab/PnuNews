@@ -151,11 +151,11 @@ export function createReaderAdminRouter({ pool, config = null, events = appEvent
         if (!studentNo) return response.status(400).json({ error: 'شمارهٔ دانشجویی را فقط با رقم و بین ۶ تا ۱۴ رقم وارد کنید.' });
       }
       const unitId = Number(has('unit_id') ? body.unit_id : current.unit_id);
-      if (!Number.isSafeInteger(unitId) || unitId <= 0) return response.status(400).json({ error: 'مرکز دانشگاهی را انتخاب کنید.' });
+      if (!Number.isSafeInteger(unitId) || unitId <= 0) return response.status(400).json({ error: 'مجموعه را انتخاب کنید.' });
       // The reader's own centre may have been hidden since he signed up: keeping it is fine, moving to a hidden one is not.
       if (unitId !== Number(current.unit_id)) {
         const [units] = await pool.execute("SELECT id FROM regions WHERE id = ? AND type = 'city' AND visibility_override <> 'hide' LIMIT 1", [unitId]);
-        if (!units.length) return response.status(400).json({ error: 'مرکز دانشگاهی را انتخاب کنید.' });
+        if (!units.length) return response.status(400).json({ error: 'مجموعه را انتخاب کنید.' });
       }
       try {
         await pool.execute(
