@@ -41,7 +41,7 @@ export async function purgeInternalBookmarks(connection, phone) {
 export function createColleagueAdminRouter({ pool, clock = Date.now }) {
   const router = express.Router();
   router.use((request, response, next) => {
-    if (!ROLES.has(request.user?.role)) return response.status(403).json({ error: 'این بخش فقط برای مدیر مرکز دانشگاهی فعال است.' });
+    if (!ROLES.has(request.user?.role)) return response.status(403).json({ error: 'این بخش فقط برای مدیر مجموعه فعال است.' });
     return next();
   });
 

@@ -361,7 +361,7 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
       );
       const target = targets[0];
       if (!target || !target.is_active || target.is_system || target.role === 'super_admin' || !['country', 'province'].includes(target.region_type)) {
-        return response.status(400).json({ error: 'خبر فقط به کاربران فعال سطح کشور یا استان اختصاص داده می‌شود.' });
+        return response.status(400).json({ error: 'خبر فقط به کاربران فعال سطح کشور یا ستاد اختصاص داده می‌شود.' });
       }
       const connection = await pool.getConnection();
       try {

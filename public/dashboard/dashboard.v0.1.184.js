@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v0.1.183.js";
+import { initRichEditor } from "/shared/rich-editor.v0.1.184.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -477,8 +477,8 @@ function roleLabel(role, domainName = "") {
     {
       super_admin: "مدیر ارشد",
       country_admin: "روابط عمومی سازمان مرکزی",
-      province_admin: "مدیر استان",
-      city_admin: "مدیر مرکز دانشگاهی",
+      province_admin: "مدیر ستاد",
+      city_admin: "مدیر مجموعه",
     }[role] || "مدیر"
   );
 }
@@ -517,7 +517,7 @@ function userUnitText() {
   if (!region) return `${roleLabel(role)}${domain}`;
   return `${
     region.type === "province"
-      ? `دانشگاه پیام‌نور استان ${region.name}`
+      ? `دانشگاه پیام‌نور ستاد ${region.name}`
       : `دانشگاه پیام‌نور ${region.name}`
   }${domain}`;
 }
@@ -550,7 +550,7 @@ function scopeLabel(targets = []) {
       target.type === "country"
         ? "سراسری"
         : target.type === "province"
-          ? `استان ${target.name}`
+          ? `ستاد ${target.name}`
           : `دانشگاه پیام‌نور ${target.name}`,
     )
     .join("، ");
@@ -1233,8 +1233,8 @@ function targetModel() {
       kind: "country",
       rootId: Number(root.id),
       rootLabel: "کل کشور",
-      someLabel: "استان‌های مشخص",
-      noun: "استان",
+      someLabel: "ستادهای مشخص",
+      noun: "ستاد",
       options: state.regions.filter((region) => region.type === "province"),
     };
   }
@@ -1245,9 +1245,9 @@ function targetModel() {
   return {
     kind: "province",
     rootId: Number(own.id),
-    rootLabel: `کل استان ${own.name}`,
-    someLabel: "مراکز دانشگاهی مشخص",
-    noun: "مرکز دانشگاهی",
+    rootLabel: `کل ستاد ${own.name}`,
+    someLabel: "مجموعه‌های مشخص",
+    noun: "مجموعه",
     options: state.regions.filter(
       (region) =>
         region.type === "city" && Number(region.parent_id) === Number(own.id),
@@ -2130,10 +2130,10 @@ async function assignEditorNews() {
         group:
           user.region_type === "country"
             ? "سطح کشور"
-            : `استان ${user.region_name}`,
+            : `ستاد ${user.region_name}`,
       }));
     if (!options.length) {
-      showToast("کاربر فعال دیگری در سطح کشور یا استان پیدا نشد.");
+      showToast("کاربر فعال دیگری در سطح کشور یا ستاد پیدا نشد.");
       return;
     }
     const choice = await askDialog({
@@ -2803,7 +2803,7 @@ function unitEditForm(unit) {
     )
     .join("");
   return `<form class="unit-edit" data-unit-form="${unit.id}">
-    <label>نام ${unit.type === "province" ? "استان" : "مرکز دانشگاهی"}<input name="name" value="${escapeHtml(unit.name)}" maxlength="160" required></label>
+    <label>نام ${unit.type === "province" ? "ستاد" : "مجموعه"}<input name="name" value="${escapeHtml(unit.name)}" maxlength="160" required></label>
     <label>نمایش در سایت<select name="visibility">${options}</select></label>
     <div class="unit-edit-actions"><button class="button primary" type="submit">ذخیره</button><button class="button outline" type="button" data-unit-cancel>انصراف</button></div>
   </form>`;
@@ -2852,9 +2852,9 @@ function cityRow(city, users) {
     city.active_admins > 0
       ? ""
       : city.admins_total > 0
-        ? "مدیر این مرکز غیرفعال است"
+        ? "مدیر این مجموعه غیرفعال است"
         : isSuper && (parent?.active_admins ?? 0) === 0
-        ? "مدیری ثبت نشده؛ ابتدا مدیر استان را بسازید"
+        ? "مدیری ثبت نشده؛ ابتدا مدیر ستاد را بسازید"
         : "مدیری ثبت نشده";
   const actions =
     addUserButton(city) +
@@ -2894,12 +2894,12 @@ function renderStructure() {
   if (provinces.length > 1)
     stats.push([
       provinces.filter((province) => unitState(province).active).length,
-      `از ${faDigits.format(provinces.length)} استان فعال`,
+      `از ${faDigits.format(provinces.length)} ستاد فعال`,
     ]);
   if (allCities.length > 1)
     stats.push([
       allCities.filter((city) => unitState(city).active).length,
-      `از ${faDigits.format(allCities.length)} مرکز دانشگاهی فعال`,
+      `از ${faDigits.format(allCities.length)} مجموعه فعال`,
     ]);
   stats.push([state.units.users.length, "کاربر"]);
   summary.innerHTML = stats
@@ -2953,17 +2953,17 @@ function renderStructure() {
     const editing = state.units.editing === province.id;
     const heading = editing
       ? `<div class="unit-province-edit">${unitEditForm(province)}</div>`
-      : `<summary><span class="unit-name">${escapeHtml(province.name)}</span><span class="unit-meta">${faDigits.format(province.active_cities)} از ${faDigits.format(province.cities_total)} مرکز دانشگاهی فعال</span>${unitBadge(info)}${isSuper ? `<button class="mini-button" type="button" data-unit-edit="${province.id}">ویرایش</button>` : ""}</summary>`;
+      : `<summary><span class="unit-name">${escapeHtml(province.name)}</span><span class="unit-meta">${faDigits.format(province.active_cities)} از ${faDigits.format(province.cities_total)} مجموعه فعال</span>${unitBadge(info)}${isSuper ? `<button class="mini-button" type="button" data-unit-edit="${province.id}">ویرایش</button>` : ""}</summary>`;
     const ownUsers = usersOf(province);
     const add = addUserButton(province);
     const own =
       ownUsers.length || add
-        ? `<div class="unit-own"><span>کاربران خود استان</span>${add}</div>${usersBlock(ownUsers, province)}`
+        ? `<div class="unit-own"><span>کاربران خود ستاد</span>${add}</div>${usersBlock(ownUsers, province)}`
         : "";
     const rows =
       shownCities.map((city) => cityRow(city, usersOf(city))).join("") ||
       (allCities.length
-        ? '<p class="empty-panel">مرکز دانشگاهی برای نمایش نیست.</p>'
+        ? '<p class="empty-panel">مجموعه برای نمایش نیست.</p>'
         : "");
     html.push(
       `<details class="unit-province" data-province="${province.id}" ${open ? "open" : ""}>${editing ? `<summary class="is-editing">${escapeHtml(province.name)}</summary>${heading}` : heading}<div class="unit-body">${own}<div class="unit-cities">${rows}</div></div></details>`,
@@ -3042,7 +3042,7 @@ async function submitRegion(event) {
     if (!isProvince) state.units.open = new Set([parentId]);
     form.hidden = true;
     form.reset();
-    showToast(isProvince ? "استان افزوده شد." : "مرکز دانشگاهی افزوده شد.");
+    showToast(isProvince ? "ستاد افزوده شد." : "مجموعه افزوده شد.");
     await loadStructure();
   } catch (error) {
     message.textContent = error.message;
@@ -3078,15 +3078,15 @@ async function deleteUnit(id) {
   const users = faDigits.format(unit.users_total || 0);
   const news = faDigits.format(unit.news_total || 0);
   const first = await confirmDialog({
-    title: `حذف مرکز «${unit.name}»؟`,
-    text: `این مرکز با همهٔ کاربرانش (${users} کاربر) و همهٔ خبرهایی که منتشر کرده (${news} خبر، همراه تصویر و پیوست‌ها) برای همیشه پاک می‌شود.`,
+    title: `حذف مجموعه «${unit.name}»؟`,
+    text: `این مجموعه با همهٔ کاربرانش (${users} کاربر) و همهٔ خبرهایی که منتشر کرده (${news} خبر، همراه تصویر و پیوست‌ها) برای همیشه پاک می‌شود.`,
     tone: "danger",
     confirmText: "ادامه",
   });
   if (!first) return;
   const second = await confirmDialog({
     title: "تأیید نهایی حذف",
-    text: `آخرین بار می‌پرسیم: مرکز «${unit.name}» کاملاً حذف شود؟ این کار قابل بازگشت نیست.`,
+    text: `آخرین بار می‌پرسیم: مجموعه «${unit.name}» کاملاً حذف شود؟ این کار قابل بازگشت نیست.`,
     tone: "danger",
     confirmText: "بله، برای همیشه حذف شود",
   });
@@ -3098,7 +3098,7 @@ async function deleteUnit(id) {
     });
     if (state.units.editing === id) state.units.editing = null;
     showToast(
-      `مرکز «${unit.name}» حذف شد (${faDigits.format(result.users_deleted)} کاربر و ${faDigits.format(result.news_deleted)} خبر).`,
+      `مجموعه «${unit.name}» حذف شد (${faDigits.format(result.users_deleted)} کاربر و ${faDigits.format(result.news_deleted)} خبر).`,
     );
     await loadStructure();
     setScopeBanner();
@@ -3856,7 +3856,7 @@ async function loadReaderUsers(page = state.readersPage ?? 1) {
     document.getElementById("readers-totals").textContent =
       `${faDigits.format(data.totals.readers)} خواننده، ${faDigits.format(data.totals.students)} دانشجو${query ? ` · ${faDigits.format(data.total)} نتیجه` : ""}`;
     list.innerHTML = data.items.length
-      ? `<table class="table readers-table"><thead><tr><th>نام</th><th>شمارهٔ موبایل</th><th>مرکز</th><th>شمارهٔ دانشجویی <small>(اعلام‌شدهٔ کاربر)</small></th><th>ثبت‌نام</th><th>عملیات</th></tr></thead><tbody>${data.items
+      ? `<table class="table readers-table"><thead><tr><th>نام</th><th>شمارهٔ موبایل</th><th>مجموعه</th><th>شمارهٔ دانشجویی <small>(اعلام‌شدهٔ کاربر)</small></th><th>ثبت‌نام</th><th>عملیات</th></tr></thead><tbody>${data.items
           .map(
             (item) =>
               `<tr><td><strong>${escapeHtml(`${item.first_name} ${item.last_name}`)}</strong></td><td dir="ltr">${escapeHtml(readerPhone(item.phone))}</td><td>${item.unit ? `${escapeHtml(item.unit.name)}${item.unit.province ? `<small>${escapeHtml(item.unit.province)}</small>` : ""}` : "—"}</td><td dir="ltr">${item.student_no ? escapeHtml(toFaDigits(item.student_no)) : "—"}</td><td>${formatDate(item.created_at)}</td><td class="readers-actions"><div class="compact-actions"><button class="mini-button" type="button" data-reader-action="edit" data-reader-id="${Number(item.id)}">ویرایش</button><button class="mini-button danger" type="button" data-reader-action="delete" data-reader-id="${Number(item.id)}">حذف</button></div></td></tr>`,
@@ -3893,7 +3893,7 @@ function editReaderDialog(item) {
       `<label class="reader-edit-field">نام خانوادگی<input class="swal-input" name="last_name" maxlength="60" autocomplete="off" value="${escapeHtml(item.last_name)}"></label>` +
       `<label class="reader-edit-check"><input type="checkbox" name="is_student"${item.is_student ? " checked" : ""}> دانشجو است</label>` +
       `<label class="reader-edit-field" data-student-field>شمارهٔ دانشجویی<input class="swal-input" name="student_no" dir="ltr" inputmode="numeric" maxlength="20" autocomplete="off" value="${escapeHtml(item.student_no ?? "")}"></label>` +
-      `<label class="reader-edit-field">مرکز دانشگاهی<select class="swal-input" name="unit_id">${options}</select></label>` +
+      `<label class="reader-edit-field">مجموعه<select class="swal-input" name="unit_id">${options}</select></label>` +
       `<p class="form-error" role="alert" hidden></p>` +
       `<div class="swal-actions"><button type="submit" class="button primary">ذخیره</button><button type="button" class="button outline" data-swal="cancel">انصراف</button></div></form>`;
     const form = dialog.querySelector("form");
@@ -4132,7 +4132,7 @@ function entityLabel(entity) {
     {
       news: "خبر",
       user: "کاربر",
-      region: "مرکز یا واحد",
+      region: "مجموعه یا واحد",
       settings: "تنظیمات",
       reader_settings: "حساب خوانندگان",
       reader_user: "خواننده",
@@ -4170,8 +4170,8 @@ function auditAction(action) {
     "reader.signup.auto_disabled": "خاموش‌شدن خودکار ثبت‌نام خوانندگان",
     "reader.auth_method.change": "تغییر روش ورود خوانندگان",
     "reader.inbound_key.rotate": "ساخت کلید جدید وب‌هوک پیامک",
-    "region.update": "ویرایش مرکز یا واحد",
-    "region.create": "افزودن مرکز یا واحد",
+    "region.update": "ویرایش مجموعه یا واحد",
+    "region.create": "افزودن مجموعه یا واحد",
     "category.create": "افزودن دسته‌بندی",
     "category.update": "ویرایش دسته‌بندی",
     "category.reorder": "تغییر ترتیب دسته‌بندی‌ها",
