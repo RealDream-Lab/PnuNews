@@ -16,7 +16,8 @@ function createWorker() {
       const store = stores.get(name);
       return {
         async put(request, response) { store.set(request.url ?? String(request), response); },
-        async match(request) { return store.get(request.url ?? String(request))?.clone(); },
+        async addAll(paths) { for (const path of paths) store.set(new URL(path, ORIGIN).href, new Response('shell')); },
+        async match(request) { const key = request.url ?? new URL(String(request), ORIGIN).href; return store.get(key)?.clone(); },
         async keys() { return [...store.keys()].map((url) => new Request(url)); },
         async delete(request) { return store.delete(request.url ?? String(request)); },
       };
@@ -29,6 +30,7 @@ function createWorker() {
   const handlers = {};
   const calls = [];
   let serverBody = 'server-v1';
+  let serverInit = { status: 200 };
   const sandbox = {
     self: { location: { origin: ORIGIN }, addEventListener: (type, handler) => { handlers[type] = handler; }, clients: { claim: async () => {} }, skipWaiting() {} },
     caches,
@@ -38,7 +40,7 @@ function createWorker() {
     Promise,
     fetch: async (request, options = {}) => {
       calls.push({ url: request.url ?? String(request), cache: options.cache });
-      return new Response(serverBody, { status: 200 });
+      return new Response(serverBody, serverInit);
     },
   };
   vm.runInNewContext(source, sandbox);
@@ -46,6 +48,14 @@ function createWorker() {
   return {
     calls,
     setServerBody(value) { serverBody = value; },
+    setServerInit(value) { serverInit = value; },
+    cacheNames() { return [...stores.keys()]; },
+    async imageKeys() { return [...(stores.get('pnunews-images-v1') ?? new Map()).keys()]; },
+    async fire(type) {
+      const waits = [];
+      handlers[type]({ waitUntil(value) { waits.push(value); } });
+      await Promise.all(waits);
+    },
     async cachedBodies() {
       const store = stores.get('pnunews-last-feed-v2') ?? new Map();
       return Object.fromEntries(await Promise.all([...store].map(async ([url, response]) => [url, await response.clone().text()])));
@@ -107,4 +117,74 @@ test('feed: other cities keep their own cached first page, bounded to a handful'
   const keys = Object.keys(await worker.cachedBodies());
   assert.equal(keys.length, 8);
   assert.ok(keys.at(-1).includes('city=12'));
+});
+
+// ---- pictures: kept for good, fetched only when their address is new ----
+const IMAGE = `${ORIGIN}/media/img/2026/12/${'a'.repeat(32)}-800.webp`;
+
+test('images: a picture is fetched once and then always comes from the device, never asked for again', async () => {
+  const worker = createWorker();
+  worker.setServerBody('picture-v1');
+  const first = await worker.request(IMAGE);
+  assert.equal(first.body, 'picture-v1');
+  assert.equal(worker.calls.filter((call) => call.url === IMAGE).length, 1);
+
+  worker.setServerBody('picture-v2');
+  for (let visit = 0; visit < 3; visit += 1) {
+    const again = await worker.request(IMAGE);
+    assert.equal(again.body, 'picture-v1', 'the stored picture is used as it is');
+  }
+  assert.equal(worker.calls.filter((call) => call.url === IMAGE).length, 1, 'no revalidation, no background refresh');
+});
+
+test('images: a changed picture has a new address and is fetched on first sight', async () => {
+  const worker = createWorker();
+  worker.setServerBody('old-picture');
+  await worker.request(IMAGE);
+  const changed = `${ORIGIN}/media/img/2026/12/${'b'.repeat(32)}-800.webp`;
+  worker.setServerBody('new-picture');
+  assert.equal((await worker.request(changed)).body, 'new-picture');
+  assert.equal((await worker.request(IMAGE)).body, 'old-picture');
+});
+
+test('images: covers, placeholders and icons are kept the same way', async () => {
+  const worker = createWorker();
+  const urls = [`${ORIGIN}/covers/default-news.v1.800.webp`, `${ORIGIN}/media/placeholder/a0a6ab.svg`, `${ORIGIN}/icons/pnu-logo.v3.png`];
+  for (const url of urls) await worker.request(url);
+  worker.setServerBody('changed-on-server');
+  for (const url of urls) assert.equal((await worker.request(url)).body, 'server-v1');
+  assert.equal(worker.calls.length, urls.length);
+});
+
+test('images: nothing expires and the number of kept pictures is not limited', async () => {
+  const worker = createWorker();
+  for (let index = 0; index < 150; index += 1) await worker.request(`${ORIGIN}/media/img/2026/12/${String(index).padStart(32, '0')}-400.webp`);
+  assert.equal((await worker.imageKeys()).length, 150);
+});
+
+test('images: internal (private), missing and partial answers are never kept', async () => {
+  const worker = createWorker();
+  worker.setServerInit({ status: 200, headers: { 'Cache-Control': 'private, no-store' } });
+  await worker.request(IMAGE);
+  worker.setServerInit({ status: 404 });
+  await worker.request(`${ORIGIN}/media/img/2026/12/${'c'.repeat(32)}-400.webp`);
+  worker.setServerInit({ status: 206 });
+  await worker.request(`${ORIGIN}/media/img/2026/12/${'d'.repeat(32)}-400.webp`);
+  assert.deepEqual(await worker.imageKeys(), []);
+});
+
+test('images: the logo is stored once on install, and a new version of the app keeps every stored picture', async () => {
+  const worker = createWorker();
+  await worker.fire('install');
+  const logo = `${ORIGIN}/icons/pnu-logo.v3.png`;
+  assert.ok((await worker.imageKeys()).includes(logo));
+  await worker.request(IMAGE);
+
+  const logoFetches = () => worker.calls.filter((call) => call.url === logo).length;
+  const before = logoFetches();
+  await worker.fire('install'); // the next version of the app installs
+  assert.equal(logoFetches(), before, 'the logo is already on the device, so it is not fetched again');
+
+  await worker.fire('activate');
+  assert.equal((await worker.imageKeys()).length, 2, 'the cleanup of old caches leaves the pictures alone');
 });
