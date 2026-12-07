@@ -304,7 +304,7 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
         pool.execute(
           `SELECT n.id, n.title, n.status, n.published_at, n.view_count, n.updated_at, n.source_url, n.is_pinned
            FROM news n JOIN users creator ON creator.id = n.created_by
-           WHERE ${where} ORDER BY n.updated_at DESC, n.id DESC LIMIT 10`,
+           WHERE ${where} ORDER BY COALESCE(n.published_at, n.updated_at) DESC, n.id DESC LIMIT 10`,
           values,
         ),
       ]);
