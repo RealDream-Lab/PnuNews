@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v0.1.185.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.185.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.185.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.185.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.185.js';
+import { initDock } from '/shared/dock.v0.1.186.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.186.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.186.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.186.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.186.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -21,6 +21,8 @@ const updateRoot = document.getElementById('update-root');
 const categoryDialog = document.getElementById('category-dialog');
 const categoryButton = document.getElementById('category-button');
 const categoryList = document.getElementById('category-list');
+const cityTagGroup = document.getElementById('city-tag-group');
+const cityTagList = document.getElementById('city-tag-list');
 const searchButton = document.getElementById('search-button');
 const quickSearch = document.getElementById('quick-search');
 const quickSearchInput = document.getElementById('quick-search-input');
@@ -97,6 +99,8 @@ const state = {
   scope: 'all', // always "all" for now; will become a setting later
   category: null, // null = all categories; otherwise the chosen category id
   categories: [], // chips for this reader's center: only categories with news, each with its count
+  cityTag: null, // null = all cities; otherwise the chosen city tag (region id), always a city of the reader's own province
+  cityTags: [], // city chips: cities of the reader's province that have news, each with its count
   cursor: null,
   loading: false,
   ended: false,
@@ -190,8 +194,14 @@ try {
   if (Number.isSafeInteger(savedCategory) && savedCategory > 0) state.category = savedCategory;
 } catch {}
 
+const CITY_TAG_KEY = 'pnu.cityTag';
+try {
+  const savedCityTag = Number(localStorage.getItem(CITY_TAG_KEY));
+  if (Number.isSafeInteger(savedCityTag) && savedCityTag > 0) state.cityTag = savedCityTag;
+} catch {}
+
 function categoryParams() {
-  return state.category ? { category: String(state.category) } : {};
+  return { ...(state.category ? { category: String(state.category) } : {}), ...(state.cityTag ? { tag_city: String(state.cityTag) } : {}) };
 }
 
 // Query string part of the feed request that depends on the reader's choices.
@@ -303,6 +313,11 @@ function syncReaderUnit() {
 }
 
 function setCity(city, province) {
+  // City tags belong to one province: a reader who moves to a center of another province starts without a city tag.
+  if (state.cityTag && state.province && province && Number(state.province.id) !== Number(province.id)) {
+    state.cityTag = null;
+    try { localStorage.removeItem(CITY_TAG_KEY); } catch {}
+  }
   state.city = city;
   state.province = province;
   try { localStorage.setItem('pnu.city', String(city.id)); } catch {}
@@ -640,7 +655,7 @@ function showSkeletons(count = 4) {
 }
 
 function emptyFeedMarkup() {
-  const text = state.category ? 'در این دسته هنوز خبری منتشر نشده است.' : 'در این محدوده هنوز خبری منتشر نشده است.';
+  const text = state.category || state.cityTag ? 'در این بخش هنوز خبری منتشر نشده است.' : 'در این محدوده هنوز خبری منتشر نشده است.';
   return `<div class="empty-state">${text}</div>`;
 }
 
@@ -1100,7 +1115,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v0.1.185.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v0.1.186.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1310,13 +1325,14 @@ async function syncFeed() {
   if (!state.city || state.newsId || state.loading || liveSyncing || bannerScrolling || document.hidden) { liveDirty = true; return; }
   const cityId = String(state.city.id);
   const categoryId = state.category;
+  const cityTagId = state.cityTag;
   liveSyncing = true;
   liveDirty = false;
   try {
     const params = new URLSearchParams({ city: cityId, scope: state.scope, limit: '12', ...feedPreferenceParams(), ...categoryParams(), live: String(Date.now()) });
     const data = await getJson(`/api/public/feed?${params}`);
     lastFeedSyncAt = Date.now();
-    if (!state.city || String(state.city.id) !== cityId || state.category !== categoryId || state.newsId || state.loading) { liveDirty = true; return; }
+    if (!state.city || String(state.city.id) !== cityId || state.category !== categoryId || state.cityTag !== cityTagId || state.newsId || state.loading) { liveDirty = true; return; }
     if (window.scrollY > LIVE_NEAR_TOP) {
       // The reader is down the page: never move the content under their finger; just offer the banner.
       // Cards recycled off the top of a long feed are still known to the reader: without them the newest cards would
@@ -1813,7 +1829,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v0.1.185.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v0.1.186.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -1939,7 +1955,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v0.1.185.js');
+  accountModule ??= import('/shared/reader-account.v0.1.186.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2046,6 +2062,7 @@ async function refreshCategories() {
   const city = state.city;
   if (!city) {
     state.categories = [];
+    state.cityTags = [];
     categoryButton.hidden = true;
     return;
   }
@@ -2055,6 +2072,7 @@ async function refreshCategories() {
     const data = await getJson(`/api/public/categories?${params}`);
     if (ticket !== categoriesRequest || !state.city || state.city.id !== city.id) return;
     state.categories = Array.isArray(data.categories) ? data.categories : [];
+    state.cityTags = Array.isArray(data.cities) ? data.cities : [];
     const dropped = syncCategories();
     if (dropped && !state.newsId) resetFeed();
   } catch {
@@ -2062,27 +2080,42 @@ async function refreshCategories() {
   }
 }
 
-// Draws the button state and the chips; drops a saved choice whose category no longer exists.
-// Returns true when the saved choice had to be dropped (the caller then reloads the feed).
+// Draws the button state and the chips; drops a saved choice (category or city) that no longer exists in the lists.
+// The city list holds only cities of the reader's own province, so a saved city of another province (after the reader
+// picked another center) is dropped here too. Returns true when a saved choice had to be dropped (the caller then reloads the feed).
+function chipsMarkup(items, selected, allLabel, attribute) {
+  const chips = [{ id: null, name: allLabel }, ...items];
+  return chips.map((item) => `<button type="button" class="category-chip" role="radio" aria-checked="${(item.id ?? null) === (selected ?? null)}" ${attribute}="${item.id ?? ''}"><span class="category-name">${escapeHtml(item.name)}</span>${item.news_count ? `<span class="category-count">${digits.format(item.news_count)}</span>` : ''}</button>`).join('');
+}
+
 function syncCategories({ force = false } = {}) {
   const categories = state.categories;
+  const cityTags = state.cityTags;
   let dropped = false;
   if (state.category && !categories.some((item) => Number(item.id) === state.category)) {
     state.category = null;
     dropped = true;
     try { localStorage.removeItem(CATEGORY_KEY); } catch {}
   }
+  if (state.cityTag && !cityTags.some((item) => Number(item.id) === state.cityTag)) {
+    state.cityTag = null;
+    dropped = true;
+    try { localStorage.removeItem(CITY_TAG_KEY); } catch {}
+  }
   const chosen = categories.find((item) => Number(item.id) === state.category);
-  categoryButton.hidden = !categories.length;
-  categoryButton.classList.toggle('is-filtered', Boolean(chosen));
-  const label = chosen ? `دسته‌بندی خبرها: ${chosen.name}` : 'دسته‌بندی خبرها';
+  const chosenCity = cityTags.find((item) => Number(item.id) === state.cityTag);
+  categoryButton.hidden = !categories.length && !cityTags.length;
+  categoryButton.classList.toggle('is-filtered', Boolean(chosen || chosenCity));
+  const chosenNames = [chosen, chosenCity].filter(Boolean).map((item) => item.name);
+  const label = chosenNames.length ? `دسته‌بندی خبرها: ${chosenNames.join('، ')}` : 'دسته‌بندی خبرها';
   categoryButton.title = label;
   categoryButton.setAttribute('aria-label', label);
-  const signature = JSON.stringify([categories, state.category]);
+  const signature = JSON.stringify([categories, state.category, cityTags, state.cityTag]);
   if (force || signature !== categorySignature) {
     categorySignature = signature;
-    const chips = [{ id: null, name: 'همه' }, ...categories];
-    categoryList.innerHTML = chips.map((item) => `<button type="button" class="category-chip" role="radio" aria-checked="${(item.id ?? null) === (state.category ?? null)}" data-category-id="${item.id ?? ''}"><span class="category-name">${escapeHtml(item.name)}</span>${item.news_count ? `<span class="category-count">${digits.format(item.news_count)}</span>` : ''}</button>`).join('');
+    categoryList.innerHTML = chipsMarkup(categories, state.category, 'همه', 'data-category-id');
+    cityTagList.innerHTML = chipsMarkup(cityTags, state.cityTag, 'همه شهرها', 'data-city-tag-id');
+    cityTagGroup.hidden = !cityTags.length;
   }
   return dropped;
 }
@@ -2091,21 +2124,32 @@ categoryButton.addEventListener('click', () => {
   syncCategories({ force: true });
   categoryDialog.showModal();
 });
-categoryList.addEventListener('click', (event) => {
-  const chip = event.target.closest('[data-category-id]');
-  if (!chip) return;
-  const next = chip.dataset.categoryId ? Number(chip.dataset.categoryId) : null;
+// A chip of either list: remember the choice on this device, redraw and reload the feed.
+function chooseFilter({ category = state.category, cityTag = state.cityTag } = {}) {
   categoryDialog.close();
-  if (next === state.category) return;
-  state.category = next;
+  if (category === state.category && cityTag === state.cityTag) return;
+  state.category = category;
+  state.cityTag = cityTag;
   try {
-    if (next) localStorage.setItem(CATEGORY_KEY, String(next));
+    if (category) localStorage.setItem(CATEGORY_KEY, String(category));
     else localStorage.removeItem(CATEGORY_KEY);
+    if (cityTag) localStorage.setItem(CITY_TAG_KEY, String(cityTag));
+    else localStorage.removeItem(CITY_TAG_KEY);
   } catch {}
   syncCategories();
   newItemsBanner.hidden = true;
   if (state.city && !state.newsId) resetFeed({ scroll: true });
   else feedPrefsStale = true;
+}
+categoryList.addEventListener('click', (event) => {
+  const chip = event.target.closest('[data-category-id]');
+  if (!chip) return;
+  chooseFilter({ category: chip.dataset.categoryId ? Number(chip.dataset.categoryId) : null });
+});
+cityTagList.addEventListener('click', (event) => {
+  const chip = event.target.closest('[data-city-tag-id]');
+  if (!chip) return;
+  chooseFilter({ cityTag: chip.dataset.cityTagId ? Number(chip.dataset.cityTagId) : null });
 });
 
 document.getElementById('about-button').addEventListener('click', async () => {
@@ -2132,7 +2176,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v0.1.185.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v0.1.186.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -2671,10 +2715,11 @@ newItemsBanner.addEventListener('click', async () => {
       try {
         const cityId = String(state.city.id);
         const categoryId = state.category;
+        const cityTagId = state.cityTag;
         const params = new URLSearchParams({ city: cityId, scope: state.scope, limit: '12', ...feedPreferenceParams(), ...categoryParams(), live: String(Date.now()) });
         const data = await getJson(`/api/public/feed?${params}`);
         const plan = planLiveUpdate(state.entries, data);
-        const simple = state.city && String(state.city.id) === cityId && state.category === categoryId
+        const simple = state.city && String(state.city.id) === cityId && state.category === categoryId && state.cityTag === cityTagId
           && !plan.resync && !(state.recycled.length && (plan.inserts.length || plan.removed.length));
         if (simple) {
           await applyLiveData(data, { compensate: true });
@@ -2790,7 +2835,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.185.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.186.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

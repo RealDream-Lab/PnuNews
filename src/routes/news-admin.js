@@ -6,6 +6,7 @@ import { canAssignNews, canDeleteNews, canEditNews, canPublishTo, canViewNews, n
 import { normalizeNewsInput, sanitizeBodyHtml } from '../news/content.js';
 import { FLAG_LIFETIME_HOURS, flagsExpiredFor, flagsHaveExpired } from '../news/flag-expiry.js';
 import { normalizeFa } from '../lib/fa.js';
+import { syncCityTags } from '../lib/city-tags.js';
 import { createNewsAttachmentRouter } from './news-attachments.js';
 
 const NEWS_STATUSES = new Set(['draft', 'scheduled', 'published']);
@@ -300,6 +301,7 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
         );
         newsId = result.insertId;
         await updateNewsTargets(connection, newsId, targets);
+        await syncCityTags(connection, newsId);
         await auditNews(connection, request.user.id, 'news.create', newsId, request, { target_ids: targets.map((target) => target.id) });
         await connection.commit();
       } catch (error) {
@@ -382,6 +384,7 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
             [target.id, target.region_id, target.id, target.full_name, publisherUnit(target.role, targetRegion), request.user.id, id],
           );
         }
+        await syncCityTags(connection, id);
         await auditNews(connection, request.user.id, 'news.assign', id, request, {
           from_user_id: Number(context.news.created_by), to_user_id: Number(target.id),
           from_region_id: Number(context.news.origin_region_id), to_region_id: Number(target.region_id),
@@ -415,6 +418,11 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
       delete news._regions;
       news.body_html = sanitizeBodyHtml(news.body_html, { brand: true });
       news.targets = await loadTargets(pool, id);
+      const [cityTags] = await pool.execute(
+        `SELECT r.id, r.name FROM news_city_tags tag JOIN regions r ON r.id = tag.region_id WHERE tag.news_id = ? ORDER BY r.sort_order, r.id`,
+        [id],
+      );
+      news.city_tags = cityTags.map((row) => ({ id: Number(row.id), name: row.name }));
       news.attachments = attachments.map((attachment) => ({
         ...attachment,
         ...(attachment.kind === 'file' ? { url: `/files/${attachment.id}` } : {
@@ -474,6 +482,7 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
           [content.title, content.summary, content.body_html, content.search_text, categoryId, newsType, audience, expiresAt, request.user.id, id],
         );
         if (targets) await updateNewsTargets(connection, id, targets);
+        await syncCityTags(connection, id);
         const changes = { ...(targets ? { target_ids: targets.map((target) => target.id) } : {}), ...(audience !== (context.news.audience ?? 'public') ? { audience } : {}) };
         await auditNews(connection, request.user.id, 'news.update', id, request, Object.keys(changes).length ? changes : null);
         await connection.commit();

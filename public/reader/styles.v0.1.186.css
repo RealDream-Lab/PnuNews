@@ -340,6 +340,9 @@ html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 .setting-text small{color:var(--muted);font-size:.78rem;line-height:1.6}
 .info-note{margin:.9rem .2rem 0;font-size:.8rem;color:var(--muted)}
 .category-list{display:flex;flex-wrap:wrap;gap:.5rem}
+.category-group+.category-group{margin-top:1.1rem}
+.category-heading{margin:0 .1rem .5rem;font-size:.85rem;font-weight:700;color:var(--muted)}
+.category-group[hidden]{display:none}
 .category-chip{min-height:40px;padding:.3rem 1rem;border:1px solid var(--border);border-radius:999px;background:var(--surface-soft);color:var(--text);font:inherit;font-weight:500;cursor:pointer;transition:background-color .12s ease,border-color .12s ease}
 @media(hover:hover){.category-chip:hover{border-color:var(--primary);color:var(--primary)}}
 .category-chip[aria-checked="true"]{background:var(--primary);border-color:var(--primary);color:#fff}

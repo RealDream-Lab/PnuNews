@@ -14,8 +14,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="اخبار پیام‌نور">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="/reader/styles.v0.1.185.css">
-  <script src="/shared/theme.v0.1.185.js"></script>
+  <link rel="stylesheet" href="/reader/styles.v0.1.186.css">
+  <script src="/shared/theme.v0.1.186.js"></script>
   <title>اخبار پیام‌نور</title>
 </head>
 <body>
@@ -124,8 +124,9 @@
   </dialog>
   <dialog id="category-dialog" class="info-dialog" aria-labelledby="category-title">
     <div class="info-panel">
-      <div class="info-header"><div><h2 id="category-title" class="info-title">دسته‌بندی خبرها</h2><p class="info-sub">دسته‌ای را انتخاب کنید تا فقط خبرهای همان دسته نمایش داده شود.</p></div><button class="icon-button info-close" type="button" aria-label="بستن" data-dialog-close><svg class="icon"><use href="#icon-close"/></svg></button></div>
-      <div class="category-list" id="category-list" role="radiogroup" aria-label="دسته‌بندی خبرها"></div>
+      <div class="info-header"><div><h2 id="category-title" class="info-title">دسته‌بندی خبرها</h2><p class="info-sub">دسته یا شهری را انتخاب کنید تا فقط خبرهای همان نمایش داده شود.</p></div><button class="icon-button info-close" type="button" aria-label="بستن" data-dialog-close><svg class="icon"><use href="#icon-close"/></svg></button></div>
+      <div class="category-group" id="category-group"><h3 class="category-heading">دسته‌ها</h3><div class="category-list" id="category-list" role="radiogroup" aria-label="دسته‌بندی خبرها"></div></div>
+      <div class="category-group" id="city-tag-group" hidden><h3 class="category-heading">شهرها</h3><div class="category-list" id="city-tag-list" role="radiogroup" aria-label="شهر خبر"></div></div>
     </div>
   </dialog>
   <dialog id="saved-dialog" class="info-dialog saved-dialog" aria-labelledby="saved-title">
@@ -150,6 +151,6 @@
     <figure class="lightbox-figure"><img id="lightbox-image" class="lightbox-image" alt="" referrerpolicy="no-referrer"><figcaption id="lightbox-caption" class="lightbox-caption"></figcaption></figure>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/reader/app.v0.1.185.js"></script>
+  <script type="module" src="/reader/app.v0.1.186.js"></script>
 </body>
 </html>
