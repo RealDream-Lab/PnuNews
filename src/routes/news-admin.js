@@ -17,18 +17,22 @@ function idValue(value) {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
+// The admin lists are ordered by the date printed on each row: the publication time (drafts, which have none, by their last change),
+// newest first. Editing or tagging a news must not move it, and an old news imported late must not jump to the top.
+const SORT_AT_SQL = 'COALESCE(n.published_at, n.updated_at)';
+
 function cursorEncode(item) {
-  const updatedAt = item.updated_at instanceof Date ? item.updated_at.toISOString() : new Date(item.updated_at).toISOString();
-  return Buffer.from(JSON.stringify({ updatedAt, id: Number(item.id) })).toString('base64url');
+  const at = item.sort_at instanceof Date ? item.sort_at : new Date(item.sort_at);
+  return Buffer.from(JSON.stringify({ sortAt: at.toISOString(), id: Number(item.id) })).toString('base64url');
 }
 
 function cursorDecode(value) {
   try {
     const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
     const id = idValue(parsed.id);
-    const updatedAt = new Date(parsed.updatedAt);
-    if (!id || !Number.isFinite(updatedAt.getTime())) return null;
-    return { id, updatedAt };
+    const sortAt = new Date(parsed.sortAt);
+    if (!id || !Number.isFinite(sortAt.getTime())) return null;
+    return { id, sortAt };
   } catch {
     return null;
   }
@@ -195,14 +199,14 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
       const cursor = !paged && request.query.cursor ? cursorDecode(request.query.cursor) : null;
       if (!paged && request.query.cursor && !cursor) return response.status(400).json({ error: 'نشانگر صفحه معتبر نیست.' });
       if (cursor) {
-        clauses.push('(n.updated_at < ? OR (n.updated_at = ? AND n.id < ?))');
-        values.push(cursor.updatedAt, cursor.updatedAt, cursor.id);
+        clauses.push(`(${SORT_AT_SQL} < ? OR (${SORT_AT_SQL} = ? AND n.id < ?))`);
+        values.push(cursor.sortAt, cursor.sortAt, cursor.id);
       }
       values.push(paged ? limit : limit + 1);
       const [items] = await pool.execute(
         `SELECT n.id, n.title, n.summary, n.category_id, n.news_type, n.status, n.published_at, n.expires_at,
                 n.is_pinned, n.audience, n.view_count, n.origin_region_id, n.publisher_name,
-                n.publisher_unit, n.source_url, n.created_by, n.updated_at, r.name AS origin_region_name,
+                n.publisher_unit, n.source_url, n.created_by, n.updated_at, ${SORT_AT_SQL} AS sort_at, r.name AS origin_region_name,
                 r.type AS origin_region_type, c.name AS category_name,
                 creator.role AS creator_role, creator.full_name AS creator_name, dom.name AS creator_domain_name,
                 cover.stored_name AS cover_stored_name, cover.dominant_color AS cover_dominant_color
@@ -212,7 +216,7 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
          LEFT JOIN categories c ON c.id = n.category_id
          LEFT JOIN attachments cover ON cover.id = n.cover_attachment_id
          WHERE ${clauses.join(' AND ')}
-         ORDER BY n.updated_at DESC, n.id DESC LIMIT ?${paged ? ` OFFSET ${(page - 1) * limit}` : ''}`,
+         ORDER BY ${SORT_AT_SQL} DESC, n.id DESC LIMIT ?${paged ? ` OFFSET ${(page - 1) * limit}` : ''}`,
         values,
       );
       const hasMore = !paged && items.length > limit;
