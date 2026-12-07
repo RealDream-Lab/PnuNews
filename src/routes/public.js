@@ -211,12 +211,33 @@ async function visibleCategoryCounts(pool, regionIds, scope, origins = null) {
   return sortCategoriesByNewsCount(rows).map((row) => ({ id: Number(row.id), name: row.name, news_count: Number(row.news_count) || 0 }));
 }
 
-async function feedRows(pool, city, { scope, cursor, limit, regionIds, categoryId = null, pinned = false, origins = null }) {
+// City tags the reader can choose: only cities of the reader's own province, each with the number of visible news tagged with it
+// (most news first, then alphabetical, like the categories). A city without any visible news is not offered.
+async function visibleCityTagCounts(pool, city, regionIds, scope, origins = null) {
+  const { filters, values } = visibleNewsFilters(regionIds, scope, origins);
+  const [rows] = await pool.execute(
+    `SELECT tag_city.id, tag_city.name, COUNT(*) AS news_count
+     FROM news n
+     JOIN news_city_tags tag ON tag.news_id = n.id
+     JOIN regions tag_city ON tag_city.id = tag.region_id AND tag_city.type = 'city'
+       AND tag_city.parent_id = ? AND tag_city.visibility_override <> 'hide'
+     WHERE ${filters.join(' AND ')}
+     GROUP BY tag_city.id, tag_city.name`,
+    [Number(city.province_id), ...values],
+  );
+  return sortCategoriesByNewsCount(rows).map((row) => ({ id: Number(row.id), name: row.name, news_count: Number(row.news_count) || 0 }));
+}
+
+async function feedRows(pool, city, { scope, cursor, limit, regionIds, categoryId = null, cityTagId = null, pinned = false, origins = null }) {
   const marks = regionIds.map(() => '?').join(', ');
   const { filters, values } = visibleNewsFilters(regionIds, scope, origins);
   if (categoryId) {
     filters.push('n.category_id = ?');
     values.push(categoryId);
+  }
+  if (cityTagId) {
+    filters.push('EXISTS (SELECT 1 FROM news_city_tags city_tag WHERE city_tag.news_id = n.id AND city_tag.region_id = ?)');
+    values.push(cityTagId);
   }
   if (pinned) filters.push('n.is_pinned = 1');
   if (cursor) {
@@ -290,12 +311,12 @@ function makeHtmlShell({ title, summary, image, canonical, siteTitle }) {
 ${imageMeta}
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(summary)}">
-<link rel="stylesheet" href="/reader/styles.v0.1.185.css">
-<script src="/shared/theme.v0.1.185.js"></script>
+<link rel="stylesheet" href="/reader/styles.v0.1.186.css">
+<script src="/shared/theme.v0.1.186.js"></script>
 </head>
 <body>
 <main id="app" class="reader-app"><header class="site-header"><a href="/">${escapeHtml(siteTitle)}</a></header><article class="news-page"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(summary)}</p><p>برای مشاهدهٔ کامل خبر، برنامهٔ مرورگر خود را به‌روز کنید.</p></article></main>
-<script type="module" src="/reader/app.v0.1.185.js"></script>
+<script type="module" src="/reader/app.v0.1.186.js"></script>
 </body>
 </html>`;
 }
@@ -457,7 +478,11 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
       const key = `categories:${cityId}:${scope}:${Number(flags.country)}${Number(flags.province)}${Number(flags.siblings)}${viewerKey(origins)}`;
       const build = async () => {
         const regionIds = await feedRegionIds(pool, city, flags);
-        return { categories: await visibleCategoryCounts(pool, regionIds, scope, origins) };
+        const [categories, cities] = await Promise.all([
+          visibleCategoryCounts(pool, regionIds, scope, origins),
+          visibleCityTagCounts(pool, city, regionIds, scope, origins),
+        ]);
+        return { categories, cities };
       };
       // a colleague's answer is never kept (the people who publish must see a new news at once)
       const result = origins ? await build() : await cache.get(key, build);
@@ -475,6 +500,8 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
     const categoryId = request.query.category == null || request.query.category === '' ? null : idValue(request.query.category);
     if (!cityId) return response.status(400).json({ error: 'برای دریافت خبر باید یک مرکز دانشگاهی انتخاب کنید.' });
     if (request.query.category != null && request.query.category !== '' && !categoryId) return response.status(400).json({ error: 'دسته‌بندی معتبر نیست.' });
+    const cityTagId = request.query.tag_city == null || request.query.tag_city === '' ? null : idValue(request.query.tag_city);
+    if (request.query.tag_city != null && request.query.tag_city !== '' && !cityTagId) return response.status(400).json({ error: 'تگ شهر معتبر نیست.' });
     if (!FEED_SCOPES.has(scope)) return response.status(400).json({ error: 'دامنهٔ نمایش معتبر نیست.' });
     if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 12) {
       return response.status(400).json({ error: 'تعداد خبر در هر صفحه باید بین ۱ تا ۱۲ باشد.' });
@@ -491,12 +518,12 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
       const city = await loadVisibleCity(pool, cityId);
       if (!city) return response.status(400).json({ error: 'مرکز دانشگاهی انتخاب‌شده در دسترس نیست.' });
       const origins = await viewerOrigins(request, response);
-      const key = `feed:${cityId}:${scope}:${categoryId ?? 0}:${Number(flags.country)}${Number(flags.province)}${Number(flags.siblings)}:${requestedLimit}:${request.query.cursor ?? ''}${viewerKey(origins)}`;
+      const key = `feed:${cityId}:${scope}:${categoryId ?? 0}:${cityTagId ?? 0}:${Number(flags.country)}${Number(flags.province)}${Number(flags.siblings)}:${requestedLimit}:${request.query.cursor ?? ''}${viewerKey(origins)}`;
       const build = async () => {
         const regionIds = await feedRegionIds(pool, city, flags);
         const [rows, pinnedRows] = await Promise.all([
-          feedRows(pool, city, { scope, cursor, limit: requestedLimit, regionIds, categoryId, origins }),
-          cursor ? Promise.resolve([]) : feedRows(pool, city, { scope, cursor: null, limit: 6, regionIds, categoryId, pinned: true, origins }),
+          feedRows(pool, city, { scope, cursor, limit: requestedLimit, regionIds, categoryId, cityTagId, origins }),
+          cursor ? Promise.resolve([]) : feedRows(pool, city, { scope, cursor: null, limit: 6, regionIds, categoryId, cityTagId, pinned: true, origins }),
         ]);
         const hasMore = rows.length > requestedLimit;
         const items = rows.slice(0, requestedLimit).map(publicItem);
