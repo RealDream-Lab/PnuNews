@@ -5,6 +5,7 @@ import { createAuthRouter } from './routes/auth.js';
 import { createAdminRouter } from './routes/admin.js';
 import { createMediaRouter } from './routes/media.js';
 import { createPublicRouter } from './routes/public.js';
+import { createPushRouter } from './routes/push.js';
 import { createReaderRouter } from './routes/reader-auth.js';
 import { createInboundWebhookRouter } from './routes/reader-inbound-webhook.js';
 import { createIppanelClient } from './lib/ippanel.js';
@@ -98,6 +99,7 @@ export function createApp({ pool, config, clock = Date.now, fetchImpl = fetch, s
   const smsBudget = createSmsBudget({ pool, ippanel, clock });
   app.use('/api/admin', createAdminRouter({ pool, config, clock, uploadRoot: config.uploadDir, portalImporter, fetchImpl, smsBudget }));
   app.use('/api/reader', createReaderRouter({ pool, config, clock, ippanel, smsBudget }));
+  app.use('/api/public/push', createPushRouter({ pool, config, clock }));
   app.use(createPublicRouter({ pool, config, clock, fetchImpl, staticAssets }));
   app.use(createMediaRouter({ pool, uploadRoot: config.uploadDir, config, clock }));
   if (staticAssets) app.use(createStaticMiddleware(staticAssets));
