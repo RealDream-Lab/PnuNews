@@ -714,3 +714,7 @@ html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 .card-important.is-on{color:var(--urgent)}.card-important.is-on .icon{fill:currentColor}
 .card-meta-overlay .card-important{left:6.35rem}
 .card-important.card-edit-pinned{inset-inline-end:2.7rem}.pinned-card.has-important h2{padding-inline-end:3.8rem}
+.setting-text small.is-error{color:var(--urgent)}
+.setting-action{padding:.55rem .9rem;border:1px solid var(--border);border-radius:12px;background:var(--surface-soft);color:var(--text);font:inherit;font-size:.9rem;cursor:pointer}
+.setting-action:disabled{opacity:.5;cursor:default}
+.setting-action[hidden]{display:none}

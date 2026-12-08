@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v0.1.188.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.188.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.188.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.188.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.188.js';
+import { initDock } from '/shared/dock.v0.1.189.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.189.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.189.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.189.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.189.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -194,6 +194,8 @@ try {
   if (Number.isSafeInteger(savedCategory) && savedCategory > 0) state.category = savedCategory;
 } catch {}
 
+// The push module (loaded on demand, see the settings dialog); declared this early because setCity reads it.
+let pushModule = null;
 const CITY_TAG_KEY = 'pnu.cityTag';
 try {
   const savedCityTag = Number(localStorage.getItem(CITY_TAG_KEY));
@@ -326,6 +328,7 @@ function setCity(city, province) {
   picker.close();
   newItemsBanner.hidden = true;
   resetFeed();
+  syncPushCity();
 }
 
 function pickerNotice(title, detail = '') {
@@ -1115,7 +1118,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v0.1.188.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v0.1.189.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1829,7 +1832,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v0.1.188.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v0.1.189.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -1955,7 +1958,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v0.1.188.js');
+  accountModule ??= import('/shared/reader-account.v0.1.189.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2026,6 +2029,7 @@ function renderSettings() {
   for (const input of settingsDialog.querySelectorAll('[data-pref]')) input.checked = Boolean(prefs[input.dataset.pref]);
   syncAutoplaySwitch();
   syncPrayerSwitch();
+  renderPushRow();
   const province = state.province?.name;
   document.getElementById('pref-province-title').textContent = province ? `خبرهای استان ${province}` : 'خبرهای استان من';
   document.getElementById('pref-siblings-hint').textContent = province
@@ -2051,6 +2055,128 @@ settingsDialog.addEventListener('change', (event) => {
   } else if (state.city && !state.newsId) resetFeed();
   else feedPrefsStale = true;
 });
+
+// ---------- Push notifications (a row of the settings dialog) ----------
+// The module is loaded when the dialog opens (or when a subscribed reader changes center), never for the first paint. The row is
+// hidden unless the server has push turned on AND this browser can use it (or is an iPhone that could, once the site is on the
+// Home Screen). The permission question is asked only by a tap on the switch.
+const pushRow = document.getElementById('push-row');
+const pushSwitch = document.getElementById('push-switch');
+const pushExtra = document.getElementById('push-extra');
+const pushOptions = document.getElementById('push-options');
+const pushTest = document.getElementById('push-test');
+let viewerRole = null; // set by refreshViewer; only the main admin sees the test button (the server enforces it again)
+const pushHint = document.getElementById('push-hint');
+const PUSH_HINT = 'خبرهای مهم دانشگاه را حتی وقتی سایت بسته است روی همین دستگاه ببینید.';
+let pushConfig = { enabled: false };
+let pushRenderTicket = 0;
+
+function loadPush() {
+  return import('/shared/push.v0.1.189.js').then((module) => { pushModule = module; return module; });
+}
+
+function setPushHint(text, { error = false } = {}) {
+  pushHint.textContent = text;
+  pushHint.classList.toggle('is-error', error);
+}
+
+function setPushOptions(open) {
+  pushOptions.classList.toggle('is-collapsed', !open);
+  pushOptions.inert = !open;
+}
+
+async function renderPushRow() {
+  const ticket = ++pushRenderTicket;
+  try {
+    const [module, config] = await Promise.all([pushModule ?? loadPush(), fetch('/api/public/push/config', { headers: { accept: 'application/json' } }).then((r) => (r.ok ? r.json() : { enabled: false })).catch(() => ({ enabled: false }))]);
+    if (ticket !== pushRenderTicket) return;
+    pushConfig = config?.enabled && typeof config.publicKey === 'string' ? config : { enabled: false };
+    const status = await module.currentState();
+    if (ticket !== pushRenderTicket) return;
+    if (!pushConfig.enabled || !(status.supported || status.needsInstall) || !state.city) {
+      pushRow.hidden = true;
+      setPushOptions(false);
+      return;
+    }
+    pushRow.hidden = false;
+    pushExtra.checked = status.scope === 'all_manual';
+    pushTest.hidden = viewerRole !== 'super_admin' || !status.active;
+    pushSwitch.checked = status.active;
+    setPushOptions(status.active);
+    if (status.needsInstall) {
+      pushSwitch.disabled = true;
+      setPushHint('در آیفون ابتدا سایت را به صفحهٔ اصلی گوشی اضافه کنید (دکمهٔ اشتراک‌گذاری ← Add to Home Screen) و از همان آیکون باز کنید.');
+    } else if (status.permission === 'denied') {
+      pushSwitch.disabled = true;
+      setPushHint('اعلان برای این سایت در تنظیمات مرورگر یا گوشی بسته شده است؛ از همان‌جا اجازه دهید.', { error: true });
+    } else {
+      pushSwitch.disabled = false;
+      setPushHint(PUSH_HINT);
+    }
+  } catch {
+    if (ticket === pushRenderTicket) pushRow.hidden = true;
+  }
+}
+
+pushSwitch.addEventListener('change', async () => {
+  const wantOn = pushSwitch.checked;
+  const module = pushModule;
+  if (!module || !state.city) {
+    pushSwitch.checked = !wantOn;
+    setPushHint('چند لحظه بعد دوباره امتحان کنید.', { error: true });
+    return;
+  }
+  pushSwitch.disabled = true;
+  setPushHint(wantOn ? 'در حال اتصال…' : 'در حال خاموش کردن…');
+  try {
+    // enablePush starts from this very tap: the browser's permission question must not wait for anything else
+    if (wantOn) await module.enablePush({ publicKey: pushConfig.publicKey, cityId: Number(state.city.id), scope: pushExtra.checked ? 'all_manual' : 'important' });
+    else await module.disablePush();
+    setPushOptions(wantOn);
+    pushTest.hidden = viewerRole !== 'super_admin' || !wantOn;
+    setPushHint(wantOn ? 'اعلان روی این دستگاه فعال شد.' : PUSH_HINT);
+  } catch (error) {
+    pushSwitch.checked = !wantOn;
+    setPushHint(
+      error?.code === 'denied' ? 'اجازهٔ اعلان داده نشد. اگر خواستید، از تنظیمات مرورگر یا گوشی اجازه دهید.'
+        : error?.code === 'timeout' || error?.code === 'unavailable' ? 'اتصال به سرویس اعلان برقرار نشد. اینترنت را بررسی کنید یا بعداً دوباره تلاش کنید.'
+          : (error?.message || 'فعال‌سازی اعلان ناموفق بود.'),
+      { error: true },
+    );
+  } finally {
+    pushSwitch.disabled = false;
+    if (pushSwitch.checked === false) setPushOptions(false);
+  }
+});
+
+pushTest.addEventListener('click', async () => {
+  if (!pushModule) return;
+  pushTest.disabled = true;
+  setPushHint('در حال ارسال اعلان آزمایشی…');
+  try {
+    const result = await pushModule.sendTestPush();
+    setPushHint(result.ok
+      ? `سرور اعلان را به سرویس پوش تحویل داد (کد ${result.status}، ${result.ms} میلی‌ثانیه). اگر چند ثانیه بعد نیامد، اینترنت دستگاه یا سرویس اعلان آن را بررسی کنید.`
+      : `ارسال از سرور ناموفق بود (کد ${result.status ?? '—'}): ${result.error ?? ''}`, { error: !result.ok });
+  } catch (error) {
+    setPushHint(error?.message || 'ارسال آزمایشی ناموفق بود.', { error: true });
+  } finally {
+    setTimeout(() => { pushTest.disabled = false; }, 10_000);
+  }
+});
+
+pushExtra.addEventListener('change', () => {
+  if (!pushModule) return;
+  pushModule.updatePushPreferences({ scope: pushExtra.checked ? 'all_manual' : 'important' });
+});
+
+// A subscribed reader who moves to another center: the server must send the news of the new one. Loads the module only when push is on.
+function syncPushCity() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('pnu.push') ?? 'null'); } catch {}
+  if (!saved?.on || !state.city || Number(saved.city) === Number(state.city.id)) return;
+  (pushModule ? Promise.resolve(pushModule) : loadPush()).then((module) => module.updatePushPreferences({ cityId: Number(state.city.id) })).catch(() => {});
+}
 
 // ---------- Category dialog ----------
 let categorySignature = '';
@@ -2176,7 +2302,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v0.1.188.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v0.1.189.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -2360,6 +2486,11 @@ if (navigator.storage?.persist && (navigator.standalone || window.matchMedia?.('
 }
 
 if ('serviceWorker' in navigator) {
+  // A tap on a push notification while the app is open: the worker asks this page to open the news (no reload).
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    const data = event.data;
+    if (data?.type === 'pnu-open-news' && Number.isSafeInteger(data.id) && data.id > 0) navigateToNews(data.id);
+  });
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!controlled) { controlled = true; return; } // first install taking control: nothing to reload
     reloadPending = true;
@@ -2829,13 +2960,14 @@ async function refreshViewer() {
       if (!response.ok) return;
       user = (await response.json()).user;
     } catch { return; }
+    viewerRole = user?.role ?? null;
     if (!user) {
       inlineEdit?.disable();
       inlineViewerId = null;
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.188.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.189.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

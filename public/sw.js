@@ -1,17 +1,17 @@
-const CACHE_NAME = 'pnunews-shell-v0.1.188';
+const CACHE_NAME = 'pnunews-shell-v0.1.189';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/offline.html',
-  '/reader/styles.v0.1.188.css',
-  '/reader/app.v0.1.188.js',
-  '/shared/theme.v0.1.188.js',
-  '/shared/dock.v0.1.188.js',
-  '/shared/live-plan.v0.1.188.js',
-  '/shared/quick-search.v0.1.188.js',
-  '/shared/bookmarks.v0.1.188.js',
-  '/shared/network-error.v0.1.188.js',
-  '/shared/prayer-card.v0.1.188.js',
+  '/reader/styles.v0.1.189.css',
+  '/reader/app.v0.1.189.js',
+  '/shared/theme.v0.1.189.js',
+  '/shared/dock.v0.1.189.js',
+  '/shared/live-plan.v0.1.189.js',
+  '/shared/quick-search.v0.1.189.js',
+  '/shared/bookmarks.v0.1.189.js',
+  '/shared/network-error.v0.1.189.js',
+  '/shared/prayer-card.v0.1.189.js',
   '/shared/praytime.v3.2.js',
   '/fonts/Vazirmatn-Regular.v1.woff2',
   '/fonts/Vazirmatn-Bold.v1.woff2',
@@ -22,6 +22,10 @@ const IMAGE_PRECACHE = ['/icons/pnu-logo.v3.png'];
 const CONFIG_CACHE = 'pnunews-config-v1';
 const FEED_CACHE = 'pnunews-last-feed-v2';
 const IMAGE_CACHE = 'pnunews-images-v1';
+// The reader's push choices (center and kind of news) for the worker alone: a worker has no localStorage, and after the browser renews
+// an expired push subscription it needs them to register the new one. Written by the page, never fetched.
+const PUSH_CACHE = 'pnunews-push-v1';
+const PUSH_PREFS_KEY = '/__push-prefs';
 
 async function precacheImages() {
   const cache = await caches.open(IMAGE_CACHE);
@@ -48,7 +52,7 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys().then((keys) => Promise.all(keys
-    .filter((key) => key.startsWith('pnunews-') && ![CACHE_NAME, CONFIG_CACHE, FEED_CACHE, IMAGE_CACHE].includes(key))
+    .filter((key) => key.startsWith('pnunews-') && ![CACHE_NAME, CONFIG_CACHE, FEED_CACHE, IMAGE_CACHE, PUSH_CACHE].includes(key))
     .map((key) => caches.delete(key)))).then(() => self.clients.claim()));
 });
 
@@ -171,3 +175,79 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(caches.match(request).then((cached) => cached || fetch(request)));
   }
 });
+
+// ---------- Push notifications ----------
+// The server sends a small JSON: { title, body, newsId }. A browser demands a visible notification for every push, so even a broken or
+// empty message shows a generic one. Text is shown as plain text (a notification cannot hold markup) and kept short.
+const NOTIFICATION_ICON = '/icons/pnu-icon-192.v3.png';
+const NOTIFICATION_BADGE = '/icons/favicon-48.v3.png';
+
+function plainText(value, max) {
+  return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
+}
+
+const validNewsId = (value) => (Number.isSafeInteger(value) && value > 0 ? value : null);
+
+async function showPush(event) {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {};
+  }
+  if (!data || typeof data !== 'object') data = {};
+  const newsId = validNewsId(data.newsId);
+  await self.registration.showNotification(plainText(data.title, 120) || 'اخبار پیام‌نور', {
+    body: plainText(data.body, 200) || 'خبر تازه‌ای منتشر شده است.',
+    icon: NOTIFICATION_ICON,
+    badge: NOTIFICATION_BADGE,
+    lang: 'fa',
+    dir: 'rtl',
+    // the same news never stacks twice; a new one is a new notification
+    tag: newsId ? `news-${newsId}` : 'pnu-news',
+    data: { newsId },
+  });
+}
+
+self.addEventListener('push', (event) => event.waitUntil(showPush(event)));
+
+// A tap opens the news: in the window that is already open (the page navigates itself, no reload), otherwise in a new one.
+async function openNews(newsId) {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
+  if (open) {
+    try { await open.focus(); } catch { /* the browser may refuse to focus; the message still reaches the page */ }
+    if (newsId) open.postMessage({ type: 'pnu-open-news', id: newsId });
+    return;
+  }
+  await self.clients.openWindow(newsId ? `/n/${newsId}` : '/');
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(openNews(validNewsId(event.notification.data?.newsId)));
+});
+
+function base64UrlToBytes(value) {
+  const raw = atob(value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4));
+  return Uint8Array.from(raw, (char) => char.charCodeAt(0));
+}
+
+// The browser replaced or dropped the subscription (some browsers do after a long time): register a new one with the choices the
+// page stored, so the reader keeps getting notifications without opening the app. Nothing stored means push was never turned on here.
+async function renewSubscription() {
+  const cache = await caches.open(PUSH_CACHE);
+  const stored = await cache.match(new URL(PUSH_PREFS_KEY, self.location.origin).href);
+  if (!stored) return;
+  const prefs = await stored.json();
+  const config = await (await fetch('/api/public/push/config')).json();
+  if (!config.enabled || !config.publicKey) return;
+  const subscription = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(config.publicKey) });
+  await fetch('/api/public/push/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subscription: subscription.toJSON(), city_id: prefs.cityId, scope: prefs.scope }),
+  });
+}
+
+self.addEventListener('pushsubscriptionchange', (event) => event.waitUntil(renewSubscription().catch(() => {})));
