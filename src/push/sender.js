@@ -3,6 +3,15 @@ import { redactForLog } from '../lib/log-redact.js';
 // Sends one Web Push message through the `web-push` library. The library is loaded on first use, so a server that does not have it
 // installed (yet) still starts and every other part of the site is untouched; only sending answers a clear "not installed".
 // An answer never carries the subscription address or a key: a failure is a status code plus a short, redacted reason.
+// «Retry-After» as milliseconds (seconds or a date), at most a minute; null when absent or unreadable.
+function retryAfterMs(headers, now) {
+  const raw = headers?.['retry-after'];
+  if (raw == null) return null;
+  const seconds = Number(raw);
+  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(String(raw)) - now;
+  return Number.isFinite(ms) ? Math.min(60_000, Math.max(0, Math.round(ms))) : null;
+}
+
 export function createPushSender({ config, importWebPush = () => import('web-push'), clock = Date.now } = {}) {
   let loading = null;
 
@@ -40,7 +49,7 @@ export function createPushSender({ config, importWebPush = () => import('web-pus
         const status = Number.isInteger(error.statusCode) ? error.statusCode : null;
         const reason = redactForLog(String(error.body || error.code || error.message || 'خطای نامشخص')).replace(/\s+/g, ' ').slice(0, 160);
         // 404 / 410: the push service says this subscription no longer exists
-        return { ok: false, status, gone: status === 404 || status === 410, ms: clock() - started, error: reason };
+        return { ok: false, status, gone: status === 404 || status === 410, ms: clock() - started, retryAfterMs: retryAfterMs(error.headers, clock()), error: reason };
       }
     },
   };

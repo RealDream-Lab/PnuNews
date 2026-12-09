@@ -4,6 +4,8 @@ import { loadConfig } from './src/config.js';
 import { migrate } from './scripts/migrate.js';
 import { createScheduler } from './src/scheduler.js';
 import { createPortalImporter } from './src/portal-news.js';
+import { createPushEngine } from './src/push/engine.js';
+import { createPushSender } from './src/push/sender.js';
 import { appEvents, emitNewsPublished } from './src/events.js';
 import { createStaticAssets } from './src/lib/static.js';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +23,10 @@ await migrate(pool);
 const scheduler = createScheduler(pool);
 await scheduler.runOnce();
 scheduler.start();
+// Push notifications: queues a published news once and sends it to the subscribed devices. Without VAPID keys, or while the
+// setting is off, it writes and sends nothing, and a failure here never stops the site.
+const pushEngine = createPushEngine({ pool, config, sender: createPushSender({ config }) });
+await pushEngine.start();
 const staticAssets = await createStaticAssets(fileURLToPath(new URL('./public/', import.meta.url)));
 const portalImporter = createPortalImporter({ pool, uploadRoot: config.uploadDir });
 // PORTAL_FETCH_MODE=external: an OS-level scheduler runs scripts/fetch-portal-news.sh instead of this in-process timer.
@@ -52,6 +58,7 @@ const server = app.listen(config.port, '0.0.0.0', () => {
 
 async function shutdown() {
   scheduler.stop();
+  pushEngine.stop();
   portalImporter.stop();
   server.close(async () => {
     await pool.end();
