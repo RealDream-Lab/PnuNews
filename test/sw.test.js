@@ -29,17 +29,32 @@ function createWorker() {
 
   const handlers = {};
   const calls = [];
+  const shown = [];
+  const opened = [];
+  const windows = [];
+  const subscribed = [];
   let serverBody = 'server-v1';
   let serverInit = { status: 200 };
   const sandbox = {
-    self: { location: { origin: ORIGIN }, addEventListener: (type, handler) => { handlers[type] = handler; }, clients: { claim: async () => {} }, skipWaiting() {} },
+    self: {
+      location: { origin: ORIGIN },
+      addEventListener: (type, handler) => { handlers[type] = handler; },
+      clients: { claim: async () => {}, matchAll: async () => windows, openWindow: async (url) => { opened.push(url); } },
+      registration: {
+        showNotification: async (title, options) => { shown.push({ title, options }); },
+        pushManager: { subscribe: async (options) => { subscribed.push(options); return { toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/new', keys: { p256dh: 'k', auth: 'a' } }) }; } },
+      },
+      skipWaiting() {},
+    },
+    atob,
+    Uint8Array,
     caches,
     URL,
     Request,
     Response,
     Promise,
     fetch: async (request, options = {}) => {
-      calls.push({ url: request.url ?? String(request), cache: options.cache });
+      calls.push({ url: request.url ?? String(request), cache: options.cache, method: options.method ?? request.method ?? 'GET', body: options.body });
       return new Response(serverBody, serverInit);
     },
   };
@@ -47,6 +62,19 @@ function createWorker() {
 
   return {
     calls,
+    shown,
+    opened,
+    windows,
+    subscribed,
+    async fireEvent(type, event) {
+      const waits = [];
+      handlers[type]({ ...event, waitUntil(value) { waits.push(value); } });
+      await Promise.all(waits);
+    },
+    async storePushPrefs(prefs) {
+      const cache = await caches.open('pnunews-push-v1');
+      await cache.put(`${ORIGIN}/__push-prefs`, new Response(JSON.stringify(prefs)));
+    },
     setServerBody(value) { serverBody = value; },
     setServerInit(value) { serverInit = value; },
     cacheNames() { return [...stores.keys()]; },
@@ -187,4 +215,109 @@ test('images: the logo is stored once on install, and a new version of the app k
 
   await worker.fire('activate');
   assert.equal((await worker.imageKeys()).length, 2, 'the cleanup of old caches leaves the pictures alone');
+});
+
+// ---- push notifications ----
+const pushEvent = (payload) => ({ data: { json: () => (typeof payload === 'function' ? payload() : payload) } });
+
+test('push: a notification shows the news title and text, in Persian right-to-left, tagged by the news', async () => {
+  const worker = createWorker();
+  await worker.fireEvent('push', pushEvent({ title: 'نشست شورای دانشگاه', body: 'خلاصهٔ خبر', newsId: 42 }));
+  assert.equal(worker.shown.length, 1);
+  const { title, options } = worker.shown[0];
+  assert.equal(title, 'نشست شورای دانشگاه');
+  assert.equal(options.body, 'خلاصهٔ خبر');
+  assert.equal(options.lang, 'fa');
+  assert.equal(options.dir, 'rtl');
+  assert.equal(options.tag, 'news-42');
+  assert.deepEqual({ ...options.data }, { newsId: 42 });
+  assert.match(options.icon, /^\/icons\//);
+});
+
+test('push: a broken, empty or hostile message still shows one safe, plain notification', async () => {
+  const worker = createWorker();
+  await worker.fireEvent('push', { data: { json: () => { throw new SyntaxError('bad'); } } });
+  await worker.fireEvent('push', {});
+  await worker.fireEvent('push', pushEvent(null));
+  await worker.fireEvent('push', pushEvent({ title: 12, body: ['x'], newsId: '42; alert(1)' }));
+  assert.equal(worker.shown.length, 4);
+  for (const { title, options } of worker.shown) {
+    assert.equal(title, 'اخبار پیام‌نور');
+    assert.equal(options.body, 'خبر تازه‌ای منتشر شده است.');
+    assert.equal(options.tag, 'pnu-news');
+    assert.equal(options.data.newsId, null);
+  }
+  await worker.fireEvent('push', pushEvent({ title: `خبر\u0000\n${'ب'.repeat(300)}`, body: 'c'.repeat(500), newsId: -3 }));
+  const long = worker.shown.at(-1);
+  assert.ok(!/[\u0000-\u001f]/.test(long.title));
+  assert.ok(long.title.length <= 120 && long.options.body.length <= 200);
+  assert.equal(long.options.data.newsId, null);
+});
+
+test('push click: no open window opens the news in a new one, an open window is focused and told to open it', async () => {
+  const worker = createWorker();
+  const click = (newsId) => ({ notification: { close() { this.closed = true; }, data: { newsId }, closed: false } });
+  const first = click(42);
+  await worker.fireEvent('notificationclick', first);
+  assert.equal(first.notification.closed, true);
+  assert.deepEqual(worker.opened, ['/n/42']);
+
+  const messages = [];
+  let focused = 0;
+  worker.windows.push({ url: `${ORIGIN}/`, focus: async () => { focused += 1; }, postMessage: (message) => messages.push(message) });
+  await worker.fireEvent('notificationclick', click(7));
+  assert.equal(focused, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(messages)), [{ type: 'pnu-open-news', id: 7 }]); // objects made inside the worker sandbox have another prototype
+  assert.deepEqual(worker.opened, ['/n/42'], 'no second window');
+
+  await worker.fireEvent('notificationclick', click(null));
+  assert.equal(focused, 2);
+  assert.equal(messages.length, 1, 'no news, nothing to open');
+});
+
+test('push click: a bad id never reaches a URL, and a window of another origin is ignored', async () => {
+  const worker = createWorker();
+  await worker.fireEvent('notificationclick', { notification: { close() {}, data: { newsId: '42/../../x' } } });
+  await worker.fireEvent('notificationclick', { notification: { close() {}, data: null } });
+  assert.deepEqual(worker.opened, ['/', '/']);
+  worker.windows.push({ url: 'https://other.example/', focus: async () => assert.fail('must not touch it'), postMessage: () => assert.fail('must not message it') });
+  await worker.fireEvent('notificationclick', { notification: { close() {}, data: { newsId: 5 } } });
+  assert.deepEqual(worker.opened, ['/', '/', '/n/5']);
+});
+
+test('push subscription change: a new subscription is registered with the stored center and kind of news', async () => {
+  const worker = createWorker();
+  worker.setServerBody(JSON.stringify({ enabled: true, publicKey: 'BAAA' }));
+  await worker.storePushPrefs({ cityId: 12, scope: 'all_manual' });
+  await worker.fireEvent('pushsubscriptionchange', {});
+  assert.equal(worker.subscribed.length, 1);
+  assert.equal(worker.subscribed[0].userVisibleOnly, true);
+  const post = worker.calls.find((call) => call.method === 'POST');
+  assert.equal(post.url, '/api/public/push/subscribe');
+  assert.deepEqual(JSON.parse(post.body), { subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/new', keys: { p256dh: 'k', auth: 'a' } }, city_id: 12, scope: 'all_manual' });
+});
+
+test('push subscription change: nothing happens when push was never turned on here or the server turned it off', async () => {
+  const never = createWorker();
+  never.setServerBody(JSON.stringify({ enabled: true, publicKey: 'BAAA' }));
+  await never.fireEvent('pushsubscriptionchange', {});
+  assert.equal(never.subscribed.length, 0);
+  assert.equal(never.calls.length, 0);
+
+  const off = createWorker();
+  off.setServerBody(JSON.stringify({ enabled: false }));
+  await off.storePushPrefs({ cityId: 12, scope: 'important' });
+  await off.fireEvent('pushsubscriptionchange', {});
+  assert.equal(off.subscribed.length, 0);
+  assert.ok(!off.calls.some((call) => call.method === 'POST'));
+});
+
+test('push: the stored choices survive a new version of the app, and push requests are left to the browser', async () => {
+  const worker = createWorker();
+  await worker.storePushPrefs({ cityId: 1, scope: 'important' });
+  await worker.fire('activate');
+  assert.ok(worker.cacheNames().includes('pnunews-push-v1'));
+  for (const path of ['/api/public/push/config', '/api/public/push/subscribe', '/shared/push.v9.9.9.js']) {
+    assert.equal((await worker.request(`${ORIGIN}${path}`)).handled, false, path);
+  }
 });
