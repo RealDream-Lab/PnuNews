@@ -5,8 +5,8 @@
 //
 // This module is loaded only when /api/auth/viewer reports a signed-in user, so ordinary readers never download it.
 // The server is the authority: every save goes through PUT /api/admin/news/:id, which re-checks the permission.
-import { fetchOrExplain } from '/shared/network-error.v0.1.190.js';
-import { initRichEditor } from '/shared/rich-editor.v0.1.190.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.191.js';
+import { initRichEditor } from '/shared/rich-editor.v0.1.191.js';
 
 const STAR = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.9L12 3.5z"/></svg>';
 const PENCIL = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Zm9.5-13.5 4 4"/></svg>';

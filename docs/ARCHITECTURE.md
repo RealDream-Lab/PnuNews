@@ -33,6 +33,7 @@ PnuNews یک برنامهٔ ESM مبتنی بر Node.js 24، Express 5 و MariaD
 - **ارسال:** `src/push/sender.js` یک پیام را با `web-push` (تنبل بارگذاری‌شده) می‌فرستد و فقط کد وضعیت، «مرده بودن» (۴۰۴/۴۱۰) و دلیل پاک‌سازی‌شده برمی‌گرداند. `src/push/test-send.js` + `src/routes/push-admin.js` اعلان آزمایشیِ مدیر ارشد را می‌سازند (زیر `/api/admin/push`).
 - **سمت خواننده:** سطر تنظیمات و منطق در `public/reader/app.*.js` و ماژول تنبل `public/shared/push.*.js` (محیط، روشن/خاموش، ترجیح‌ها)؛ در `public/sw.js` رویدادهای `push`، `notificationclick` و `pushsubscriptionchange` (انتخاب خواننده در کش `pnunews-push-v1`).
 - **موتور ارسال:** `src/push/engine.js` (قواعد: صف، ساعت سکوت، سقف، تلاش دوباره، توقف)، `src/push/decide.js` (کدام خبر اعلان می‌شود و متن اعلان)، `src/push/schedule.js` (ساعت و روز تهران)، `src/push/store.js` (همهٔ SQL موتور). در `server.js` پس از زمان‌بند راه می‌افتد (`createPushEngine`) و به `news.published` گوش می‌دهد؛ هر ۲۰ ثانیه هم صف را می‌خواند. ستون `news.push_requested` (مهاجرت `2026120901`) تیک «ارسال اعلان» است.
+- **پنل:** `src/push/admin-api.js` (تنظیمات، وضعیت) با مسیرهای `GET/PUT /api/admin/push/settings` و `GET /api/admin/push/status` در `src/routes/push-admin.js`؛ صفحهٔ «اعلان‌ها» و تیک «ارسال اعلان» در `public/dashboard/` و مسیر `POST /api/admin/news/:id/push`. `GET /api/admin/news/:id` اطلاعات `push` (وضعیت ارسال همان خبر) هم برمی‌گرداند.
 - **پیکربندی:** `VAPID_PUBLIC_KEY`، `VAPID_PRIVATE_KEY`، `VAPID_SUBJECT`، اختیاری `PUSH_PROXY` (`loadPushConfig`)؛ ساخت کلید با `scripts/generate-vapid-keys.js` (فقط `node:crypto`).
 
 ## خواننده در مرورگر
