@@ -31,8 +31,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="مدیریت خبرها" />
     <meta name="application-name" content="مدیریت خبرها" />
-    <link rel="stylesheet" href="/dashboard/styles.v0.1.190.css" />
-    <script src="/shared/theme.v0.1.190.js"></script>
+    <link rel="stylesheet" href="/dashboard/styles.v0.1.191.css" />
+    <script src="/shared/theme.v0.1.191.js"></script>
     <title>مدیریت خبرها — اخبار پیام‌نور</title>
   </head>
   <body>
@@ -323,6 +323,9 @@
             </button>
             <button type="button" data-view="readers" data-super-only>
               <svg class="icon"><use href="#admin-icon-user" /></svg>حساب خوانندگان
+            </button>
+            <button type="button" data-view="push" data-super-only>
+              <svg class="icon"><use href="#admin-icon-send" /></svg>اعلان‌ها
             </button>
             <button type="button" data-view="settings" data-super-only>
               <svg class="icon"><use href="#admin-icon-settings" /></svg>تنظیمات
@@ -810,6 +813,14 @@
                       خبر مهم ۷۲ ساعت پس از انتشار خودکار به خبر عادی
                       تبدیل می‌شود.
                     </p>
+                    <div id="editor-push-group" hidden>
+                      <label class="check-row"
+                        ><input name="push_requested" type="checkbox" />ارسال اعلان به خوانندگان هنگام انتشار</label
+                      >
+                      <p class="muted" id="editor-push-note">
+                        اعلان فقط هنگام انتشار فرستاده می‌شود و هر خبر یک‌بار اعلان می‌گیرد. خبر «فقط همکاران» اعلان نمی‌شود.
+                      </p>
+                    </div>
                     <div class="field-label">زمان انقضا (اختیاری)</div>
                     <div class="date-field has-clear">
                       <input
@@ -1267,6 +1278,82 @@
               <div id="colleagues-list"></div>
               <div id="colleagues-pager" class="pager"></div>
             </section>
+          </section>
+          <section id="push-view" class="admin-view" data-panel="push" hidden>
+            <div class="view-heading">
+              <div>
+                <p class="eyebrow">اعلان روی گوشی خوانندگان</p>
+                <h1>اعلان‌ها</h1>
+              </div>
+            </div>
+            <div id="push-banner" class="notice-banner" role="status" hidden></div>
+            <div class="settings-layout">
+              <div>
+                <section class="panel settings-card" aria-labelledby="push-switch-title">
+                  <h2 id="push-switch-title">اعلان خبرهای مهم</h2>
+                  <p class="card-hint">
+                    با روشن بودن، خبر مهمِ تازه (یا خبری که «ارسال اعلان» دارد) هنگام انتشار روی گوشی خوانندگانی که اعلان را
+                    فعال کرده‌اند می‌آید. هر خبر فقط یک‌بار اعلان می‌شود. خبر خودکار پورتال و خبر «فقط همکاران» هرگز.
+                  </p>
+                  <label class="switch-row"
+                    ><input type="checkbox" id="push-enabled-switch" /><span class="switch-text"
+                      ><strong>اعلان فعال باشد</strong><small id="push-enabled-state"></small></span
+                  ></label>
+                  <ul id="push-checks" class="push-checks"></ul>
+                </section>
+                <form id="push-settings-form" class="panel settings-card settings-form" novalidate>
+                  <h2>چه خبری و چه وقتی</h2>
+                  <label
+                    >خبرهایی که اعلان می‌شوند
+                    <select name="trigger">
+                      <option value="important_or_checked">خبر مهم، و خبری که «ارسال اعلان» دارد</option>
+                      <option value="checked_only">فقط خبری که «ارسال اعلان» دارد</option>
+                    </select></label
+                  >
+                  <label class="switch-row"
+                    ><input type="checkbox" name="quiet_enabled" /><span class="switch-text"
+                      ><strong>ساعت سکوت</strong
+                      ><small>در این ساعت‌ها (به وقت تهران) اعلان نمی‌رود؛ خبر منتظر می‌ماند و بعد از پایان ساعت سکوت فرستاده می‌شود.</small></span
+                  ></label>
+                  <div class="field-grid">
+                    <label
+                      >شروع سکوت (ساعت ۰ تا ۲۳)<input name="quiet_start" inputmode="numeric" dir="ltr" autocomplete="off" required
+                    /></label>
+                    <label
+                      >پایان سکوت (ساعت ۰ تا ۲۳)<input name="quiet_end" inputmode="numeric" dir="ltr" autocomplete="off" required
+                    /></label>
+                    <label
+                      >سقف اعلان هر دستگاه در روز<input name="daily_cap" inputmode="numeric" dir="ltr" autocomplete="off" required
+                    /></label>
+                  </div>
+                  <p class="card-hint">
+                    اگر ساعت شروع از پایان بیشتر باشد، سکوت از شب تا صبح روز بعد است (مثلاً ۲۲ تا ۷). سقف روزانه برای هر دستگاه
+                    است و روز را به وقت تهران حساب می‌کند.
+                  </p>
+                  <p id="push-settings-error" class="portal-status is-error" role="alert" hidden></p>
+                  <div class="settings-actions">
+                    <button class="button primary" type="submit">ذخیرهٔ تنظیمات اعلان</button>
+                  </div>
+                </form>
+              </div>
+              <div>
+                <section class="panel settings-card" aria-labelledby="push-status-title">
+                  <h2 id="push-status-title">وضعیت دستگاه‌ها</h2>
+                  <div id="push-status"></div>
+                  <div class="settings-inline">
+                    <button id="push-refresh" class="button outline" type="button">به‌روزرسانی</button>
+                  </div>
+                </section>
+                <section class="panel settings-card" aria-labelledby="push-recent-title">
+                  <h2 id="push-recent-title">آخرین ارسال‌ها</h2>
+                  <div id="push-recent"></div>
+                  <p class="card-hint">
+                    برای دیدن اعلان روی گوشی خودتان: سایت اخبار را با همین حساب باز کنید، در تنظیمات «اعلان خبرهای مهم» را
+                    روشن کنید و «ارسال اعلان آزمایشی» را بزنید.
+                  </p>
+                </section>
+              </div>
+            </div>
           </section>
           <section id="readers-view" class="admin-view" data-panel="readers" hidden>
             <div class="view-heading">
@@ -1870,6 +1957,6 @@
       <div id="update-root"></div>
       <div id="install-root"></div>
     </div>
-    <script type="module" src="/dashboard/dashboard.v0.1.190.js"></script>
+    <script type="module" src="/dashboard/dashboard.v0.1.191.js"></script>
   </body>
 </html>

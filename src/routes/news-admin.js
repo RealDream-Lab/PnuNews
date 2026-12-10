@@ -427,6 +427,11 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
         [id],
       );
       news.city_tags = cityTags.map((row) => ({ id: Number(row.id), name: row.name }));
+      // Was this news announced by push (or is it waiting for its time)? The editor shows it next to the «ارسال اعلان» switch.
+      const [pushRows] = await pool.execute('SELECT state, reason, sent_at, recipients, delivered FROM news_push WHERE news_id = ? LIMIT 1', [id]);
+      news.push = pushRows[0]
+        ? { state: pushRows[0].state, reason: pushRows[0].reason, sent_at: pushRows[0].sent_at, recipients: Number(pushRows[0].recipients), delivered: Number(pushRows[0].delivered) }
+        : null;
       news.attachments = attachments.map((attachment) => ({
         ...attachment,
         ...(attachment.kind === 'file' ? { url: `/files/${attachment.id}` } : {
@@ -641,6 +646,38 @@ export function createNewsAdminRouter({ pool, clock = Date.now, uploadRoot }) {
       }
     });
   }
+
+  // «ارسال اعلان»: a switch of its own (not a second «mark» of the news). Without a body it is flipped, with {enabled} it is set.
+  // It only means something for a public, manual news, and it is read once, when the news is published.
+  router.post('/:id/push', async (request, response, next) => {
+    const id = idValue(request.params.id);
+    if (!id) return response.status(400).json({ error: 'شناسهٔ خبر معتبر نیست.' });
+    try {
+      const context = await getPolicyNews(pool, request.user, id);
+      if (!context?.canView) return response.status(404).json({ error: 'خبر پیدا نشد.' });
+      if (!context.canEdit) return response.status(403).json({ error: 'اجازهٔ تغییر وضعیت این خبر را ندارید.' });
+      const enabled = request.body?.enabled === undefined ? !Boolean(context.news.push_requested) : request.body.enabled;
+      if (typeof enabled !== 'boolean') return response.status(400).json({ error: 'مقدار باید درست یا نادرست باشد.' });
+      if (enabled && context.news.audience !== 'public') return response.status(400).json({ error: 'خبر «فقط همکاران» اعلان نمی‌شود.' });
+      if (enabled && (context.news.source_url || context.news.source_hash)) return response.status(400).json({ error: 'خبر خودکار پورتال اعلان نمی‌شود.' });
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        await connection.execute('UPDATE news SET push_requested = ?, updated_by = ? WHERE id = ?', [enabled ? 1 : 0, request.user.id, id]);
+        await auditNews(connection, request.user.id, 'news.push_request', id, request, { enabled });
+        await connection.commit();
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
+      appEvents.emit('news.changed', { id: Number(id) });
+      return response.json({ ok: true, enabled });
+    } catch (error) {
+      return next(error);
+    }
+  });
 
   router.use(createNewsAttachmentRouter({ pool, uploadRoot }));
 

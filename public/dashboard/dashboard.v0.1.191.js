@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v0.1.190.js";
+import { initRichEditor } from "/shared/rich-editor.v0.1.191.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -929,6 +929,8 @@ function goToView(view) {
   if (view === "regions") view = "users";
   // The reader accounts are the main admin's alone.
   if (view === "readers" && state.user?.role !== "super_admin") view = "dashboard";
+  // So are the notifications.
+  if (view === "push" && state.user?.role !== "super_admin") view = "dashboard";
   // Domain users manage nobody and have no event log.
   if (
     ((view === "users" || view === "audit") && !USERS_VIEW_ROLES.includes(state.user?.role)) ||
@@ -970,6 +972,7 @@ function goToView(view) {
   else if (actualView === "domains") loadDomains();
   else if (actualView === "colleagues") loadColleagues();
   else if (actualView === "readers") loadReaders();
+  else if (actualView === "push") loadPush();
   else if (actualView === "settings") loadSettings();
   else if (actualView === "audit") loadAudit(1);
   else if (actualView === "mobile-recent") loadMobileNews("mine", 1);
@@ -1004,6 +1007,11 @@ async function prepareWorkspace() {
   state.regions = regions.regions;
   state.categories = categories.categories;
   setScopeBanner();
+  // The «ارسال اعلان» switch of the editor only exists while push is turned on for the site.
+  state.pushEnabled = await fetch("/api/public/push/config", { headers: { accept: "application/json" } })
+    .then((response) => (response.ok ? response.json() : { enabled: false }))
+    .then((data) => Boolean(data?.enabled))
+    .catch(() => false);
   beginQuickCompose();
   document.querySelectorAll("[data-super-only]").forEach((element) => {
     element.hidden = state.user.role !== "super_admin";
@@ -1431,6 +1439,7 @@ function editorSnapshot() {
     type: form.elements.news_type.value,
     audience: form.elements.audience.value,
     pinned: form.elements.is_pinned.checked,
+    push: form.elements.push_requested.checked,
     mode: form.elements.schedule_mode.value,
     dates: state.newsDates,
     targets: [...readTargets("editor-target-fieldset")].sort(),
@@ -1499,10 +1508,39 @@ function resetEditor() {
   form.querySelector('input[name="audience"][value="public"]').checked = true;
   document.getElementById("editor-media").open = false;
   document.getElementById("editor-more").open = false;
+  syncEditorPush();
   resetUploads();
   setEditorMode(null);
   goToView("editor");
   markEditorClean();
+}
+
+// The «ارسال اعلان» switch: only while push is on for the site, never for a «فقط همکاران» news, and only until the news is published
+// (the notification is decided once, at publication). A published news shows what happened instead.
+const PUSH_REASONS = {
+  disabled: "اعلان خاموش بود", stale: "زمان ارسالش گذشت", interrupted: "با راه‌اندازی دوبارهٔ سرور قطع شد", error: "هنگام ارسال خطا رخ داد",
+  stopped: "در حین ارسال، اعلان خاموش شد", "not selected": "دیگر برای اعلان انتخاب نشده بود", "not public": "دیگر عمومی نبود", "not published": "منتشر نبود",
+  deleted: "حذف شده بود", expired: "منقضی شده بود", "not due": "هنوز زمانش نرسیده بود", old: "قدیمی بود", automatic: "خبر خودکار پورتال است",
+};
+
+function syncEditorPush() {
+  const form = document.getElementById("news-editor");
+  const group = document.getElementById("editor-push-group");
+  const note = document.getElementById("editor-push-note");
+  const checkbox = form.elements.push_requested;
+  const staff = form.elements.audience.value === "staff";
+  const item = state.currentNews;
+  const imported = Boolean(item?.source_url);
+  group.hidden = !state.pushEnabled || staff || imported;
+  if (staff || imported) checkbox.checked = false;
+  const sent = item?.push;
+  const published = item?.status === "published";
+  checkbox.disabled = published || Boolean(sent) || item?.can_edit === false;
+  if (sent?.state === "sent") note.textContent = `اعلان این خبر فرستاده شد (${faDigits.format(sent.delivered)} از ${faDigits.format(sent.recipients)} دستگاه).`;
+  else if (sent?.state === "pending" || sent?.state === "sending") note.textContent = "اعلان این خبر در صف ارسال است؛ اگر ساعت سکوت باشد بعد از پایان آن می‌رود.";
+  else if (sent?.state === "skipped") note.textContent = `اعلان این خبر ارسال نشد: ${PUSH_REASONS[sent.reason] ?? sent.reason}.`;
+  else if (published) note.textContent = "این خبر قبلاً منتشر شده و اعلانی برایش نرفته؛ اعلان فقط هنگام انتشار فرستاده می‌شود.";
+  else note.textContent = "اعلان فقط هنگام انتشار فرستاده می‌شود و هر خبر یک‌بار اعلان می‌گیرد. خبر «فقط همکاران» اعلان نمی‌شود.";
 }
 
 async function openEditor(id) {
@@ -1516,6 +1554,7 @@ async function openEditor(id) {
     form.elements.title.value = item.title;
     form.elements.summary.value = item.summary || "";
     form.elements.is_pinned.checked = Boolean(item.is_pinned);
+    form.elements.push_requested.checked = Boolean(item.push_requested);
     document.getElementById("editor-body").innerHTML = item.body_html || "";
     // The automatic portal news are edited by the main admin and the central PR only (policy.js canEditNews).
     document.getElementById("editor-heading").textContent = item.source_url
@@ -1546,7 +1585,7 @@ async function openEditor(id) {
       `input[name="schedule_mode"][value="${item.status === "scheduled" ? "later" : "now"}"]`,
     ).checked = true;
     document.getElementById("editor-more").open = Boolean(
-      item.is_pinned || item.expires_at,
+      item.is_pinned || item.expires_at || item.push_requested,
     );
     // For a portal news the media section opens: a cover uploaded here replaces the portal's own picture.
     document.getElementById("editor-media").open = Boolean(
@@ -1566,6 +1605,7 @@ async function openEditor(id) {
         element.disabled = !item.can_edit;
     });
     document.getElementById("editor-publish").disabled = !item.can_edit;
+    syncEditorPush();
     // Only the main admin hands a news to another author; the automatic portal news have none.
     const assign = document.getElementById("editor-assign");
     assign.hidden = !(state.user.role === "super_admin" && !item.source_url);
@@ -2066,7 +2106,7 @@ async function saveEditor() {
   }
   const savedId = id || Number(result.id);
   await uploadEditorFiles(savedId);
-  const flags = [["is_pinned", "pin"]];
+  const flags = [["is_pinned", "pin"], ["push_requested", "push"]];
   for (const [field, endpoint] of flags) {
     const enabled = form.elements[field].checked;
     if (Boolean(state.currentNews?.[field]) !== enabled) {
@@ -3977,6 +4017,128 @@ async function loadReaders() {
   await loadReaderUsers(1);
 }
 
+// ---------- Push notifications (the main admin's page «اعلان‌ها») ----------
+// The server (/api/admin/push/*) decides who may see this and what is valid; the page shows the settings, the state of the devices
+// and the latest sends. It never sees a subscription address or a key.
+const PUSH_SERVICE_NAMES = { fcm: "گوگل (Chrome و اندروید)", mozilla: "موزیلا (Firefox)", apple: "اپل (Safari و آیفون)", wns: "ویندوز (Edge)" };
+const PUSH_STATE_NAMES = { pending: "در صف", sending: "در حال ارسال", sent: "ارسال شد", skipped: "ارسال نشد" };
+
+function showPushBanner(text) {
+  const banner = document.getElementById("push-banner");
+  banner.textContent = text || "";
+  banner.hidden = !text;
+}
+
+function renderPushSettings(view) {
+  const { settings } = view;
+  state.pushSettings = settings;
+  document.getElementById("push-enabled-switch").checked = settings.enabled;
+  document.getElementById("push-enabled-state").textContent = settings.enabled ? "روشن است" : "خاموش است";
+  const checks = [
+    [view.keys_configured, "کلیدهای VAPID روی سرور تنظیم شده", "کلیدهای VAPID روی سرور تنظیم نشده (مستندات عملیات را ببینید)"],
+    [view.library_installed, "کتابخانهٔ ارسال (web-push) نصب است", "کتابخانهٔ web-push روی سرور نصب نیست"],
+  ];
+  if (view.proxy) checks.push([true, "ارسال از طریق پراکسی انجام می‌شود", ""]);
+  document.getElementById("push-checks").innerHTML = checks
+    .map(([ok, good, bad]) => `<li class="${ok ? "is-ok" : "is-bad"}">${escapeHtml(ok ? good : bad)}</li>`)
+    .join("");
+  const form = document.getElementById("push-settings-form");
+  form.elements.trigger.value = settings.trigger;
+  form.elements.quiet_enabled.checked = settings.quiet_enabled;
+  form.elements.quiet_start.value = String(settings.quiet_start);
+  form.elements.quiet_end.value = String(settings.quiet_end);
+  form.elements.daily_cap.value = String(settings.daily_cap);
+}
+
+function renderPushStatus(status) {
+  const services = status.services.length
+    ? `<ul class="push-stats">${status.services
+        .map((row) => `<li><span>${escapeHtml(PUSH_SERVICE_NAMES[row.service] ?? row.service)}</span><strong>${faDigits.format(row.active)}</strong></li>`)
+        .join("")}</ul>`
+    : "";
+  const centers = status.centers.length
+    ? `<h3 class="push-subtitle">بیشترین دستگاه به تفکیک مجموعه</h3><ul class="push-stats">${status.centers
+        .map((row) => `<li><span>${escapeHtml(row.name)}</span><strong>${faDigits.format(row.total)}</strong></li>`)
+        .join("")}</ul>`
+    : "";
+  document.getElementById("push-status").innerHTML = `
+    <p class="push-total"><strong>${faDigits.format(status.devices.active)}</strong> دستگاه فعال${status.devices.disabled ? ` · ${faDigits.format(status.devices.disabled)} غیرفعال` : ""}${status.pending ? ` · ${faDigits.format(status.pending)} خبر در صف` : ""}</p>
+    ${status.devices.total ? services : '<p class="muted">هنوز دستگاهی اعلان را فعال نکرده است.</p>'}${centers}`;
+  const recent = document.getElementById("push-recent");
+  recent.innerHTML = status.recent.length
+    ? `<div class="table-panel"><table class="table push-table"><thead><tr><th>خبر</th><th>وضعیت</th><th>مخاطب</th><th>رسید</th><th>مرده</th><th>ناموفق</th><th>زمان</th></tr></thead><tbody>${status.recent
+        .map(
+          (row) =>
+            `<tr><td>${escapeHtml(row.title)}</td><td>${escapeHtml(PUSH_STATE_NAMES[row.state] ?? row.state)}${row.reason ? `<small class="muted"> · ${escapeHtml(PUSH_REASONS[row.reason] ?? row.reason)}</small>` : ""}</td><td>${faDigits.format(row.recipients)}</td><td>${faDigits.format(row.delivered)}</td><td>${faDigits.format(row.gone)}</td><td>${faDigits.format(row.failed)}</td><td>${escapeHtml(formatDate(row.sent_at ?? row.created_at))}</td></tr>`,
+        )
+        .join("")}</tbody></table></div>`
+    : '<p class="muted">هنوز اعلانی فرستاده نشده است.</p>';
+}
+
+async function loadPush() {
+  const ticket = (state.pushTicket = (state.pushTicket ?? 0) + 1);
+  showPushBanner("");
+  try {
+    const [settings, status] = await Promise.all([api("/api/admin/push/settings"), api("/api/admin/push/status")]);
+    if (ticket !== state.pushTicket) return;
+    renderPushSettings(settings);
+    renderPushStatus(status);
+  } catch (error) {
+    if (ticket === state.pushTicket) showPushBanner(error.message);
+  }
+}
+
+function initPushPanel() {
+  const toggle = document.getElementById("push-enabled-switch");
+  toggle.addEventListener("change", async () => {
+    const wanted = toggle.checked;
+    toggle.disabled = true;
+    try {
+      renderPushSettings(await api("/api/admin/push/settings", { method: "PUT", body: { enabled: wanted } }));
+      showToast(wanted ? "اعلان روشن شد." : "اعلان خاموش شد؛ ارسال جاری در دستهٔ بعد می‌ایستد.");
+      state.pushEnabled = wanted;
+    } catch (error) {
+      toggle.checked = !wanted;
+      showToast(error.message);
+    } finally {
+      toggle.disabled = false;
+    }
+  });
+
+  const form = document.getElementById("push-settings-form");
+  const problem = document.getElementById("push-settings-error");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    problem.hidden = true;
+    const body = { trigger: form.elements.trigger.value, quiet_enabled: form.elements.quiet_enabled.checked };
+    for (const name of ["quiet_start", "quiet_end", "daily_cap"]) {
+      const text = normalizeDigits(form.elements[name].value).trim();
+      if (!/^\d{1,2}$/.test(text)) {
+        problem.textContent = "ساعت‌ها و سقف روزانه را فقط با رقم وارد کنید.";
+        problem.hidden = false;
+        return;
+      }
+      body[name] = Number(text);
+    }
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    try {
+      renderPushSettings(await api("/api/admin/push/settings", { method: "PUT", body }));
+      showToast("تنظیمات اعلان ذخیره شد.");
+    } catch (error) {
+      problem.textContent = error.message;
+      problem.hidden = false;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  document.getElementById("push-refresh").addEventListener("click", loadPush);
+  // a news that turns from public to «فقط همکاران» loses the notification switch at once
+  document.getElementById("news-editor").addEventListener("change", (event) => {
+    if (event.target.name === "audience") syncEditorPush();
+  });
+}
+
 function initReadersPanel() {
   const signup = document.getElementById("readers-signup-switch");
   signup.addEventListener("change", async () => {
@@ -4616,6 +4778,7 @@ function bindEvents() {
     .getElementById("news-filter-button")
     .addEventListener("click", () => loadNewsList(1));
   initColleagues();
+  initPushPanel();
   initReadersPanel();
   const pagerHandlers = {
     "news-pager": (page) => loadNewsList(page),

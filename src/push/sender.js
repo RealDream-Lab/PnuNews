@@ -27,6 +27,9 @@ export function createPushSender({ config, importWebPush = () => import('web-pus
   }
 
   return {
+    // true when the library can be loaded (the dashboard shows it, and push cannot be turned on without it)
+    ready: () => load().then(() => true, () => false),
+
     configured: () => Boolean(config?.push?.publicKey && config.push.privateKey && config.push.subject),
 
     // subscription: a row of push_subscriptions ({ endpoint, p256dh, auth }); payload: a plain object (becomes JSON)
