@@ -31,8 +31,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="مدیریت خبرها" />
     <meta name="application-name" content="مدیریت خبرها" />
-    <link rel="stylesheet" href="/dashboard/styles.v0.1.191.css" />
-    <script src="/shared/theme.v0.1.191.js"></script>
+    <link rel="stylesheet" href="/dashboard/styles.v0.1.192.css" />
+    <script src="/shared/theme.v0.1.192.js"></script>
     <title>مدیریت خبرها — اخبار پیام‌نور</title>
   </head>
   <body>
@@ -1287,8 +1287,8 @@
               </div>
             </div>
             <div id="push-banner" class="notice-banner" role="status" hidden></div>
-            <div class="settings-layout">
-              <div>
+            <div class="readers-grid">
+              <div class="readers-col">
                 <section class="panel settings-card" aria-labelledby="push-switch-title">
                   <h2 id="push-switch-title">اعلان خبرهای مهم</h2>
                   <p class="card-hint">
@@ -1336,7 +1336,7 @@
                   </div>
                 </form>
               </div>
-              <div>
+              <div class="readers-col">
                 <section class="panel settings-card" aria-labelledby="push-status-title">
                   <h2 id="push-status-title">وضعیت دستگاه‌ها</h2>
                   <div id="push-status"></div>
@@ -1344,16 +1344,16 @@
                     <button id="push-refresh" class="button outline" type="button">به‌روزرسانی</button>
                   </div>
                 </section>
-                <section class="panel settings-card" aria-labelledby="push-recent-title">
-                  <h2 id="push-recent-title">آخرین ارسال‌ها</h2>
-                  <div id="push-recent"></div>
-                  <p class="card-hint">
-                    برای دیدن اعلان روی گوشی خودتان: سایت اخبار را با همین حساب باز کنید، در تنظیمات «اعلان خبرهای مهم» را
-                    روشن کنید و «ارسال اعلان آزمایشی» را بزنید.
-                  </p>
-                </section>
               </div>
             </div>
+        <section class="panel settings-card push-recent-card" aria-labelledby="push-recent-title">
+          <h2 id="push-recent-title">آخرین ارسال‌ها</h2>
+          <div id="push-recent"></div>
+          <p class="card-hint">
+            برای دیدن اعلان روی گوشی خودتان: سایت اخبار را با همین حساب باز کنید، در تنظیمات «اعلان خبرهای مهم» را
+            روشن کنید و «ارسال اعلان آزمایشی» را بزنید.
+          </p>
+        </section>
           </section>
           <section id="readers-view" class="admin-view" data-panel="readers" hidden>
             <div class="view-heading">
@@ -1957,6 +1957,6 @@
       <div id="update-root"></div>
       <div id="install-root"></div>
     </div>
-    <script type="module" src="/dashboard/dashboard.v0.1.191.js"></script>
+    <script type="module" src="/dashboard/dashboard.v0.1.192.js"></script>
   </body>
 </html>

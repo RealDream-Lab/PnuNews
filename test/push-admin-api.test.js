@@ -128,3 +128,19 @@ test('news editor: the «ارسال اعلان» switch has its own route, refus
   assert.match(dashboard, /initPushPanel\(\);/);
   assert.match(dashboard, /\/api\/admin\/push\/settings/);
 });
+
+test('the «آخرین ارسال‌ها» table has a full-width card of its own and may scroll inside it (it is not squeezed into the narrow column)', () => {
+  const html = readFileSync(new URL('../public/dashboard/index.html', import.meta.url), 'utf8');
+  const view = html.slice(html.indexOf('id="push-view"'), html.indexOf('id="readers-view"'));
+  const gridEnd = view.indexOf('push-recent-card');
+  assert.ok(gridEnd > view.indexOf('id="push-status"'), 'after the two columns');
+  // the card sits right after the grid closed: the text before it ends the second column and the grid
+  assert.match(view.slice(0, gridEnd + 'push-recent-card"'.length), /<\/section>\s*<\/div>\s*<\/div>\s*<section class="panel settings-card push-recent-card"$/);
+  assert.match(view, /class="readers-grid"/);
+  assert.equal((view.match(/class="readers-col"/g) ?? []).length, 2, 'two independent stacks, so cards never touch');
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const css = readFileSync(new URL(`../public/dashboard/styles.v${version}.css`, import.meta.url), 'utf8');
+  assert.match(css, /\.push-recent-card\{min-width:0\}/);
+  assert.match(css, /\.push-recent-card \.table-panel\{min-width:0;max-width:100%;overflow-x:auto\}/);
+  assert.match(css, /#push-recent\{min-width:0\}/);
+});
