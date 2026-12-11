@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v0.1.191.js";
+import { initRichEditor } from "/shared/rich-editor.v0.1.192.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -4062,14 +4062,15 @@ function renderPushStatus(status) {
         .join("")}</ul>`
     : "";
   document.getElementById("push-status").innerHTML = `
-    <p class="push-total"><strong>${faDigits.format(status.devices.active)}</strong> دستگاه فعال${status.devices.disabled ? ` · ${faDigits.format(status.devices.disabled)} غیرفعال` : ""}${status.pending ? ` · ${faDigits.format(status.pending)} خبر در صف` : ""}</p>
+    <p class="push-total"><strong>${faDigits.format(status.devices.active)}</strong> دستگاه فعال</p>
+    ${status.devices.disabled ? `<p class="push-meta">${faDigits.format(status.devices.disabled)} دستگاه غیرفعال</p>` : ""}${status.pending ? `<p class="push-meta">${faDigits.format(status.pending)} خبر در صف ارسال</p>` : ""}
     ${status.devices.total ? services : '<p class="muted">هنوز دستگاهی اعلان را فعال نکرده است.</p>'}${centers}`;
   const recent = document.getElementById("push-recent");
   recent.innerHTML = status.recent.length
     ? `<div class="table-panel"><table class="table push-table"><thead><tr><th>خبر</th><th>وضعیت</th><th>مخاطب</th><th>رسید</th><th>مرده</th><th>ناموفق</th><th>زمان</th></tr></thead><tbody>${status.recent
         .map(
           (row) =>
-            `<tr><td>${escapeHtml(row.title)}</td><td>${escapeHtml(PUSH_STATE_NAMES[row.state] ?? row.state)}${row.reason ? `<small class="muted"> · ${escapeHtml(PUSH_REASONS[row.reason] ?? row.reason)}</small>` : ""}</td><td>${faDigits.format(row.recipients)}</td><td>${faDigits.format(row.delivered)}</td><td>${faDigits.format(row.gone)}</td><td>${faDigits.format(row.failed)}</td><td>${escapeHtml(formatDate(row.sent_at ?? row.created_at))}</td></tr>`,
+            `<tr><td>${escapeHtml(row.title)}</td><td>${escapeHtml(PUSH_STATE_NAMES[row.state] ?? row.state)}${row.reason ? `<small class="muted">${escapeHtml(PUSH_REASONS[row.reason] ?? row.reason)}</small>` : ""}</td><td>${faDigits.format(row.recipients)}</td><td>${faDigits.format(row.delivered)}</td><td>${faDigits.format(row.gone)}</td><td>${faDigits.format(row.failed)}</td><td>${escapeHtml(formatDate(row.sent_at ?? row.created_at))}</td></tr>`,
         )
         .join("")}</tbody></table></div>`
     : '<p class="muted">هنوز اعلانی فرستاده نشده است.</p>';
