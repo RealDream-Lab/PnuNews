@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v0.1.192.js";
+import { initRichEditor } from "/shared/rich-editor.v0.1.193.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -1540,7 +1540,7 @@ function syncEditorPush() {
   else if (sent?.state === "pending" || sent?.state === "sending") note.textContent = "اعلان این خبر در صف ارسال است؛ اگر ساعت سکوت باشد بعد از پایان آن می‌رود.";
   else if (sent?.state === "skipped") note.textContent = `اعلان این خبر ارسال نشد: ${PUSH_REASONS[sent.reason] ?? sent.reason}.`;
   else if (published) note.textContent = "این خبر قبلاً منتشر شده و اعلانی برایش نرفته؛ اعلان فقط هنگام انتشار فرستاده می‌شود.";
-  else note.textContent = "اعلان فقط هنگام انتشار فرستاده می‌شود و هر خبر یک‌بار اعلان می‌گیرد. خبر «فقط همکاران» اعلان نمی‌شود.";
+  else note.textContent = "اعلان فقط هنگام انتشار فرستاده می‌شود و هر خبر یک‌بار اعلان می‌گیرد. اگر مدیر ارشد اعلان را روی «همهٔ خبرهای عمومی» گذاشته باشد، این تیک لازم نیست. خبر «فقط همکاران» اعلان نمی‌شود.";
 }
 
 async function openEditor(id) {
@@ -4044,6 +4044,7 @@ function renderPushSettings(view) {
     .join("");
   const form = document.getElementById("push-settings-form");
   form.elements.trigger.value = settings.trigger;
+  form.elements.include_automatic.checked = settings.include_automatic;
   form.elements.quiet_enabled.checked = settings.quiet_enabled;
   form.elements.quiet_start.value = String(settings.quiet_start);
   form.elements.quiet_end.value = String(settings.quiet_end);
@@ -4111,7 +4112,7 @@ function initPushPanel() {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     problem.hidden = true;
-    const body = { trigger: form.elements.trigger.value, quiet_enabled: form.elements.quiet_enabled.checked };
+    const body = { trigger: form.elements.trigger.value, include_automatic: form.elements.include_automatic.checked, quiet_enabled: form.elements.quiet_enabled.checked };
     for (const name of ["quiet_start", "quiet_end", "daily_cap"]) {
       const text = normalizeDigits(form.elements[name].value).trim();
       if (!/^\d{1,2}$/.test(text)) {

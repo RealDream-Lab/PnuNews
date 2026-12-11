@@ -31,8 +31,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="مدیریت خبرها" />
     <meta name="application-name" content="مدیریت خبرها" />
-    <link rel="stylesheet" href="/dashboard/styles.v0.1.192.css" />
-    <script src="/shared/theme.v0.1.192.js"></script>
+    <link rel="stylesheet" href="/dashboard/styles.v0.1.193.css" />
+    <script src="/shared/theme.v0.1.193.js"></script>
     <title>مدیریت خبرها — اخبار پیام‌نور</title>
   </head>
   <body>
@@ -818,7 +818,7 @@
                         ><input name="push_requested" type="checkbox" />ارسال اعلان به خوانندگان هنگام انتشار</label
                       >
                       <p class="muted" id="editor-push-note">
-                        اعلان فقط هنگام انتشار فرستاده می‌شود و هر خبر یک‌بار اعلان می‌گیرد. خبر «فقط همکاران» اعلان نمی‌شود.
+                        اعلان فقط هنگام انتشار فرستاده می‌شود و هر خبر یک‌بار اعلان می‌گیرد. اگر مدیر ارشد اعلان را روی «همهٔ خبرهای عمومی» گذاشته باشد، این تیک لازم نیست. خبر «فقط همکاران» اعلان نمی‌شود.
                       </p>
                     </div>
                     <div class="field-label">زمان انقضا (اختیاری)</div>
@@ -1290,10 +1290,11 @@
             <div class="readers-grid">
               <div class="readers-col">
                 <section class="panel settings-card" aria-labelledby="push-switch-title">
-                  <h2 id="push-switch-title">اعلان خبرهای مهم</h2>
+                  <h2 id="push-switch-title">اعلان خبرها</h2>
                   <p class="card-hint">
-                    با روشن بودن، خبر مهمِ تازه (یا خبری که «ارسال اعلان» دارد) هنگام انتشار روی گوشی خوانندگانی که اعلان را
-                    فعال کرده‌اند می‌آید. هر خبر فقط یک‌بار اعلان می‌شود. خبر خودکار پورتال و خبر «فقط همکاران» هرگز.
+                    با روشن بودن، خبر تازه هنگام انتشار روی گوشی خوانندگانی که اعلان را فعال کرده‌اند می‌آید؛ همهٔ آن‌ها
+                    همه‌چیز را می‌گیرند و خواننده انتخابی بین «مهم» و «غیرمهم» ندارد. هر خبر فقط یک‌بار اعلان می‌شود و خبر
+                    «فقط همکاران» هرگز.
                   </p>
                   <label class="switch-row"
                     ><input type="checkbox" id="push-enabled-switch" /><span class="switch-text"
@@ -1306,10 +1307,16 @@
                   <label
                     >خبرهایی که اعلان می‌شوند
                     <select name="trigger">
-                      <option value="important_or_checked">خبر مهم، و خبری که «ارسال اعلان» دارد</option>
+                      <option value="all_public">همهٔ خبرهای عمومی</option>
+                      <option value="important_or_checked">فقط خبر مهم، و خبری که «ارسال اعلان» دارد</option>
                       <option value="checked_only">فقط خبری که «ارسال اعلان» دارد</option>
                     </select></label
                   >
+                  <label class="switch-row"
+                    ><input type="checkbox" name="include_automatic" /><span class="switch-text"
+                      ><strong>خبرهای خودکار پورتال هم اعلان شوند</strong
+                      ><small>این خبرها پشت‌سرهم و زیاد می‌آیند و هر کدام یکی از اعلان‌های روزانهٔ دستگاه را مصرف می‌کند. فقط با گزینهٔ «همهٔ خبرهای عمومی» اثر دارد.</small></span
+                  ></label>
                   <label class="switch-row"
                     ><input type="checkbox" name="quiet_enabled" /><span class="switch-text"
                       ><strong>ساعت سکوت</strong
@@ -1957,6 +1964,6 @@
       <div id="update-root"></div>
       <div id="install-root"></div>
     </div>
-    <script type="module" src="/dashboard/dashboard.v0.1.192.js"></script>
+    <script type="module" src="/dashboard/dashboard.v0.1.193.js"></script>
   </body>
 </html>

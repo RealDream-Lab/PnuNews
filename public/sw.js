@@ -1,17 +1,17 @@
-const CACHE_NAME = 'pnunews-shell-v0.1.192';
+const CACHE_NAME = 'pnunews-shell-v0.1.193';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/offline.html',
-  '/reader/styles.v0.1.192.css',
-  '/reader/app.v0.1.192.js',
-  '/shared/theme.v0.1.192.js',
-  '/shared/dock.v0.1.192.js',
-  '/shared/live-plan.v0.1.192.js',
-  '/shared/quick-search.v0.1.192.js',
-  '/shared/bookmarks.v0.1.192.js',
-  '/shared/network-error.v0.1.192.js',
-  '/shared/prayer-card.v0.1.192.js',
+  '/reader/styles.v0.1.193.css',
+  '/reader/app.v0.1.193.js',
+  '/shared/theme.v0.1.193.js',
+  '/shared/dock.v0.1.193.js',
+  '/shared/live-plan.v0.1.193.js',
+  '/shared/quick-search.v0.1.193.js',
+  '/shared/bookmarks.v0.1.193.js',
+  '/shared/network-error.v0.1.193.js',
+  '/shared/prayer-card.v0.1.193.js',
   '/shared/praytime.v3.2.js',
   '/fonts/Vazirmatn-Regular.v1.woff2',
   '/fonts/Vazirmatn-Bold.v1.woff2',
@@ -179,14 +179,33 @@ self.addEventListener('fetch', (event) => {
 // ---------- Push notifications ----------
 // The server sends a small JSON: { title, body, newsId }. A browser demands a visible notification for every push, so even a broken or
 // empty message shows a generic one. Text is shown as plain text (a notification cannot hold markup) and kept short.
-const NOTIFICATION_ICON = '/icons/pnu-icon-192.v3.png';
-const NOTIFICATION_BADGE = '/icons/favicon-48.v3.png';
+// The large icon is the logo on the dark brand colour (the golden logo alone fades on a light notification card); the badge is the
+// small status-bar icon: one flat colour on transparent, because Android uses only its alpha and tints it to suit the bar.
+const NOTIFICATION_ICON = '/icons/pnu-notification-icon.v3.png';
+const NOTIFICATION_BADGE = '/icons/pnu-notification-badge.v3.png';
+const DIGEST_TAG = 'pnu-digest';
+const MAX_DIGEST_ITEMS = 10;
+const DIGEST_LINES = 3;
 
 function plainText(value, max) {
   return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
 }
 
 const validNewsId = (value) => (Number.isSafeInteger(value) && value > 0 ? value : null);
+
+// Web notifications have no grouping of their own, so this worker does it: when a news arrives while earlier ones are still on the
+// screen, they are folded into ONE notification («۳ خبر تازه») listing the latest titles, instead of piling up one by one. A single
+// news stays a normal notification that opens that news. Each notification carries its news ({ id, title }) so a later one can merge them.
+function earlierItems(notifications) {
+  const items = [];
+  for (const notification of notifications) {
+    for (const item of notification.data?.items ?? []) {
+      const id = validNewsId(item?.id);
+      if (id) items.push({ id, title: plainText(item.title, 90) });
+    }
+  }
+  return items;
+}
 
 async function showPush(event) {
   let data = {};
@@ -197,15 +216,37 @@ async function showPush(event) {
   }
   if (!data || typeof data !== 'object') data = {};
   const newsId = validNewsId(data.newsId);
-  await self.registration.showNotification(plainText(data.title, 120) || 'اخبار پیام‌نور', {
-    body: plainText(data.body, 200) || 'خبر تازه‌ای منتشر شده است.',
-    icon: NOTIFICATION_ICON,
-    badge: NOTIFICATION_BADGE,
-    lang: 'fa',
-    dir: 'rtl',
+  const title = plainText(data.title, 120) || 'اخبار پیام‌نور';
+  const body = plainText(data.body, 200) || 'خبر تازه‌ای منتشر شده است.';
+  const common = { icon: NOTIFICATION_ICON, badge: NOTIFICATION_BADGE, lang: 'fa', dir: 'rtl' };
+
+  let earlier = [];
+  try {
+    earlier = await self.registration.getNotifications();
+  } catch {
+    earlier = [];
+  }
+  const items = newsId ? [{ id: newsId, title: plainText(data.title, 90) || title }, ...earlierItems(earlier).filter((item) => item.id !== newsId)].slice(0, MAX_DIGEST_ITEMS) : [];
+
+  if (items.length > 1) {
+    for (const notification of earlier) notification.close();
+    const lines = items.slice(0, DIGEST_LINES).map((item) => `• ${item.title}`);
+    if (items.length > DIGEST_LINES) lines.push(`و ${(items.length - DIGEST_LINES).toLocaleString('fa-IR')} خبر دیگر`);
+    await self.registration.showNotification(`${items.length.toLocaleString('fa-IR')} خبر تازه در اخبار پیام‌نور`, {
+      ...common,
+      body: lines.join('\n'),
+      tag: DIGEST_TAG,
+      renotify: true,
+      data: { newsId: null, items },
+    });
+    return;
+  }
+  await self.registration.showNotification(title, {
+    ...common,
+    body,
     // the same news never stacks twice; a new one is a new notification
     tag: newsId ? `news-${newsId}` : 'pnu-news',
-    data: { newsId },
+    data: { newsId, items },
   });
 }
 

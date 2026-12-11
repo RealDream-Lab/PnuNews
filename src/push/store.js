@@ -45,10 +45,9 @@ export function createPushStore(pool) {
     // The next devices (by id) that should get this news. A device qualifies when:
     //  - it is not disabled and its center is visible;
     //  - the news is aimed at its center, its province or the country (the reader's default view);
-    //  - its kind of news fits: «important» devices only get important news, «all_manual» devices every selected one;
     //  - its category and city-tag filters, when set, match the news;
     //  - it has not reached today's cap.
-    async nextSubscribers(news, { afterId, day, cap, important }) {
+    async nextSubscribers(news, { afterId, day, cap }) {
       const [rows] = await pool.execute(
         `SELECT s.id, s.endpoint, s.p256dh, s.auth
          FROM push_subscriptions s
@@ -56,14 +55,13 @@ export function createPushStore(pool) {
          JOIN regions province ON province.id = city.parent_id
          LEFT JOIN push_daily_counts today ON today.subscription_id = s.id AND today.day = ?
          WHERE s.id > ? AND s.disabled_at IS NULL
-           AND (s.scope = 'all_manual' OR ? = 1)
            AND (s.category_id IS NULL OR s.category_id = ?)
            AND (s.tag_city_id IS NULL OR EXISTS (SELECT 1 FROM news_city_tags tag WHERE tag.news_id = ? AND tag.region_id = s.tag_city_id))
            AND COALESCE(today.sent, 0) < ?
            AND EXISTS (SELECT 1 FROM news_targets target WHERE target.news_id = ? AND target.region_id IN (s.city_id, city.parent_id, province.parent_id))
          ORDER BY s.id
          LIMIT ${SUBSCRIBERS_BATCH}`,
-        [day, afterId, important ? 1 : 0, news.category_id, news.id, cap, news.id],
+        [day, afterId, news.category_id, news.id, cap, news.id],
       );
       return rows.map((row) => ({ id: Number(row.id), endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth }));
     },
