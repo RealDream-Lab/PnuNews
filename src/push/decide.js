@@ -8,8 +8,10 @@ export function decideNewsPush(news, settings, now) {
   if (news.status !== 'published') return { push: false, reason: 'not published' };
   // Internal (colleagues-only) news is never announced to the public, and a payload must never carry it.
   if (news.audience !== 'public') return { push: false, reason: 'not public' };
-  // News imported from the portal arrive in bulk and automatically: they never trigger a notification.
-  if (news.source_url || news.source_hash) return { push: false, reason: 'automatic' };
+  // News imported from the portal arrive in bulk and automatically: they are announced only when the main admin asked for exactly that
+  // (policy «all_public» with «include_automatic»); the notification is never meant to follow every portal import by default.
+  const automatic = Boolean(news.source_url || news.source_hash);
+  if (automatic && !(settings.trigger === 'all_public' && settings.include_automatic)) return { push: false, reason: 'automatic' };
   const publishedAt = new Date(news.published_at).getTime();
   if (!Number.isFinite(publishedAt) || publishedAt > now) return { push: false, reason: 'not due' };
   if (now - publishedAt > STALE_PUBLISHED_MS) return { push: false, reason: 'old' };
@@ -17,7 +19,8 @@ export function decideNewsPush(news, settings, now) {
 
   const important = Number(news.is_pinned) === 1;
   const requested = Number(news.push_requested) === 1;
-  const wanted = settings.trigger === 'checked_only' ? requested : important || requested;
+  const wanted = settings.trigger === 'all_public' ? true : settings.trigger === 'checked_only' ? requested : important || requested;
+  // `important` only sets how urgent the push service should treat it; every device that turned notifications on gets the news
   return wanted ? { push: true, important } : { push: false, reason: 'not selected' };
 }
 

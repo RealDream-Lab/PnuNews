@@ -33,6 +33,8 @@ function createWorker() {
   const opened = [];
   const windows = [];
   const subscribed = [];
+  const live = [];
+  let failing = false;
   let serverBody = 'server-v1';
   let serverInit = { status: 200 };
   const sandbox = {
@@ -41,7 +43,15 @@ function createWorker() {
       addEventListener: (type, handler) => { handlers[type] = handler; },
       clients: { claim: async () => {}, matchAll: async () => windows, openWindow: async (url) => { opened.push(url); } },
       registration: {
-        showNotification: async (title, options) => { shown.push({ title, options }); },
+        showNotification: async (title, options) => {
+          shown.push({ title, options });
+          // a notification stays on the screen until it is closed; one with the same tag replaces the earlier one
+          const index = live.findIndex((item) => options.tag && item.tag === options.tag);
+          if (index >= 0) live.splice(index, 1);
+          const notification = { title, ...options, close() { const at = live.indexOf(notification); if (at >= 0) live.splice(at, 1); notification.closed = true; } };
+          live.push(notification);
+        },
+        getNotifications: async () => { if (failing) throw new Error('not allowed'); return [...live]; },
         pushManager: { subscribe: async (options) => { subscribed.push(options); return { toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/new', keys: { p256dh: 'k', auth: 'a' } }) }; } },
       },
       skipWaiting() {},
@@ -63,9 +73,11 @@ function createWorker() {
   return {
     calls,
     shown,
+    live,
     opened,
     windows,
     subscribed,
+    setNotificationsFailing() { failing = true; },
     async fireEvent(type, event) {
       const waits = [];
       handlers[type]({ ...event, waitUntil(value) { waits.push(value); } });
@@ -230,8 +242,75 @@ test('push: a notification shows the news title and text, in Persian right-to-le
   assert.equal(options.lang, 'fa');
   assert.equal(options.dir, 'rtl');
   assert.equal(options.tag, 'news-42');
-  assert.deepEqual({ ...options.data }, { newsId: 42 });
-  assert.match(options.icon, /^\/icons\//);
+  assert.deepEqual(JSON.parse(JSON.stringify(options.data)), { newsId: 42, items: [{ id: 42, title: 'نشست شورای دانشگاه' }] });
+});
+
+test('push icons: a large icon with its own dark background, and a flat badge for the status bar', async () => {
+  const worker = createWorker();
+  await worker.fireEvent('push', pushEvent({ title: 'خبر', body: 'متن', newsId: 1 }));
+  const { options } = worker.shown[0];
+  assert.equal(options.icon, '/icons/pnu-notification-icon.v3.png');
+  assert.equal(options.badge, '/icons/pnu-notification-badge.v3.png');
+  const root = new URL('../public', import.meta.url).pathname;
+  for (const path of [options.icon, options.badge]) assert.ok(readFileSync(`${root}${path}`).length > 500, path);
+});
+
+test('push grouping: a second news folds the first into ONE notification that lists the titles and opens the feed', async () => {
+  const worker = createWorker();
+  await worker.fireEvent('push', pushEvent({ title: 'خبر اول', body: 'متن اول', newsId: 1 }));
+  await worker.fireEvent('push', pushEvent({ title: 'خبر دوم', body: 'متن دوم', newsId: 2 }));
+  assert.equal(worker.live.length, 1, 'one notification on the screen, not two');
+  const digest = worker.live[0];
+  assert.equal(digest.title, '۲ خبر تازه در اخبار پیام‌نور');
+  assert.equal(digest.tag, 'pnu-digest');
+  assert.equal(digest.renotify, true, 'it alerts again when it grows');
+  assert.equal(digest.body, '• خبر دوم\n• خبر اول', 'newest first');
+  assert.deepEqual(JSON.parse(JSON.stringify(digest.data)), { newsId: null, items: [{ id: 2, title: 'خبر دوم' }, { id: 1, title: 'خبر اول' }] });
+
+  await worker.fireEvent('push', pushEvent({ title: 'خبر سوم', body: 'x', newsId: 3 }));
+  assert.equal(worker.live.length, 1);
+  assert.equal(worker.live[0].title, '۳ خبر تازه در اخبار پیام‌نور');
+  assert.equal(worker.live[0].body, '• خبر سوم\n• خبر دوم\n• خبر اول');
+});
+
+test('push grouping: only the latest titles are listed, the rest are counted, and a repeated news does not count twice', async () => {
+  const worker = createWorker();
+  for (let id = 1; id <= 6; id += 1) await worker.fireEvent('push', pushEvent({ title: `خبر ${id}`, body: 'x', newsId: id }));
+  assert.equal(worker.live.length, 1);
+  assert.equal(worker.live[0].title, '۶ خبر تازه در اخبار پیام‌نور');
+  assert.equal(worker.live[0].body, '• خبر 6\n• خبر 5\n• خبر 4\nو ۳ خبر دیگر');
+  await worker.fireEvent('push', pushEvent({ title: 'خبر 6 ویرایش‌شده', body: 'x', newsId: 6 }));
+  assert.equal(worker.live[0].title, '۶ خبر تازه در اخبار پیام‌نور', 'the same news is not counted again');
+  for (let id = 7; id <= 20; id += 1) await worker.fireEvent('push', pushEvent({ title: `خبر ${id}`, body: 'x', newsId: id }));
+  assert.equal(worker.live[0].data.items.length, 10, 'the folded list is kept short');
+});
+
+test('push grouping: a news after the earlier ones were dismissed is a normal single notification again', async () => {
+  const worker = createWorker();
+  await worker.fireEvent('push', pushEvent({ title: 'خبر اول', body: 'x', newsId: 1 }));
+  await worker.fireEvent('push', pushEvent({ title: 'خبر دوم', body: 'x', newsId: 2 }));
+  worker.live.length = 0; // the reader swiped it away
+  await worker.fireEvent('push', pushEvent({ title: 'خبر سوم', body: 'متن سوم', newsId: 3 }));
+  assert.equal(worker.live.length, 1);
+  assert.equal(worker.live[0].title, 'خبر سوم');
+  assert.equal(worker.live[0].tag, 'news-3');
+  assert.equal(worker.live[0].body, 'متن سوم');
+});
+
+test('push grouping: a failing getNotifications or a message without a news still shows something and never throws', async () => {
+  const worker = createWorker();
+  worker.setNotificationsFailing?.();
+  await worker.fireEvent('push', pushEvent({ title: 'بدون شناسه', body: 'x' }));
+  await worker.fireEvent('push', pushEvent({ title: 'بدون شناسهٔ دوم', body: 'x' }));
+  assert.equal(worker.live.length, 1, 'the same generic tag replaces itself, nothing piles up');
+});
+
+test('push click: the folded notification opens the feed; a single one opens its news', async () => {
+  const worker = createWorker();
+  await worker.fireEvent('push', pushEvent({ title: 'الف', body: 'x', newsId: 1 }));
+  await worker.fireEvent('push', pushEvent({ title: 'ب', body: 'x', newsId: 2 }));
+  await worker.fireEvent('notificationclick', { notification: { close() {}, data: worker.live[0].data } });
+  assert.deepEqual(worker.opened, ['/']);
 });
 
 test('push: a broken, empty or hostile message still shows one safe, plain notification', async () => {

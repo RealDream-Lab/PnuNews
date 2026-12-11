@@ -2,12 +2,15 @@
 // (or was damaged by hand) falls back to the default here, so the migration inserts none. Push is OFF until the main admin turns it on.
 //
 // The API talks in short names (`enabled`); the table keys are the long ones.
-export const PUSH_TRIGGERS = Object.freeze(['important_or_checked', 'checked_only']);
+export const PUSH_TRIGGERS = Object.freeze(['all_public', 'important_or_checked', 'checked_only']);
 
 export const PUSH_SETTING_DEFAULTS = Object.freeze({
   push_enabled: '0',
-  // important_or_checked: a news marked «مهم» or ticked «ارسال اعلان» (manual news only). checked_only: only the ticked ones.
-  push_trigger: 'important_or_checked',
+  // Which news are announced. all_public: every public news (the default: a device that turned notifications on gets them all, there is
+  // no «important only» choice for the reader). important_or_checked: a news marked «مهم» or ticked «ارسال اعلان». checked_only: only the ticked ones.
+  push_trigger: 'all_public',
+  // News imported from the portal arrive in bulk; they are announced only when this is on (and the policy is all_public).
+  push_include_automatic: '0',
   push_quiet_enabled: '1',
   push_quiet_start: '22',
   push_quiet_end: '7',
@@ -17,6 +20,7 @@ export const PUSH_SETTING_DEFAULTS = Object.freeze({
 const FIELDS = Object.freeze({
   enabled: { key: 'push_enabled', kind: 'boolean', label: 'اعلان خبر' },
   trigger: { key: 'push_trigger', kind: 'enum', values: PUSH_TRIGGERS, label: 'خبرهای دارای اعلان' },
+  include_automatic: { key: 'push_include_automatic', kind: 'boolean', label: 'اعلان خبرهای خودکار پورتال' },
   quiet_enabled: { key: 'push_quiet_enabled', kind: 'boolean', label: 'ساعت سکوت' },
   quiet_start: { key: 'push_quiet_start', kind: 'integer', min: 0, max: 23, label: 'شروع ساعت سکوت' },
   quiet_end: { key: 'push_quiet_end', kind: 'integer', min: 0, max: 23, label: 'پایان ساعت سکوت' },

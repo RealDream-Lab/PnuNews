@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v0.1.192.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.192.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.192.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.192.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.192.js';
+import { initDock } from '/shared/dock.v0.1.193.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.193.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.193.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.193.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.193.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -1118,7 +1118,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v0.1.192.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v0.1.193.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1832,7 +1832,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v0.1.192.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v0.1.193.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -1958,7 +1958,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v0.1.192.js');
+  accountModule ??= import('/shared/reader-account.v0.1.193.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2062,27 +2062,20 @@ settingsDialog.addEventListener('change', (event) => {
 // Home Screen). The permission question is asked only by a tap on the switch.
 const pushRow = document.getElementById('push-row');
 const pushSwitch = document.getElementById('push-switch');
-const pushExtra = document.getElementById('push-extra');
-const pushOptions = document.getElementById('push-options');
 const pushTest = document.getElementById('push-test');
 let viewerRole = null; // set by refreshViewer; only the main admin sees the test button (the server enforces it again)
 const pushHint = document.getElementById('push-hint');
-const PUSH_HINT = 'خبرهای مهم دانشگاه را حتی وقتی سایت بسته است روی همین دستگاه ببینید.';
+const PUSH_HINT = 'خبرهای تازهٔ دانشگاه را حتی وقتی سایت بسته است روی همین دستگاه ببینید.';
 let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import('/shared/push.v0.1.192.js').then((module) => { pushModule = module; return module; });
+  return import('/shared/push.v0.1.193.js').then((module) => { pushModule = module; return module; });
 }
 
 function setPushHint(text, { error = false } = {}) {
   pushHint.textContent = text;
   pushHint.classList.toggle('is-error', error);
-}
-
-function setPushOptions(open) {
-  pushOptions.classList.toggle('is-collapsed', !open);
-  pushOptions.inert = !open;
 }
 
 async function renderPushRow() {
@@ -2095,14 +2088,12 @@ async function renderPushRow() {
     if (ticket !== pushRenderTicket) return;
     if (!pushConfig.enabled || !(status.supported || status.needsInstall) || !state.city) {
       pushRow.hidden = true;
-      setPushOptions(false);
+      pushTest.hidden = true;
       return;
     }
     pushRow.hidden = false;
-    pushExtra.checked = status.scope === 'all_manual';
     pushTest.hidden = viewerRole !== 'super_admin' || !status.active;
     pushSwitch.checked = status.active;
-    setPushOptions(status.active);
     if (status.needsInstall) {
       pushSwitch.disabled = true;
       setPushHint('در آیفون ابتدا سایت را به صفحهٔ اصلی گوشی اضافه کنید (دکمهٔ اشتراک‌گذاری ← Add to Home Screen) و از همان آیکون باز کنید.');
@@ -2130,9 +2121,8 @@ pushSwitch.addEventListener('change', async () => {
   setPushHint(wantOn ? 'در حال اتصال…' : 'در حال خاموش کردن…');
   try {
     // enablePush starts from this very tap: the browser's permission question must not wait for anything else
-    if (wantOn) await module.enablePush({ publicKey: pushConfig.publicKey, cityId: Number(state.city.id), scope: pushExtra.checked ? 'all_manual' : 'important' });
+    if (wantOn) await module.enablePush({ publicKey: pushConfig.publicKey, cityId: Number(state.city.id) });
     else await module.disablePush();
-    setPushOptions(wantOn);
     pushTest.hidden = viewerRole !== 'super_admin' || !wantOn;
     setPushHint(wantOn ? 'اعلان روی این دستگاه فعال شد.' : PUSH_HINT);
   } catch (error) {
@@ -2145,7 +2135,6 @@ pushSwitch.addEventListener('change', async () => {
     );
   } finally {
     pushSwitch.disabled = false;
-    if (pushSwitch.checked === false) setPushOptions(false);
   }
 });
 
@@ -2163,11 +2152,6 @@ pushTest.addEventListener('click', async () => {
   } finally {
     setTimeout(() => { pushTest.disabled = false; }, 10_000);
   }
-});
-
-pushExtra.addEventListener('change', () => {
-  if (!pushModule) return;
-  pushModule.updatePushPreferences({ scope: pushExtra.checked ? 'all_manual' : 'important' });
 });
 
 // A subscribed reader who moves to another center: the server must send the news of the new one. Loads the module only when push is on.
@@ -2302,7 +2286,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v0.1.192.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v0.1.193.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -2967,7 +2951,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.192.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.193.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

@@ -140,8 +140,8 @@ test('preferences: nothing is sent unless push is on; a new center is sent and r
     await push.enablePush({ publicKey: PUBLIC_KEY, cityId: 12 });
     browser.state.requests.length = 0;
     assert.equal(await push.updatePushPreferences({ cityId: 15 }), true);
-    assert.deepEqual(browser.state.requests, [{ url: '/api/public/push/preferences', method: 'PATCH', body: { endpoint: 'https://fcm.googleapis.com/fcm/send/device', city_id: 15, scope: 'important' } }]);
-    assert.deepEqual(JSON.parse(browser.storage.get('pnu.push')), { on: true, city: 15, scope: 'important' });
+    assert.deepEqual(browser.state.requests, [{ url: '/api/public/push/preferences', method: 'PATCH', body: { endpoint: 'https://fcm.googleapis.com/fcm/send/device', city_id: 15, scope: 'all_manual' } }]);
+    assert.deepEqual(JSON.parse(browser.storage.get('pnu.push')), { on: true, city: 15, scope: 'all_manual' });
   });
   await inBrowser({ replies: { 'PATCH /api/public/push/preferences': { status: 404, body: { error: 'x' } } } }, async (browser) => {
     await push.enablePush({ publicKey: PUBLIC_KEY, cityId: 12 });

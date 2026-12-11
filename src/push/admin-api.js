@@ -4,7 +4,7 @@ import { loadPushSettings, validatePushSettingsUpdate } from '../lib/push-settin
 // The main admin's side of push: the settings, and a plain status (how many devices, which push services, the latest sends).
 // Free of express, so it can be tested with a fake pool. Nothing here returns a subscription address or a key.
 const FORBIDDEN = { status: 403, body: { error: 'فقط مدیر ارشد به تنظیمات اعلان دسترسی دارد.' } };
-const SETTING_KEY = { enabled: 'push_enabled', trigger: 'push_trigger', quiet_enabled: 'push_quiet_enabled', quiet_start: 'push_quiet_start', quiet_end: 'push_quiet_end', daily_cap: 'push_daily_cap' };
+const SETTING_KEY = { enabled: 'push_enabled', trigger: 'push_trigger', include_automatic: 'push_include_automatic', quiet_enabled: 'push_quiet_enabled', quiet_start: 'push_quiet_start', quiet_end: 'push_quiet_end', daily_cap: 'push_daily_cap' };
 
 const NAME_OF_KEY = Object.fromEntries(Object.entries(SETTING_KEY).map(([name, key]) => [key, name]));
 

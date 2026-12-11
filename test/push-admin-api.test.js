@@ -44,7 +44,7 @@ test('only the main admin reaches the settings, the status and the write', async
 
 test('settings view: the values, whether the keys and the library are there, and whether a proxy is used', async () => {
   const view = await getPushSettings({ pool: fakePool({ rows: [{ k: 'push_enabled', v: '1' }, { k: 'push_daily_cap', v: '5' }] }), config: { push: { ...keys.push, proxy: 'http://127.0.0.1:8118' } }, sender: sender() }, admin);
-  assert.deepEqual(view.body, { settings: { enabled: true, trigger: 'important_or_checked', quiet_enabled: true, quiet_start: 22, quiet_end: 7, daily_cap: 5 }, keys_configured: true, library_installed: true, proxy: true });
+  assert.deepEqual(view.body, { settings: { enabled: true, trigger: 'all_public', include_automatic: false, quiet_enabled: true, quiet_start: 22, quiet_end: 7, daily_cap: 5 }, keys_configured: true, library_installed: true, proxy: true });
   const bare = await getPushSettings({ pool: fakePool(), config: { push: {} }, sender: sender(false) }, admin);
   assert.deepEqual({ keys: bare.body.keys_configured, library: bare.body.library_installed, proxy: bare.body.proxy, enabled: bare.body.settings.enabled }, { keys: false, library: false, proxy: false, enabled: false });
   assert.ok(!JSON.stringify(view).includes('PRIV') && !JSON.stringify(view).includes('PUB'), 'no key ever leaves the server');
@@ -57,7 +57,7 @@ test('saving: only what changed is written, in one transaction with an audit row
   const upserts = pool.writes.filter((write) => write.sql.startsWith('INSERT INTO settings'));
   assert.deepEqual(upserts.map((write) => write.params), [['push_daily_cap', '4'], ['push_trigger', 'checked_only']], 'quiet_start was already 22: not written');
   const audit = pool.writes.find((write) => write.sql.includes("'push.settings.update'"));
-  assert.deepEqual(JSON.parse(audit.params[1]), { changed: { trigger: { from: 'important_or_checked', to: 'checked_only' }, daily_cap: { from: 3, to: 4 } } });
+  assert.deepEqual(JSON.parse(audit.params[1]), { changed: { trigger: { from: 'all_public', to: 'checked_only' }, daily_cap: { from: 3, to: 4 } } });
   assert.equal(audit.params[0], 1);
   assert.equal(audit.params[2], '10.0.0.5');
   assert.deepEqual([pool.connection.began, pool.connection.committed, pool.connection.rolledBack, pool.connection.released], [1, 1, 0, 1]);
@@ -143,4 +143,17 @@ test('the «آخرین ارسال‌ها» table has a full-width card of its ow
   assert.match(css, /\.push-recent-card\{min-width:0\}/);
   assert.match(css, /\.push-recent-card \.table-panel\{min-width:0;max-width:100%;overflow-x:auto\}/);
   assert.match(css, /#push-recent\{min-width:0\}/);
+});
+
+test('one policy for every device: the reader has no «other news» switch, and the dashboard offers «all public news» and the portal switch', () => {
+  const reader = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.ok(!/push-extra|push-options/.test(reader), 'no second switch for the reader');
+  assert.match(reader, /<strong>اعلان خبرها<\/strong>/);
+  const dashboard = readFileSync(new URL('../public/dashboard/index.html', import.meta.url), 'utf8');
+  assert.match(dashboard, /<option value="all_public">همهٔ خبرهای عمومی<\/option>/);
+  assert.match(dashboard, /name="include_automatic" type="checkbox"|name="include_automatic"/);
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const app = readFileSync(new URL(`../public/reader/app.v${version}.js`, import.meta.url), 'utf8');
+  assert.ok(!/pushExtra|scope: pushExtra/.test(app));
+  assert.match(readFileSync(new URL(`../public/dashboard/dashboard.v${version}.js`, import.meta.url), 'utf8'), /include_automatic: form\.elements\.include_automatic\.checked/);
 });

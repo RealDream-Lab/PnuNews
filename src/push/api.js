@@ -52,7 +52,8 @@ export async function subscribe({ pool, config, userAgent = '' }, body) {
     const [[{ total }]] = await pool.execute('SELECT COUNT(*) AS total FROM push_subscriptions');
     if (Number(total) >= MAX_SUBSCRIPTIONS) return { status: 503, body: { error: 'ظرفیت اعلان پر است؛ کمی بعد دوباره تلاش کنید.' } };
   }
-  const scope = input.scope ?? 'important';
+  // The reader no longer chooses a kind of news (every announced news goes to every device); the column stays for older clients.
+  const scope = input.scope ?? 'all_manual';
   await pool.execute(
     `INSERT INTO push_subscriptions (endpoint_hash, endpoint, p256dh, auth, city_id, scope, category_id, tag_city_id, service, ua_family)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

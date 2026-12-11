@@ -76,11 +76,11 @@ test('subscribe: refused while push is off or without keys, and nothing is store
 test('subscribe: stores the device once, answers without the address, and a second call updates the same row', async () => {
   const pool = fakePool();
   const first = await subscribe({ pool, config, userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/126.0 Mobile Safari/537.36' }, body());
-  assert.deepEqual(first, { status: 200, body: { ok: true, scope: 'important', city_id: 100 } });
+  assert.deepEqual(first, { status: 200, body: { ok: true, scope: 'all_manual', city_id: 100 } });
   assert.ok(!JSON.stringify(first).includes('device-one'));
   assert.equal(pool.rows.length, 1);
   assert.deepEqual({ ...pool.rows[0], id: undefined }, {
-    id: undefined, endpoint_hash: endpointHash(endpoint), endpoint, p256dh: point, auth, city_id: 100, scope: 'important', category_id: null, tag_city_id: null, service: 'fcm', ua_family: 'chrome/android',
+    id: undefined, endpoint_hash: endpointHash(endpoint), endpoint, p256dh: point, auth, city_id: 100, scope: 'all_manual', category_id: null, tag_city_id: null, service: 'fcm', ua_family: 'chrome/android',
   });
   const second = await subscribe({ pool, config }, body({ city_id: 101, scope: 'all_manual', category_id: 3, tag_city_id: 100 }));
   assert.equal(second.status, 200);

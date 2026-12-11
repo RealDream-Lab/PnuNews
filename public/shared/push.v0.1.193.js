@@ -80,11 +80,11 @@ export async function currentSubscription() {
 export async function currentState() {
   const environment = pushEnvironment();
   const choice = storedChoice();
-  if (!environment.supported) return { ...environment, active: false, scope: choice?.scope ?? 'important' };
+  if (!environment.supported) return { ...environment, active: false, scope: choice?.scope ?? 'all_manual' };
   const subscription = environment.permission === 'granted' ? await currentSubscription() : null;
   const active = Boolean(subscription && choice);
   if (choice && !active) await remember(null);
-  return { ...environment, active, scope: choice?.scope ?? 'important' };
+  return { ...environment, active, scope: choice?.scope ?? 'all_manual' };
 }
 
 function urlBase64ToBytes(value) {
@@ -94,7 +94,7 @@ function urlBase64ToBytes(value) {
 
 // MUST be called straight from the tap on the switch: browsers (Safari above all) only show the permission question for a call that
 // still belongs to the tap, so the question is the very first thing here, before any await.
-export function enablePush({ publicKey, cityId, scope = 'important', timeoutMs = SUBSCRIBE_TIMEOUT_MS }) {
+export function enablePush({ publicKey, cityId, scope = 'all_manual', timeoutMs = SUBSCRIBE_TIMEOUT_MS }) {
   const permissionAsked = Notification.requestPermission();
   return (async () => {
     if ((await permissionAsked) !== 'granted') throw new PushError('denied', 'اجازهٔ اعلان داده نشد.');

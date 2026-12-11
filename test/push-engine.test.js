@@ -11,7 +11,7 @@ const at = (iso) => new Date(iso).getTime();
 const NOON = at('2026-12-09T08:30:00Z'); // 12:00 in Tehran
 const NIGHT = at('2026-12-09T20:00:00Z'); // 23:30 in Tehran
 const config = { push: { publicKey: 'PUB', privateKey: 'PRIV' } };
-const settings = pushSettingsFromRows([]);
+const settings = pushSettingsFromRows([{ k: 'push_trigger', v: 'important_or_checked' }]);
 
 const newsRow = (extra = {}) => ({
   id: 5, title: 'نشست شورای دانشگاه', summary: 'خلاصهٔ <b>خبر</b> &amp; بیشتر', status: 'published', audience: 'public', deleted_at: null, expires_at: null,
@@ -51,6 +51,23 @@ test('decide: only a public, manual, current news that is important or ticked is
   assert.equal(decideNewsPush(null, settings, NOON).push, false);
 });
 
+test('decide: with the default policy every public manual news is announced; portal imports only when asked for', () => {
+  const everything = pushSettingsFromRows([]);
+  assert.equal(everything.trigger, 'all_public');
+  assert.deepEqual(decideNewsPush(newsRow({ is_pinned: 0, push_requested: 0 }), everything, NOON), { push: true, important: false });
+  assert.deepEqual(decideNewsPush(newsRow({ is_pinned: 1 }), everything, NOON), { push: true, important: true });
+  // the safe rules still hold under «everything»
+  assert.equal(decideNewsPush(newsRow({ is_pinned: 0, audience: 'staff' }), everything, NOON).reason, 'not public');
+  assert.equal(decideNewsPush(newsRow({ is_pinned: 0, status: 'draft' }), everything, NOON).reason, 'not published');
+  assert.equal(decideNewsPush(newsRow({ is_pinned: 0, published_at: new Date(NOON - 25 * 3_600_000) }), everything, NOON).reason, 'old');
+  // news from the portal: not by default, and only under «everything» with the switch on
+  const imported = newsRow({ is_pinned: 0, source_hash: 'abc' });
+  assert.equal(decideNewsPush(imported, everything, NOON).reason, 'automatic');
+  const withImports = pushSettingsFromRows([{ k: 'push_include_automatic', v: '1' }]);
+  assert.deepEqual(decideNewsPush(imported, withImports, NOON), { push: true, important: false });
+  assert.equal(decideNewsPush(imported, pushSettingsFromRows([{ k: 'push_include_automatic', v: '1' }, { k: 'push_trigger', v: 'important_or_checked' }]), NOON).reason, 'automatic', 'the switch means nothing under the narrower policies');
+});
+
 test('payload: plain, short, in Persian, and never any markup', () => {
   assert.equal(plainText('<p>سلام &amp; <b>خوش</b>&nbsp;آمدید</p>\n\u0000', 50), 'سلام & خوش آمدید');
   const payload = buildPayload(newsRow({ title: `<i>${'ب'.repeat(200)}</i>`, summary: 'ج'.repeat(400) }), NOON);
@@ -61,7 +78,7 @@ test('payload: plain, short, in Persian, and never any markup', () => {
 });
 
 // ---- the engine, with an in-memory store, a scripted sender and a settings table ----
-function setup({ settingRows = [{ k: 'push_enabled', v: '1' }], news = newsRow(), devices = [], now = NOON, push = config.push, send } = {}) {
+function setup({ settingRows = [{ k: 'push_enabled', v: '1' }, { k: 'push_trigger', v: 'important_or_checked' }], news = newsRow(), devices = [], now = NOON, push = config.push, send } = {}) {
   const clock = { now };
   const state = { rows: new Map(), news: new Map([[news.id, news]]), devices: devices.map((d) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${d.id}`, p256dh: 'p', auth: 'a', ...d })), recorded: [], audits: [], sends: [], sleeps: [], cleaned: 0, interrupted: 0 };
   const sendHistory = new Map();
@@ -74,7 +91,7 @@ function setup({ settingRows = [{ k: 'push_enabled', v: '1' }], news = newsRow()
     claim: async (id) => { const row = state.rows.get(id); if (row?.state !== 'pending') return false; row.state = 'sending'; return true; },
     finish: async (id, result) => { Object.assign(state.rows.get(id), result); },
     closeInterrupted: async () => { state.interrupted += 1; return 0; },
-    nextSubscribers: async (news_, { afterId, cap, important }) => state.devices.filter((d) => d.id > afterId && !d.disabled && (important || d.scope === 'all_manual')).slice(0, 4),
+    nextSubscribers: async (news_, { afterId }) => state.devices.filter((d) => d.id > afterId && !d.disabled).slice(0, 4),
     recordBatch: async (batch) => { state.recorded.push(batch); },
     audit: async (id, meta) => { state.audits.push({ id, meta }); },
     cleanup: async () => { state.cleaned += 1; },
@@ -128,12 +145,21 @@ test('engine: sends to every matching device in batches, records the outcome and
   assert.equal(run.state.sends.length, 9);
 });
 
-test('engine: a news that is only ticked (not important) goes to the devices that asked for every selected news', async () => {
+test('engine: every device that turned notifications on gets the news, whatever kind of news it was subscribed with', async () => {
   const run = setup({ news: newsRow({ is_pinned: 0, push_requested: 1 }), devices: [{ id: 1, scope: 'important' }, { id: 2, scope: 'all_manual' }] });
   await run.engine.onPublished(5);
   await run.engine.tick();
-  assert.deepEqual(run.state.sends.map((s) => s.id), [2]);
+  assert.deepEqual(run.state.sends.map((s) => s.id), [1, 2]);
   assert.deepEqual(run.state.sends[0].options, { ttl: 3600, urgency: 'normal', topic: 'news-5' });
+});
+
+test('engine: with the default policy an ordinary news is announced too, and the devices are asked without any kind-of-news filter', async () => {
+  const run = setup({ settingRows: [{ k: 'push_enabled', v: '1' }], news: newsRow({ is_pinned: 0 }), devices: devices(3) });
+  assert.equal(await run.engine.onPublished(5), true);
+  await run.engine.tick();
+  assert.deepEqual(run.state.sends.map((s) => s.id), [1, 2, 3]);
+  const store = readFileSync(new URL('../src/push/store.js', import.meta.url), 'utf8');
+  assert.ok(!/s\.scope/.test(store) && !/important/.test(store.slice(store.indexOf('async nextSubscribers'), store.indexOf('async recordBatch'))), 'the audience query no longer looks at a kind of news');
 });
 
 test('engine: dead devices are reported for removal, other failures are counted, and 429/5xx/network are retried but 4xx are not', async () => {

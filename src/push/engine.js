@@ -75,7 +75,7 @@ export function createPushEngine({ pool, config, sender, store = createPushStore
     let afterId = 0;
     try {
       for (;;) {
-        const devices = await store.nextSubscribers(news, { afterId, day, cap: settings.daily_cap, important: decision.important });
+        const devices = await store.nextSubscribers(news, { afterId, day, cap: settings.daily_cap });
         if (!devices.length) break;
         afterId = devices.at(-1).id;
         const outcome = await sendBatch(devices, payload, options);
