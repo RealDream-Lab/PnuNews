@@ -318,10 +318,6 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
    backdrop and not by a list reaching its end and handing the scroll on. The gutter keeps the layout from jumping on desktop. */
 html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 .info-panel{max-height:calc(100dvh - 2rem);overflow:auto;overscroll-behavior:contain;padding:1.3rem 1.4rem 1.4rem;border:1px solid var(--border);border-radius:22px;background:var(--surface);box-shadow:0 20px 60px rgba(0,0,0,.35);direction:rtl}
-@media(max-width:767px){
-  #settings-dialog{inset:auto 0 0;width:100%;max-height:88vh;max-height:88dvh;margin:0}
-  #settings-dialog .info-panel{max-height:88vh;max-height:88dvh;border-radius:22px 22px 0 0;border-bottom:0;padding-bottom:calc(1rem + var(--safe-bottom))}
-}
 .info-header{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;margin-bottom:.8rem}
 .info-header>div{flex:1;min-width:0}
 .info-title{margin:0;font-size:1.3rem;line-height:1.6;color:var(--amber)}
@@ -335,7 +331,7 @@ html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 .about-label{margin:1.3rem 0 .2rem;font-weight:700;color:var(--amber);font-size:.9rem}
 .about-link{display:inline-flex;align-items:center;gap:.5rem;padding:.2rem 0;color:var(--teal);font-weight:700;text-decoration:none}
 .about-link .icon{width:1.1rem;height:1.1rem}
-.setting-list{display:grid;gap:0}.setting-list>*+*{margin-top:.5rem}
+.setting-list{display:grid;gap:0}.setting-list>*+*{margin-top:.45rem}
 .setting-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.7rem .9rem;border:1px solid var(--border);border-radius:14px;background:var(--surface-soft);cursor:pointer}
 .setting-row.is-disabled{opacity:.5;cursor:default}
 .setting-row[hidden]{display:none}
