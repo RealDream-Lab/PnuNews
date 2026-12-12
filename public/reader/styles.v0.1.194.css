@@ -331,7 +331,7 @@ html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 .about-label{margin:1.3rem 0 .2rem;font-weight:700;color:var(--amber);font-size:.9rem}
 .about-link{display:inline-flex;align-items:center;gap:.5rem;padding:.2rem 0;color:var(--teal);font-weight:700;text-decoration:none}
 .about-link .icon{width:1.1rem;height:1.1rem}
-.setting-list{display:grid;gap:0}.setting-list>*+*{margin-top:.5rem}
+.setting-list{display:grid;gap:0}.setting-list>*+*{margin-top:.45rem}
 .setting-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.7rem .9rem;border:1px solid var(--border);border-radius:14px;background:var(--surface-soft);cursor:pointer}
 .setting-row.is-disabled{opacity:.5;cursor:default}
 .setting-row[hidden]{display:none}

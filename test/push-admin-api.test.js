@@ -157,3 +157,19 @@ test('one policy for every device: the reader has no «other news» switch, and 
   assert.ok(!/pushExtra|scope: pushExtra/.test(app));
   assert.match(readFileSync(new URL(`../public/dashboard/dashboard.v${version}.js`, import.meta.url), 'utf8'), /include_automatic: form\.elements\.include_automatic\.checked/);
 });
+
+test('reader settings: every row is just a label and a switch (no description under it), so a phone shows them all without scrolling', () => {
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const dialog = html.slice(html.indexOf('<dialog id="settings-dialog"'), html.indexOf('</dialog>', html.indexOf('<dialog id="settings-dialog"')));
+  const rows = dialog.match(/<label[^>]*class="setting-row"[^>]*>[\s\S]*?<\/label>/g) ?? [];
+  assert.ok(rows.length >= 6, 'the rows are still there');
+  for (const row of rows) assert.match(row, /<span class="setting-text"><strong[^>]*>[^<]+<\/strong><\/span>|<span class="setting-text"><strong[^>]*>[^<]+<\/strong><small id="push-hint" hidden><\/small><\/span>/, row.slice(0, 80));
+  // the only <small> left is the push row's status line, empty and hidden until it has something to say (connecting, a refusal, the iPhone steps)
+  assert.deepEqual(dialog.match(/<small[^>]*>/g), ['<small id="push-hint" hidden>']);
+  assert.match(dialog, /<strong id="pref-siblings-title">/);
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const app = readFileSync(new URL(`../public/reader/app.v${version}.js`, import.meta.url), 'utf8');
+  assert.ok(!app.includes('pref-siblings-hint'), 'the province name moved into the row title');
+  assert.match(app, /pushHint\.hidden = !text;/);
+  assert.match(app, /getElementById\('pref-siblings-title'\)\.textContent = province/);
+});
