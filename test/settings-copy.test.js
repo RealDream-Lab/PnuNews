@@ -12,6 +12,9 @@ const settings = html.slice(start, html.indexOf('</dialog>', start));
 const row = (key) => [...settings.matchAll(/<label\b[^>]*>([\s\S]*?)<\/label>/g)].find((match) => match[1].includes(`data-pref="${key}"`))?.[1] ?? '';
 
 test('reader settings show concise switch labels without static descriptions', () => {
+  for (const asset of [`/reader/styles.v${version}.css`, `/shared/theme.v${version}.js`, `/reader/app.v${version}.js`]) {
+    assert.ok(html.includes(asset), `the page loads the current versioned asset ${asset}`);
+  }
   for (const key of ['radio', 'autoplay', 'prayer', 'country', 'province', 'siblings']) {
     assert.ok(row(key), `the ${key} preference still has its label and switch`);
     assert.ok(!row(key).includes('<small'), `${key} has no description beneath its switch label`);
