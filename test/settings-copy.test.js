@@ -11,17 +11,15 @@ const start = html.indexOf('<dialog id="settings-dialog"');
 const settings = html.slice(start, html.indexOf('</dialog>', start));
 const row = (key) => [...settings.matchAll(/<label\b[^>]*>([\s\S]*?)<\/label>/g)].find((match) => match[1].includes(`data-pref="${key}"`))?.[1] ?? '';
 
-test('reader settings omit redundant descriptions and retain only useful context', () => {
+test('reader settings show concise switch labels without static descriptions', () => {
   for (const key of ['radio', 'autoplay', 'prayer', 'country', 'province', 'siblings']) {
     assert.ok(row(key), `the ${key} preference still has its label and switch`);
+    assert.ok(!row(key).includes('<small'), `${key} has no description beneath its switch label`);
   }
-  for (const key of ['radio', 'country', 'siblings']) assert.ok(!row(key).includes('<small'), `${key} has no repetitive description`);
-  assert.match(row('autoplay'), /ممکن است پخش خودکار به اولین لمس صفحه نیاز داشته باشد/);
-  assert.match(row('prayer'), /اجازهٔ موقعیت مکانی لازم است/);
-  assert.match(row('province'), /خبرهایی که برای کل استان منتشر شده است/);
-  assert.match(settings, /id="push-hint"[^>]*>خبرهای تازهٔ دانشگاه را حتی وقتی سایت بسته است روی همین دستگاه ببینید/);
-  assert.match(settings, /انتخاب شما فقط روی همین دستگاه ذخیره می‌شود/);
-  assert.match(settings, /خبرهای مرکز دانشگاهی خودتان همیشه نمایش داده می‌شود/);
+  assert.match(settings, /id="push-hint" hidden><\/small>/, 'push status text starts hidden and appears only for a current status or error');
+  assert.match(app, /const PUSH_HINT = '';/, 'there is no static default push description');
+  assert.match(app, /pushHint\.hidden = !text;/, 'empty push status stays hidden');
+  assert.ok(!settings.includes('info-sub') && !settings.includes('info-note'), 'the settings dialog has no extra explanatory lines');
   assert.ok(!html.includes('pref-siblings-hint'));
   assert.ok(!app.includes('pref-siblings-hint'), 'removed dynamic description is no longer written by the app');
 });
