@@ -14,8 +14,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="اخبار پیام‌نور">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="/reader/styles.v0.1.194.css">
-  <script src="/shared/theme.v0.1.194.js"></script>
+  <link rel="stylesheet" href="/reader/styles.v0.1.193.css">
+  <script src="/shared/theme.v0.1.193.js"></script>
   <title>اخبار پیام‌نور</title>
 </head>
 <body>
@@ -108,20 +108,20 @@
   </dialog>
   <dialog id="settings-dialog" class="info-dialog" aria-labelledby="settings-title">
     <div class="info-panel">
-      <div class="info-header"><div><h2 id="settings-title" class="info-title">تنظیمات</h2><p class="info-sub">انتخاب شما فقط روی همین دستگاه ذخیره می‌شود.</p></div><button class="icon-button info-close" type="button" aria-label="بستن" data-dialog-close><svg class="icon"><use href="#icon-close"/></svg></button></div>
+      <div class="info-header"><div><h2 id="settings-title" class="info-title">تنظیمات</h2></div><button class="icon-button info-close" type="button" aria-label="بستن" data-dialog-close><svg class="icon"><use href="#icon-close"/></svg></button></div>
       <div class="setting-list">
-        <label class="setting-row"><span class="setting-text"><strong>نمایش رادیو</strong></span>span><input type="checkbox" role="switch" class="switch" data-pref="radio"></label>
+        <label class="setting-row"><span class="setting-text"><strong>نمایش رادیو</strong></span><input type="checkbox" role="switch" class="switch" data-pref="radio"></label>
         <div id="autoplay-row" class="setting-collapse"><div class="setting-collapse-inner">
-          <label class="setting-row"><span class="setting-text"><strong>پخش خودکار رادیو</strong><small>ممکن است پخش خودکار به اولین لمس صفحه نیاز داشته باشد.</small></span><input type="checkbox" role="switch" class="switch" data-pref="autoplay"></label>
+          <label class="setting-row"><span class="setting-text"><strong>پخش خودکار رادیو</strong></span><input type="checkbox" role="switch" class="switch" data-pref="autoplay"></label>
         </div></div>
-        <label id="prayer-row" class="setting-row" hidden><span class="setting-text"><strong>کارت اوقات شرعی</strong><small>برای نمایش کارت، اجازهٔ موقعیت مکانی لازم است.</small></span><input type="checkbox" role="switch" class="switch" data-pref="prayer" disabled></label>
+        <label id="prayer-row" class="setting-row" hidden><span class="setting-text"><strong>کارت اوقات شرعی</strong></span><input type="checkbox" role="switch" class="switch" data-pref="prayer" disabled></label>
         <label class="setting-row"><span class="setting-text"><strong>خبرهای سازمان مرکزی</strong></span><input type="checkbox" role="switch" class="switch" data-pref="country"></label>
-        <label class="setting-row"><span class="setting-text"><strong id="pref-province-title">خبرهای استان من</strong><small>خبرهایی که برای کل استان منتشر شده است</small></span><input type="checkbox" role="switch" class="switch" data-pref="province"></label>
+        <label class="setting-row"><span class="setting-text"><strong id="pref-province-title">خبرهای استان من</strong></span><input type="checkbox" role="switch" class="switch" data-pref="province"></label>
         <label class="setting-row"><span class="setting-text"><strong>خبرهای مراکز هم‌استانی</strong></span><input type="checkbox" role="switch" class="switch" data-pref="siblings"></label>
-        <label id="push-row" class="setting-row" hidden><span class="setting-text"><strong>اعلان خبرها</strong><small id="push-hint">خبرهای تازهٔ دانشگاه را حتی وقتی سایت بسته است روی همین دستگاه ببینید.</small></span><input type="checkbox" role="switch" class="switch" id="push-switch" disabled></label>
+        <label id="push-row" class="setting-row" hidden><span class="setting-text"><strong>اعلان خبرها</strong><small id="push-hint" hidden></small></span><input type="checkbox" role="switch" class="switch" id="push-switch" disabled></label>
         <button id="push-test" class="setting-action" type="button" hidden>ارسال اعلان آزمایشی به این دستگاه</button>
       </div>
-      <p class="info-note">خبرهای مرکز دانشگاهی خودتان همیشه نمایش داده می‌شود.</p>
+
     </div>
   </dialog>
   <dialog id="category-dialog" class="info-dialog" aria-labelledby="category-title">
@@ -153,6 +153,6 @@
     <figure class="lightbox-figure"><img id="lightbox-image" class="lightbox-image" alt="" referrerpolicy="no-referrer"><figcaption id="lightbox-caption" class="lightbox-caption"></figcaption></figure>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/reader/app.v0.1.194.js"></script>
+  <script type="module" src="/reader/app.v0.1.193.js"></script>
 </body>
 </html>
