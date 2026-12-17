@@ -397,7 +397,7 @@ async function withPublic(rows, run) {
 }
 
 test('news-snapshots: a few lines about each requested news a reader may see, and nothing else', async () => {
-  const rows = [{ id: 7, title: 'عنوان', summary: 'چکیده', news_type: 'news', published_at: new Date('2026-11-01T08:00:00Z'), publisher_unit: 'دانشگاه پیام‌نور بیجار', source_url: null, source_image_url: null, cover_stored_name: null, cover_dominant_color: null }];
+  const rows = [{ id: 7, title: 'عنوان', summary: 'چکیده', news_type: 'news', published_at: new Date('2026-11-01T08:00:00Z'), publisher_unit: 'دانشگاه پیام‌نور بیجار', source_url: null, source_image_url: 'https://pnu.ac.ir/remote.jpg', cover_stored_name: null, cover_dominant_color: null }];
   await withPublic(rows, async ({ call, queries }) => {
     const answer = await call('/api/public/news-snapshots?ids=7,%207,8,x,0,7');
     assert.equal(answer.status, 200);
@@ -406,9 +406,11 @@ test('news-snapshots: a few lines about each requested news a reader may see, an
     assert.match(queries.at(-1).sql, /n\.deleted_at IS NULL/);
     assert.match(queries.at(-1).sql, /n\.expires_at IS NULL OR n\.expires_at > UTC_TIMESTAMP\(\)/);
     assert.match(queries.at(-1).sql, /EXISTS \(SELECT 1 FROM news_targets/);
-    assert.deepEqual(Object.keys(answer.json.items[0]).sort(), ['cover', 'id', 'published_at', 'publisher_unit', 'source_url', 'summary', 'title']);
+    assert.deepEqual(Object.keys(answer.json.items[0]).sort(), ['audience', 'cover', 'id', 'published_at', 'publisher_unit', 'source_url', 'summary', 'title']);
     assert.equal(answer.json.items[0].published_at, '2026-11-01T08:00:00.000Z');
-    assert.equal(typeof answer.json.items[0].cover.src, 'string', 'a news without a picture gets the default cover');
+    assert.equal(typeof answer.json.items[0].cover.src, 'string', 'a news without a local picture gets the default cover');
+    assert.match(answer.json.items[0].cover.src, /^\/covers\//);
+    assert.ok(!JSON.stringify(answer.json).includes('pnu.ac.ir/remote.jpg'), 'public snapshots never expose remote portal images');
     assert.ok(!JSON.stringify(answer.json).includes('body'), 'no article text');
     assert.match(answer.headers['cache-control'], /public/);
     for (const path of ['/api/public/news-snapshots', '/api/public/news-snapshots?ids=', '/api/public/news-snapshots?ids=x,y', `/api/public/news-snapshots?ids=${Array.from({ length: 41 }, (_, i) => i + 1).join(',')}`]) {

@@ -7,6 +7,7 @@ import {
   PORTAL_CACHE_TTL_MS,
   PORTAL_SOURCE_URL,
   createCachedPortalPayload,
+  fetchPortalArticleImages,
   fetchPortalHtml,
 } from "./portal-scrape.js";
 
@@ -39,6 +40,7 @@ export function createPortalImporter({
   sourceUrl = process.env.PORTAL_NEWS_URL || null,
   fallbackUrl = process.env.PORTAL_NEWS_FALLBACK_URL || null,
   fetchHtml = fetchPortalHtml,
+  fetchArticleImages = (url) => fetchPortalArticleImages({ url, fetchHtml }),
   // Downloads a news cover from the portal and turns it into our own WebP set (src/lib/portal-cover.js). Replaceable in tests.
   fetchCover = (url) => localizeCover({ url, uploadRoot, now: new Date(clock()) }),
 }) {
@@ -205,15 +207,31 @@ export function createPortalImporter({
       body_html: `${item.abstract ? `<p>${escapeHtml(item.abstract)}</p>` : ""}<p><a href="${escapeHtml(item.link)}" rel="noopener noreferrer">مشاهدهٔ متن کامل در پورتال دانشگاه</a></p>`,
     });
     if (!text.title) return false;
-    // The cover is fetched now, before the news is saved, and kept on our server. If the portal does not give it (down,
-    // deleted, not a picture) the news is still saved with the portal's address as before; scripts/localize-portal-covers.js
-    // can fetch it later.
+    // Prefer the listing thumbnail, then inspect safe image candidates in the article itself. Every accepted picture is
+    // downloaded, validated and stored as our own WebP cover before the news is saved.
     let cover = null;
-    if (item.image) {
+    let coverUrl = item.image;
+    const attempted = new Set();
+    const tryCover = async (url) => {
+      const safeUrl = portalUrl(url);
+      if (!safeUrl || attempted.has(safeUrl)) return false;
+      attempted.add(safeUrl);
       try {
-        cover = await fetchCover(item.image);
+        cover = await fetchCover(safeUrl);
+        coverUrl = safeUrl;
+        return true;
       } catch (error) {
-        logger.warn?.(`[portal-news] عکس «${text.title.slice(0, 60)}» دریافت نشد و فعلاً از پورتال نمایش داده می‌شود: ${error.message}`);
+        logger.warn?.(`[portal-news] عکس «${text.title.slice(0, 60)}» از ${safeUrl} دریافت نشد: ${error.message}`);
+        return false;
+      }
+    };
+    if (item.image) await tryCover(item.image);
+    if (!cover) {
+      try {
+        const candidates = await fetchArticleImages(item.link);
+        for (const candidate of candidates.slice(0, 8)) if (await tryCover(candidate)) break;
+      } catch (error) {
+        logger.warn?.(`[portal-news] استخراج عکس‌های متن خبر «${text.title.slice(0, 60)}» ناموفق بود: ${error.message}`);
       }
     }
     const connection = await pool.getConnection();
@@ -238,7 +256,7 @@ export function createPortalImporter({
           setup.botId,
           item.link,
           sourceHash,
-          item.image,
+          coverUrl,
         ],
       );
       const newsId = Number(news.insertId);
@@ -250,7 +268,7 @@ export function createPortalImporter({
         "INSERT INTO audit_log (user_id, action, entity, entity_id, meta) VALUES (?, 'news.import', 'news', ?, ?)",
         [setup.botId, newsId, JSON.stringify({ source: item.link })],
       );
-      if (cover) await attachCover(connection, newsId, cover, item.image);
+      if (cover) await attachCover(connection, newsId, cover, coverUrl);
       await connection.commit();
       emitNewsPublished(events, newsId);
       events.emit("news.changed", { id: newsId });

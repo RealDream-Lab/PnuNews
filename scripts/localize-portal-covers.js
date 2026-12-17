@@ -4,14 +4,15 @@
 //   docker exec -w /workspace/PnuNews nodejs node scripts/localize-portal-covers.js --dry      count only
 //   docker exec -w /workspace/PnuNews nodejs node scripts/localize-portal-covers.js            all of them, newest first
 //   docker exec -w /workspace/PnuNews nodejs node scripts/localize-portal-covers.js --limit=100
-// Safe to stop (Ctrl+C) and to run again: only news that still have no local cover are touched, so a second run
-// retries the ones that failed. News whose picture was deleted on the portal (404) cannot be recovered and stay as they are.
+// Safe to stop (Ctrl+C) and to run again: only news that still have no local cover are touched. It tries the listing image,
+// then metadata/content images in the article. News with no accessible image remain on the local placeholder in public feeds.
 // Options: --limit=N   --dry   --delay=ms between pictures (default 300)
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createPool } from '../src/db.js';
 import { loadConfig } from '../src/config.js';
 import { attachCover, localizeCover, removeCoverFiles } from '../src/lib/portal-cover.js';
+import { fetchPortalArticleImages } from '../src/portal-scrape.js';
 
 const args = Object.fromEntries(process.argv.slice(2).map((arg) => {
   const [key, ...rest] = arg.replace(/^--/, '').split('=');
@@ -47,8 +48,8 @@ try {
   const config = loadConfig();
   pool = createPool(config.db);
   const [rows] = await pool.query(
-    `SELECT id, source_image_url FROM news
-     WHERE deleted_at IS NULL AND source_url IS NOT NULL AND cover_attachment_id IS NULL AND source_image_url IS NOT NULL
+    `SELECT id, source_url, source_image_url FROM news
+     WHERE deleted_at IS NULL AND source_url IS NOT NULL AND cover_attachment_id IS NULL
      ORDER BY id DESC${limit ? ` LIMIT ${limit}` : ''}`,
   );
   log(`${rows.length} خبر پورتال هنوز عکس جلدش روی سرور ما نیست.`);
@@ -63,7 +64,25 @@ try {
       if (stopping) break;
       let image = null;
       try {
-        image = await localizeCover({ url: row.source_image_url, uploadRoot: config.uploadDir });
+        let lastError = null;
+        let coverUrl = null;
+        const tryCandidates = async (candidates) => {
+          for (const candidate of [...new Set(candidates.filter(Boolean))].slice(0, 8)) {
+            try {
+              image = await localizeCover({ url: candidate, uploadRoot: config.uploadDir });
+              coverUrl = candidate;
+              return true;
+            } catch (error) {
+              lastError = error;
+            }
+          }
+          return false;
+        };
+        if (!await tryCandidates([row.source_image_url])) {
+          const articleImages = await fetchPortalArticleImages({ url: row.source_url });
+          await tryCandidates(articleImages);
+        }
+        if (!image) throw lastError ?? new Error('در صفحهٔ خبر تصویر قابل‌دسترسی پیدا نشد.');
         const connection = await pool.getConnection();
         try {
           await connection.beginTransaction();
@@ -76,7 +95,7 @@ try {
             await removeCoverFiles(image);
             skipped += 1;
           } else {
-            await attachCover(connection, row.id, image, row.source_image_url);
+            await attachCover(connection, row.id, image, coverUrl);
             await connection.commit();
             done += 1;
           }
@@ -95,7 +114,7 @@ try {
       await sleep(delayMs);
     }
     log(`${done} عکس جلد به سرور خودمان منتقل شد.`);
-    if (gone) log(`${gone} خبر: عکس روی پورتال دیگر وجود ندارد (404) و همان‌طور که بود ماند.`);
+    if (gone) log(`${gone} خبر: همهٔ تصاویر قابل‌دسترسی روی پورتال حذف شده‌اند (404).`);
     if (skipped) log(`${skipped} خبر در این فاصله عکس یا حذف شد و رد شد.`);
     if (failed.length) {
       log(`${failed.length} خبر ناموفق بود؛ دوباره اجرا کنید تا دوباره تلاش شود:`);

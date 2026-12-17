@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseProxyNews } from '../src/portal-parse.js';
-import { PORTAL_SOURCE_URL, createCachedPortalPayload, fetchPortalHtml, fetchPortalPayload, parsePortalHtml } from '../src/portal-scrape.js';
+import { PORTAL_SOURCE_URL, createCachedPortalPayload, fetchPortalArticleImages, fetchPortalHtml, fetchPortalPayload, parsePortalArticleImages, parsePortalHtml } from '../src/portal-scrape.js';
 
 const panel = (n, { title = `خبر ${n}`, unix = 1_761_990_000_000 + n, image = `/Portals/0/${n}.jpg`, abstract = `خلاصهٔ ${n}` } = {}) => `
 <div id="dnn_ctr6021_List_rpt_ctl0${n}_NewsContentPanel" class="item">
@@ -27,6 +27,11 @@ test('parse: fields are read like proxy.php did', () => {
   assert.equal(item.timestamp_ms, 1_761_990_000_001);
 });
 
+test('parse: lazy-load attributes are preferred over listing image placeholders', () => {
+  const [item] = parsePortalHtml(page('<div id="x_NewsContentPanel"><a class="DPNewsItemTitle" href="/p/1">خبر</a><img alt="" src="/placeholder.gif" data-src="/real.jpg"></div>'));
+  assert.equal(item.image, 'https://pnu.ac.ir/real.jpg');
+});
+
 test('parse: the "more" span is not the abstract, incomplete items are skipped, the limit is honoured', () => {
   const broken = '<div id="x_NewsContentPanel"><span id="x_NewsAbstract">بدون عنوان</span></div>';
   const items = parsePortalHtml(page(broken, ...[1, 2, 3, 4].map((n) => panel(n))), 3);
@@ -38,6 +43,29 @@ test('parse: missing optional parts become null / empty instead of failing', () 
   const html = '<div id="a_NewsContentPanel"><a class="DPNewsItemTitle" href="/p/1">فقط عنوان</a></div>';
   const [item] = parsePortalHtml(html);
   assert.deepEqual(item, { title: 'فقط عنوان', link: 'https://pnu.ac.ir/p/1', image: null, abstract: '', date: null, time: null, timestamp_ms: null });
+});
+
+test('article images: metadata and lazy-loaded content images are extracted as safe portal URLs', () => {
+  const html = `<meta property="og:image" content="/media/cover.jpg"><article>
+    <img data-src="/media/lazy.jpg" src="/images/placeholder.gif">
+    <img data-srcset="/media/small.jpg 400w, /media/large.jpg 1200w">
+    <img src="https://evil.example/track.jpg"><img src="data:image/png;base64,abc">
+  </article>`;
+  assert.deepEqual(parsePortalArticleImages(html, 'https://pnu.ac.ir/news/article'), [
+    'https://pnu.ac.ir/media/cover.jpg',
+    'https://pnu.ac.ir/media/lazy.jpg',
+    'https://pnu.ac.ir/images/placeholder.gif',
+    'https://pnu.ac.ir/media/large.jpg',
+    'https://pnu.ac.ir/media/small.jpg',
+  ]);
+  assert.deepEqual(parsePortalArticleImages('<img src="/x.jpg">', 'https://evil.example/article'), []);
+});
+
+test('article image fetch: downloads only through the validated portal page fetcher', async () => {
+  let requested;
+  const images = await fetchPortalArticleImages({ url: 'https://pnu.ac.ir/news/1', fetchHtml: async ({ url }) => { requested = url; return '<meta name="twitter:image" content="/x.jpg">'; } });
+  assert.equal(requested, 'https://pnu.ac.ir/news/1');
+  assert.deepEqual(images, ['https://pnu.ac.ir/x.jpg']);
 });
 
 test('payload: has the proxy.php shape and goes through the importer parser unchanged', async () => {
@@ -72,6 +100,12 @@ test('fetch: an error after the connection was made is not retried; exhausted re
   calls = 0;
   await assert.rejects(fetchPortalHtml({ request: async () => { calls += 1; throw connectFailure(); } }), /خطا در دریافت صفحه/);
   assert.equal(calls, 3);
+});
+
+test('fetch: the starting address must also be an https pnu.ac.ir URL', async () => {
+  let calls = 0;
+  await assert.rejects(fetchPortalHtml({ url: 'https://evil.example/page', request: async () => { calls += 1; return { status: 200, body: '', location: null }; } }), /نشانی صفحهٔ پورتال معتبر نیست/);
+  assert.equal(calls, 0);
 });
 
 test('fetch: HTTP errors fail; redirects are followed only inside pnu.ac.ir', async () => {

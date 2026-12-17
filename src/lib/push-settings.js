@@ -9,8 +9,8 @@ export const PUSH_SETTING_DEFAULTS = Object.freeze({
   // Which news are announced. all_public: every public news (the default: a device that turned notifications on gets them all, there is
   // no «important only» choice for the reader). important_or_checked: a news marked «مهم» or ticked «ارسال اعلان». checked_only: only the ticked ones.
   push_trigger: 'all_public',
-  // News imported from the portal arrive in bulk; they are announced only when this is on (and the policy is all_public).
-  push_include_automatic: '0',
+  // News imported from the portal are announced by default when push is enabled; admins can turn them off independently.
+  push_include_automatic: '1',
   push_quiet_enabled: '1',
   push_quiet_start: '22',
   push_quiet_end: '7',

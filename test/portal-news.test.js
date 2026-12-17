@@ -109,6 +109,7 @@ function importWith(pool, fetchCover) {
     sourceUrl: 'http://source.invalid/news',
     fetchImpl: async () => new Response(JSON.stringify({ items }), { status: 200 }),
     fetchCover,
+    fetchArticleImages: async () => [],
   }).runOnce({ force: true });
 }
 
@@ -125,11 +126,28 @@ test('a new portal news gets its cover downloaded at import time and saved as it
   assert.equal(pool.log.at(-1), 'COMMIT');
 });
 
-test('when the cover cannot be downloaded the news is still imported (with the portal address as before)', async () => {
+test('when no portal image can be localized, the news is imported without an external-image dependency', async () => {
   const pool = newsPool();
   const result = await importWith(pool, async () => { throw new Error('404'); });
   assert.equal(result.created, 1);
   assert.equal(result.error, null);
   assert.ok(!pool.log.some((entry) => entry.startsWith('INSERT INTO attachments')));
+  assert.equal(pool.log.at(-1), 'COMMIT');
+});
+
+test('when the listing image fails, the importer localizes an image found in the article', async () => {
+  const pool = newsPool();
+  const asked = [];
+  const image = { storedName: 'img/2026/11/' + 'c'.repeat(32), mime: 'image/webp', sizeBytes: 500, width: 1280, height: 720, dominantColor: '#112233', variants: [] };
+  const result = await createPortalImporter({
+    pool, uploadRoot: '/tmp', events: new EventEmitter(), logger: { info() {}, warn() {}, error() {} },
+    sourceUrl: 'http://source.invalid/news',
+    fetchImpl: async () => new Response(JSON.stringify({ items: [{ title: 'خبر تازه', link: LINK, image: NEW, abstract: 'چکیده', timestamp_ms: 1794730800000 }] }), { status: 200 }),
+    fetchCover: async (url) => { asked.push(url); if (url === NEW) throw new Error('404'); return image; },
+    fetchArticleImages: async (url) => { assert.equal(url, LINK); return [OLD, 'https://evil.example/image.jpg']; },
+  }).runOnce({ force: true });
+  assert.equal(result.created, 1);
+  assert.deepEqual(asked, [NEW, OLD], 'unsafe candidate URLs are ignored before download');
+  assert.ok(pool.log.some((entry) => entry.startsWith('INSERT INTO attachments')));
   assert.equal(pool.log.at(-1), 'COMMIT');
 });
