@@ -77,19 +77,70 @@ export async function currentSubscription() {
 
 // What the settings row shows: whether push is on here for real (a stored choice without a live subscription, or with the permission
 // withdrawn in the browser, counts as off and the stale choice is dropped).
-export async function currentState() {
-  const environment = pushEnvironment();
-  const choice = storedChoice();
-  if (!environment.supported) return { ...environment, active: false, scope: choice?.scope ?? 'all_manual' };
-  const subscription = environment.permission === 'granted' ? await currentSubscription() : null;
-  const active = Boolean(subscription && choice);
-  if (choice && !active) await remember(null);
-  return { ...environment, active, scope: choice?.scope ?? 'all_manual' };
-}
-
 function urlBase64ToBytes(value) {
   const raw = atob(value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4));
   return Uint8Array.from(raw, (char) => char.charCodeAt(0));
+}
+
+async function subscribeWithTimeout(registration, publicKey, timeoutMs = SUBSCRIBE_TIMEOUT_MS) {
+  let timer;
+  try {
+    return await Promise.race([
+      registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToBytes(publicKey) }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new PushError('timeout', 'اتصال به سرویس اعلان برقرار نشد.')), timeoutMs); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let restoringSubscription = null;
+
+async function restoreSubscription(choice, publicKey) {
+  if (restoringSubscription) return restoringSubscription;
+  restoringSubscription = (async () => {
+    let subscription = null;
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      subscription = await subscribeWithTimeout(registration, publicKey);
+      const reply = await send('POST', 'subscribe', {
+        subscription: subscription.toJSON(),
+        city_id: choice.city,
+        scope: choice.scope,
+      });
+      if (!reply.ok) {
+        await subscription.unsubscribe().catch(() => {});
+        return null;
+      }
+      await remember({ cityId: choice.city, scope: choice.scope });
+      return subscription;
+    } catch {
+      if (subscription) await subscription.unsubscribe().catch(() => {});
+      return null;
+    }
+  })();
+  try {
+    return await restoringSubscription;
+  } finally {
+    restoringSubscription = null;
+  }
+}
+
+export async function currentState({ publicKey } = {}) {
+  const environment = pushEnvironment();
+  const choice = storedChoice();
+  if (!environment.supported) return { ...environment, active: false, scope: choice?.scope ?? 'all_manual', subscriptionMissing: false };
+  let subscription = environment.permission === 'granted' ? await currentSubscription() : null;
+  if (!subscription && choice && environment.permission === 'granted' && typeof publicKey === 'string' && publicKey) {
+    subscription = await restoreSubscription(choice, publicKey);
+  }
+  const active = Boolean(subscription && choice);
+  return {
+    ...environment,
+    active,
+    scope: choice?.scope ?? 'all_manual',
+    subscriptionMissing: Boolean(choice && environment.permission === 'granted' && !subscription),
+  };
 }
 
 // MUST be called straight from the tap on the switch: browsers (Safari above all) only show the permission question for a call that
@@ -101,16 +152,10 @@ export function enablePush({ publicKey, cityId, scope = 'all_manual', timeoutMs 
     const registration = await navigator.serviceWorker.ready;
     let subscription = await registration.pushManager.getSubscription();
     const created = !subscription;
-    let timer;
     try {
-      subscription ??= await Promise.race([
-        registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToBytes(publicKey) }),
-        new Promise((_, reject) => { timer = setTimeout(() => reject(new PushError('timeout', 'اتصال به سرویس اعلان برقرار نشد.')), timeoutMs); }),
-      ]);
+      subscription ??= await subscribeWithTimeout(registration, publicKey, timeoutMs);
     } catch (error) {
       throw error instanceof PushError ? error : new PushError('unavailable', 'اتصال به سرویس اعلان برقرار نشد.');
-    } finally {
-      clearTimeout(timer);
     }
     let reply;
     try {

@@ -13,7 +13,7 @@ function installBrowser({ userAgent = 'Mozilla/5.0 (Linux; Android 14) Chrome/12
   const order = [];
   const storage = new Map();
   const workerCache = new Map();
-  const state = { subscription: existing, permission, requests: [] };
+  const state = { subscription: existing, permission, requests: [], replies };
   const makeSubscription = () => ({
     endpoint: 'https://fcm.googleapis.com/fcm/send/device',
     toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/device', keys: KEYS }),
@@ -158,13 +158,48 @@ test('preferences: nothing is sent unless push is on; a new center is sent and r
   });
 });
 
-test('state: a stored choice without a live subscription or with the permission withdrawn counts as off and is dropped', async () => {
+test('state: a withdrawn permission turns push off without deleting the remembered choice', async () => {
   await inBrowser({}, async (browser) => {
     await push.enablePush({ publicKey: PUBLIC_KEY, cityId: 12 });
     assert.equal((await push.currentState()).active, true);
     globalThis.Notification.permission = 'denied';
     assert.equal((await push.currentState()).active, false);
-    assert.equal(browser.storage.size, 0);
+    assert.equal(browser.storage.size, 1);
+    assert.equal(browser.workerCache.size, 1);
+  });
+});
+
+test('state: a missing subscription is restored and registered again when permission is still granted', async () => {
+  await inBrowser({}, async (browser) => {
+    await push.enablePush({ publicKey: PUBLIC_KEY, cityId: 12 });
+    browser.state.subscription = null;
+    browser.order.length = 0;
+    browser.state.requests.length = 0;
+
+    const status = await push.currentState({ publicKey: PUBLIC_KEY });
+    assert.equal(status.active, true);
+    assert.equal(status.subscriptionMissing, false);
+    assert.deepEqual(browser.order, ['subscribe', 'fetch POST /api/public/push/subscribe']);
+    assert.deepEqual(browser.state.requests[0].body, {
+      subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/device', keys: KEYS },
+      city_id: 12,
+      scope: 'all_manual',
+    });
+    assert.deepEqual(JSON.parse(browser.storage.get('pnu.push')), { on: true, city: 12, scope: 'all_manual' });
+  });
+});
+
+test('state: a failed subscription restoration keeps the remembered choice and reports the missing subscription', async () => {
+  await inBrowser({}, async (browser) => {
+    await push.enablePush({ publicKey: PUBLIC_KEY, cityId: 12 });
+    browser.state.subscription = null;
+    browser.state.replies['POST /api/public/push/subscribe'] = { status: 503, body: { error: 'temporarily unavailable' } };
+
+    const status = await push.currentState({ publicKey: PUBLIC_KEY });
+    assert.equal(status.active, false);
+    assert.equal(status.subscriptionMissing, true);
+    assert.equal(browser.state.subscription, null);
+    assert.deepEqual(JSON.parse(browser.storage.get('pnu.push')), { on: true, city: 12, scope: 'all_manual' });
   });
 });
 
@@ -188,6 +223,7 @@ test('reader page: the row is hidden until the server and browser allow it, uses
   const app = readFileSync(new URL(`../public/reader/app.v${version}.js`, import.meta.url), 'utf8');
   assert.match(app, /import\('\/shared\/push\.v/);
   assert.match(app, /module\.enablePush\(\{ publicKey: pushConfig\.publicKey/);
+  assert.match(app, /module\.currentState\(\{ publicKey: pushConfig\.publicKey \}\)/);
   assert.match(app, /syncPushCity\(\);\n\}/);
   assert.match(app, /data\?\.type === 'pnu-open-news'/);
   assert.match(app, /renderSettings\(\) \{[\s\S]*renderPushRow\(\);/);
