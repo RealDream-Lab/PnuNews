@@ -36,6 +36,8 @@ PnuNews یک برنامهٔ ESM مبتنی بر Node.js 24، Express 5 و MariaD
 - **موتور ارسال:** `src/push/engine.js` (قواعد: صف، ساعت سکوت، سقف، تلاش دوباره، توقف)، `src/push/decide.js` (کدام خبر اعلان می‌شود و متن اعلان)، `src/push/schedule.js` (ساعت و روز تهران)، `src/push/store.js` (همهٔ SQL موتور). در `server.js` پس از زمان‌بند راه می‌افتد (`createPushEngine`) و به `news.published` گوش می‌دهد؛ هر ۲۰ ثانیه هم صف را می‌خواند. ستون `news.push_requested` (مهاجرت `2026120901`) تیک «ارسال اعلان» است.
 - **پنل:** `src/push/admin-api.js` (تنظیمات، وضعیت) با مسیرهای `GET/PUT /api/admin/push/settings` و `GET /api/admin/push/status` در `src/routes/push-admin.js`؛ صفحهٔ «اعلان‌ها» و تیک «ارسال اعلان» در `public/dashboard/` و مسیر `POST /api/admin/news/:id/push`. `GET /api/admin/news/:id` اطلاعات `push` (وضعیت ارسال همان خبر) هم برمی‌گرداند.
 - **پیکربندی:** `VAPID_PUBLIC_KEY`، `VAPID_PRIVATE_KEY`، `VAPID_SUBJECT`، اختیاری `PUSH_PROXY` (`loadPushConfig`)؛ ساخت کلید با `scripts/generate-vapid-keys.js` (فقط `node:crypto`).
+- **خبرهای خودکار پورتال (اصلاح نسخهٔ ۰.۱.۱۹۷):** رویداد `news.published` خبر واردشده را به صف می‌رساند. `push_include_automatic` پیش‌فرض روشن است و مهاجرت `2026121701` آن را برای نصب‌های فعلی روشن می‌کند؛ این خبرها مستقل از فیلتر خبرهای دستی اعلان می‌شوند. گزینهٔ کلی `push_enabled`، کلیدهای VAPID، سن خبر، ساعت سکوت و سقف روزانه همچنان محدودکننده‌اند.
+- **عکس جلد خبر پورتال:** ابتدا تصویر فهرست و سپس تصویرهای `og:image`/Twitter و تصویرهای lazy-load مقاله (فقط HTTPS زیر `pnu.ac.ir`) بررسی می‌شوند؛ تصویر موفق به attachment محلی WebP تبدیل می‌شود. فید عمومی فقط attachment محلی یا جلد پیش‌فرض محلی را ارائه می‌کند. ابزار `scripts/localize-portal-covers.js` همین fallback را برای خبرهای قدیمی هم انجام می‌دهد.
 
 ## خواننده در مرورگر
 

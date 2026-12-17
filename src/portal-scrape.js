@@ -26,13 +26,56 @@ const collapse = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
 const idContains = (element, part) => (element.attribs?.id ?? '').includes(part);
 const hasClass = (element, name) => (element.attribs?.class ?? '').split(/\s+/).includes(name);
 
-function absolute(value) {
+function absolute(value, base = PORTAL_BASE_URL) {
   if (!value) return null;
   try {
-    return new URL(value, PORTAL_BASE_URL).href;
+    return new URL(value, base).href;
   } catch {
     return null;
   }
+}
+
+function imageCandidates(element, baseUrl) {
+  if (!element) return [];
+  const attributes = element.attribs ?? {};
+  const candidates = [];
+  for (const key of ['data-src', 'data-original', 'data-lazy-src', 'data-original-src', 'src']) {
+    const address = portalUrl(absolute(attributes[key], baseUrl));
+    if (address) candidates.push(address);
+  }
+  for (const key of ['data-srcset', 'srcset']) {
+    const options = String(attributes[key] ?? '').split(',').map((part) => {
+      const [address, descriptor = ''] = part.trim().split(/\s+/, 2);
+      const score = Number.parseFloat(descriptor) || 0;
+      return { address: portalUrl(absolute(address, baseUrl)), score };
+    }).filter((option) => option.address).sort((left, right) => right.score - left.score);
+    candidates.push(...options.map((option) => option.address));
+  }
+  return candidates;
+}
+
+export function parsePortalArticleImages(html, articleUrl, limit = 8) {
+  const baseUrl = portalUrl(articleUrl);
+  if (!baseUrl) return [];
+  const document = parseDocument(String(html ?? ''));
+  const candidates = [];
+  for (const meta of DomUtils.findAll((node) => node.name === 'meta', document.children)) {
+    const key = String(meta.attribs?.property ?? meta.attribs?.name ?? '').toLowerCase();
+    if (['og:image', 'og:image:secure_url', 'twitter:image', 'twitter:image:src'].includes(key)) {
+      const address = portalUrl(absolute(meta.attribs?.content, baseUrl));
+      if (address) candidates.push(address);
+    }
+  }
+  const articleNodes = DomUtils.findAll((node) => node.name === 'article', document.children);
+  const roots = articleNodes.length ? articleNodes : document.children;
+  for (const image of DomUtils.findAll((node) => node.name === 'img', roots)) candidates.push(...imageCandidates(image, baseUrl));
+  return [...new Set(candidates)].slice(0, Math.max(0, limit));
+}
+
+export async function fetchPortalArticleImages({ url, fetchHtml = fetchPortalHtml, limit = 8 } = {}) {
+  const articleUrl = portalUrl(url);
+  if (!articleUrl) return [];
+  return parsePortalArticleImages(await fetchHtml({ url: articleUrl }), articleUrl, limit);
 }
 
 export function parsePortalHtml(html, limit = PORTAL_SCRAPE_LIMIT) {
@@ -65,7 +108,7 @@ export function parsePortalHtml(html, limit = PORTAL_SCRAPE_LIMIT) {
     items.push({
       title: collapse(DomUtils.textContent(titleLink)),
       link: absolute(titleLink.attribs.href),
-      image: absolute(image?.attribs?.src),
+      image: imageCandidates(image, PORTAL_BASE_URL)[0] ?? null,
       abstract: abstract ? collapse(DomUtils.textContent(abstract)) : '',
       date,
       time,
@@ -153,7 +196,8 @@ async function requestWithConnectRetries(target, request, tries) {
 }
 
 export async function fetchPortalHtml({ url = PORTAL_SOURCE_URL, request = requestOnce, tries = CONNECT_TRIES } = {}) {
-  let target = url;
+  let target = portalUrl(url);
+  if (!target) throw new Error('نشانی صفحهٔ پورتال معتبر نیست.');
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
     const response = await requestWithConnectRetries(target, request, tries);
     if ([301, 302, 303, 307, 308].includes(response.status) && response.location) {

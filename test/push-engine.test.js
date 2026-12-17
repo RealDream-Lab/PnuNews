@@ -40,8 +40,8 @@ test('decide: only a public, manual, current news that is important or ticked is
   assert.equal(decide({ is_pinned: 1, push_requested: 0 }, { ...settings, trigger: 'checked_only' }).reason, 'not selected');
   assert.equal(decide({ is_pinned: 0, push_requested: 1 }, { ...settings, trigger: 'checked_only' }).push, true);
   assert.equal(decide({ audience: 'staff' }).reason, 'not public');
-  assert.equal(decide({ source_url: 'https://pnu.ac.ir/x' }).reason, 'automatic');
-  assert.equal(decide({ source_hash: 'abc' }).reason, 'automatic');
+  assert.equal(decide({ source_url: 'https://pnu.ac.ir/x' }, { ...settings, include_automatic: false }).reason, 'automatic');
+  assert.equal(decide({ source_hash: 'abc' }, { ...settings, include_automatic: false }).reason, 'automatic');
   assert.equal(decide({ status: 'draft' }).reason, 'not published');
   assert.equal(decide({ status: 'scheduled' }).reason, 'not published');
   assert.equal(decide({ deleted_at: new Date(NOON) }).reason, 'deleted');
@@ -51,7 +51,7 @@ test('decide: only a public, manual, current news that is important or ticked is
   assert.equal(decideNewsPush(null, settings, NOON).push, false);
 });
 
-test('decide: with the default policy every public manual news is announced; portal imports only when asked for', () => {
+test('decide: portal imports have their own default-on switch and bypass manual-news selection', () => {
   const everything = pushSettingsFromRows([]);
   assert.equal(everything.trigger, 'all_public');
   assert.deepEqual(decideNewsPush(newsRow({ is_pinned: 0, push_requested: 0 }), everything, NOON), { push: true, important: false });
@@ -60,12 +60,11 @@ test('decide: with the default policy every public manual news is announced; por
   assert.equal(decideNewsPush(newsRow({ is_pinned: 0, audience: 'staff' }), everything, NOON).reason, 'not public');
   assert.equal(decideNewsPush(newsRow({ is_pinned: 0, status: 'draft' }), everything, NOON).reason, 'not published');
   assert.equal(decideNewsPush(newsRow({ is_pinned: 0, published_at: new Date(NOON - 25 * 3_600_000) }), everything, NOON).reason, 'old');
-  // news from the portal: not by default, and only under «everything» with the switch on
   const imported = newsRow({ is_pinned: 0, source_hash: 'abc' });
-  assert.equal(decideNewsPush(imported, everything, NOON).reason, 'automatic');
-  const withImports = pushSettingsFromRows([{ k: 'push_include_automatic', v: '1' }]);
-  assert.deepEqual(decideNewsPush(imported, withImports, NOON), { push: true, important: false });
-  assert.equal(decideNewsPush(imported, pushSettingsFromRows([{ k: 'push_include_automatic', v: '1' }, { k: 'push_trigger', v: 'important_or_checked' }]), NOON).reason, 'automatic', 'the switch means nothing under the narrower policies');
+  assert.equal(everything.include_automatic, true, 'missing setting defaults to enabled');
+  assert.deepEqual(decideNewsPush(imported, everything, NOON), { push: true, important: false });
+  assert.deepEqual(decideNewsPush(imported, pushSettingsFromRows([{ k: 'push_include_automatic', v: '1' }, { k: 'push_trigger', v: 'checked_only' }]), NOON), { push: true, important: false });
+  assert.equal(decideNewsPush(imported, pushSettingsFromRows([{ k: 'push_include_automatic', v: '0' }]), NOON).reason, 'automatic', 'the portal switch can still disable imports');
 });
 
 test('payload: plain, short, in Persian, and never any markup', () => {
@@ -121,7 +120,8 @@ test('engine: queues a qualifying news once, and writes nothing while push is of
   assert.equal(await setup({ settingRows: [] }).engine.onPublished(5), false);
   assert.equal(await setup({ push: { publicKey: '', privateKey: '' } }).engine.onPublished(5), false);
   assert.equal(await setup({ news: newsRow({ audience: 'staff' }) }).engine.onPublished(5), false);
-  assert.equal(await setup({ news: newsRow({ source_hash: 'x' }) }).engine.onPublished(5), false);
+  assert.equal(await setup({ news: newsRow({ source_hash: 'x' }) }).engine.onPublished(5), true, 'portal news queues with the default setting');
+  assert.equal(await setup({ settingRows: [{ k: 'push_enabled', v: '1' }, { k: 'push_include_automatic', v: '0' }], news: newsRow({ source_hash: 'x' }) }).engine.onPublished(5), false, 'the portal switch remains an explicit opt-out');
   assert.equal(await setup({ news: newsRow({ is_pinned: 0 }) }).engine.onPublished(5), false);
   assert.equal(await setup().engine.onPublished(999), false, 'unknown news');
 });
@@ -302,4 +302,6 @@ test('wiring: the engine is started with the server and stopped with it, and the
   assert.ok(!/console\./.test(store));
   const migration = readFileSync(new URL('../migrations/2026120901_news_push_requested.sql', import.meta.url), 'utf8');
   assert.match(migration, /ADD COLUMN IF NOT EXISTS push_requested TINYINT\(1\) NOT NULL DEFAULT 0/);
+  const portalMigration = readFileSync(new URL('../migrations/2026121701_portal_push_default.sql', import.meta.url), 'utf8');
+  assert.match(portalMigration, /push_include_automatic', '1'/);
 });

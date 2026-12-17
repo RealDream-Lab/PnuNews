@@ -79,7 +79,6 @@ function escapeHtml(value) {
 
 function publicItem(row) {
   const image = imageUrls(row.cover_stored_name);
-  const external = !image && row.source_image_url ? { src: row.source_image_url, srcset: '', external: true } : null;
   return {
     id: Number(row.id),
     title: row.title,
@@ -96,7 +95,7 @@ function publicItem(row) {
     // «staff»: an internal news (only a colleague is ever sent one); the card carries a «داخلی» label
     audience: row.audience === 'staff' ? 'staff' : 'public',
     scope: { type: row.scope_type, id: Number(row.scope_region_id), name: row.scope_name },
-    cover: image ? { ...image, dominant_color: row.cover_dominant_color, width: row.cover_width, height: row.cover_height } : (external ?? defaultCover(row.news_type)),
+    cover: image ? { ...image, dominant_color: row.cover_dominant_color, width: row.cover_width, height: row.cover_height } : defaultCover(row.news_type),
   };
 }
 
@@ -249,7 +248,7 @@ async function feedRows(pool, city, { scope, cursor, limit, regionIds, categoryI
     `SELECT n.id, n.title, n.summary, n.news_type, n.category_id, c.name AS category_name,
             n.published_at, n.expires_at, n.is_pinned, n.view_count,
             n.publisher_name, n.publisher_unit, n.source_url,
-            n.source_image_url, n.audience, cover.stored_name AS cover_stored_name, cover.width AS cover_width,
+            n.audience, cover.stored_name AS cover_stored_name, cover.width AS cover_width,
             cover.height AS cover_height, cover.dominant_color AS cover_dominant_color,
             COALESCE(matched.id, origin.id) AS scope_region_id, COALESCE(matched.type, origin.type) AS scope_type, COALESCE(matched.name, origin.name) AS scope_name
      FROM news n
@@ -311,12 +310,12 @@ function makeHtmlShell({ title, summary, image, canonical, siteTitle }) {
 ${imageMeta}
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(summary)}">
-<link rel="stylesheet" href="/reader/styles.v0.1.196.css">
-<script src="/shared/theme.v0.1.196.js"></script>
+<link rel="stylesheet" href="/reader/styles.v0.1.197.css">
+<script src="/shared/theme.v0.1.197.js"></script>
 </head>
 <body>
 <main id="app" class="reader-app"><header class="site-header"><a href="/">${escapeHtml(siteTitle)}</a></header><article class="news-page"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(summary)}</p><p>برای مشاهدهٔ کامل خبر، برنامهٔ مرورگر خود را به‌روز کنید.</p></article></main>
-<script type="module" src="/reader/app.v0.1.196.js"></script>
+<script type="module" src="/reader/app.v0.1.197.js"></script>
 </body>
 </html>`;
 }
@@ -551,7 +550,7 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
       const origins = await viewerOrigins(request, response);
       const visible = audienceVisibility(origins, 'EXISTS (SELECT 1 FROM news_targets target WHERE target.news_id = n.id)');
       const [rows] = await pool.query(
-        `SELECT n.id, n.title, n.summary, n.news_type, n.published_at, n.publisher_unit, n.source_url, n.source_image_url, n.audience,
+        `SELECT n.id, n.title, n.summary, n.news_type, n.published_at, n.publisher_unit, n.source_url, n.audience,
                 cover.stored_name AS cover_stored_name, cover.dominant_color AS cover_dominant_color
          FROM news n LEFT JOIN attachments cover ON cover.id = n.cover_attachment_id
          WHERE n.id IN (?) AND n.status = 'published' AND n.published_at <= UTC_TIMESTAMP()
@@ -561,11 +560,10 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
       );
       const items = rows.map((row) => {
         const image = imageUrls(row.cover_stored_name);
-        const external = !image && row.source_image_url ? { src: row.source_image_url, srcset: '', external: true } : null;
         return {
           id: Number(row.id), title: row.title, summary: row.summary, published_at: row.published_at.toISOString(),
           publisher_unit: row.publisher_unit, source_url: row.source_url || null, audience: row.audience === 'staff' ? 'staff' : 'public',
-          cover: image ? { ...image, dominant_color: row.cover_dominant_color } : (external ?? defaultCover(row.news_type)),
+          cover: image ? { ...image, dominant_color: row.cover_dominant_color } : defaultCover(row.news_type),
         };
       });
       response.setHeader('Cache-Control', cacheControl(origins, 'public, max-age=30'));
@@ -585,7 +583,7 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
       const [rows] = await pool.execute(
         `SELECT n.id, n.title, n.summary, n.body_html, n.news_type, n.category_id, c.name AS category_name,
                 n.published_at, n.expires_at, n.is_pinned, n.view_count, n.audience,
-                n.publisher_name, n.publisher_unit, n.source_url, n.source_image_url, n.cover_attachment_id,
+                n.publisher_name, n.publisher_unit, n.source_url, n.cover_attachment_id,
                 settings.v AS byline_show_person
          FROM news n LEFT JOIN categories c ON c.id = n.category_id
          LEFT JOIN settings ON settings.k = 'byline_show_person'
@@ -635,7 +633,7 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
                       width: coverAttachment.width,
                       height: coverAttachment.height,
                       dominant_color: coverAttachment.dominant_color,
-                    } : (news.source_image_url ? { src: news.source_image_url, srcset: '', external: true } : defaultCover(news.news_type)),
+                    } : defaultCover(news.news_type),
           images: imageAttachments, files,
         },
       });

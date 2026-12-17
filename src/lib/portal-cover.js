@@ -7,7 +7,7 @@ import { rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { portalUrl } from '../portal-parse.js';
-import { detectImageMime, processImage as defaultProcessImage } from './images.js';
+
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; PNU-News-Reader/1.0)';
 const MAX_BYTES = 15 * 1024 * 1024;
@@ -80,13 +80,14 @@ export async function downloadPortalImage(address, { fetchImpl = fetch, timeoutM
 }
 
 // Downloads the picture and makes the WebP set. Returns processImage's result (storedName, width, height, dominantColor, variants…).
-export async function localizeCover({ url, uploadRoot, now = new Date(), fetchImpl = fetch, processImage = defaultProcessImage, retryDelayMs = 1_000 }) {
+export async function localizeCover({ url, uploadRoot, now = new Date(), fetchImpl = fetch, processImage, retryDelayMs = 1_000 }) {
+  const { detectImageMime, processImage: defaultProcessImage } = await import('./images.js');
   const bytes = await downloadPortalImage(url, { fetchImpl, retryDelayMs });
   if (!detectImageMime(bytes.subarray(0, 16))) throw new CoverDownloadError('پاسخ پورتال تصویر معتبر نیست.');
   const temporary = path.join(os.tmpdir(), `pnu-portal-cover-${randomBytes(8).toString('hex')}`);
   await writeFile(temporary, bytes);
   try {
-    return await processImage(temporary, uploadRoot, { kind: 'cover', now });
+    return await (processImage ?? defaultProcessImage)(temporary, uploadRoot, { kind: 'cover', now });
   } finally {
     await rm(temporary, { force: true });
   }
