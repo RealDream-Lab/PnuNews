@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseProxyNews } from '../src/portal-parse.js';
 import { PORTAL_SOURCE_URL, createCachedPortalPayload, fetchPortalArticleImages, fetchPortalHtml, fetchPortalPayload, parsePortalArticleImages, parsePortalHtml } from '../src/portal-scrape.js';
+import { downloadPortalImage } from '../src/lib/portal-cover.js';
 
 const panel = (n, { title = `خبر ${n}`, unix = 1_761_990_000_000 + n, image = `/Portals/0/${n}.jpg`, abstract = `خلاصهٔ ${n}` } = {}) => `
 <div id="dnn_ctr6021_List_rpt_ctl0${n}_NewsContentPanel" class="item">
@@ -59,6 +60,22 @@ test('article images: metadata and lazy-loaded content images are extracted as s
     'https://pnu.ac.ir/media/small.jpg',
   ]);
   assert.deepEqual(parsePortalArticleImages('<img src="/x.jpg">', 'https://evil.example/article'), []);
+});
+
+test('cover download: sends the validated article Referer with the GET request', async () => {
+  const calls = [];
+  const imageUrl = 'https://pnu.ac.ir/Portals/0/news-image.jpg';
+  const referer = 'https://pnu.ac.ir/fa-IR/DouranPortal/6021/page/news';
+  const bytes = await downloadPortalImage(imageUrl, {
+    referer,
+    retryDelayMs: 0,
+    fetchImpl: async (url, options) => { calls.push({ url, options }); return new Response('image bytes'); },
+  });
+  assert.equal(bytes.toString(), 'image bytes');
+  assert.equal(calls[0].url, imageUrl);
+  assert.equal(calls[0].options.headers.referer, referer);
+  assert.equal(calls[0].options.method, undefined, 'the request remains a GET');
+  assert.equal(calls[0].options.redirect, 'manual');
 });
 
 test('article image fetch: downloads only through the validated portal page fetcher', async () => {

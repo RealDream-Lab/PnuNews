@@ -42,7 +42,7 @@ export function createPortalImporter({
   fetchHtml = fetchPortalHtml,
   fetchArticleImages = (url) => fetchPortalArticleImages({ url, fetchHtml }),
   // Downloads a news cover from the portal and turns it into our own WebP set (src/lib/portal-cover.js). Replaceable in tests.
-  fetchCover = (url) => localizeCover({ url, uploadRoot, now: new Date(clock()) }),
+  fetchCover = (url, referer) => localizeCover({ url, referer, uploadRoot, now: new Date(clock()) }),
 }) {
   let running = false;
   let timer = null;
@@ -217,7 +217,7 @@ export function createPortalImporter({
       if (!safeUrl || attempted.has(safeUrl)) return false;
       attempted.add(safeUrl);
       try {
-        cover = await fetchCover(safeUrl);
+        cover = await fetchCover(safeUrl, item.link);
         coverUrl = safeUrl;
         return true;
       } catch (error) {
