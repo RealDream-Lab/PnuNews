@@ -46,7 +46,7 @@ async function readLimited(response, maxBytes) {
 }
 
 // Only https://*.pnu.ac.ir addresses are fetched, and every redirect hop must stay on them too.
-export async function downloadPortalImage(address, { fetchImpl = fetch, timeoutMs = 20_000, maxBytes = MAX_BYTES, retryDelayMs = 1_000 } = {}) {
+export async function downloadPortalImage(address, { fetchImpl = fetch, referer = null, timeoutMs = 20_000, maxBytes = MAX_BYTES, retryDelayMs = 1_000 } = {}) {
   let target = portalUrl(address);
   if (!target) throw new CoverDownloadError('نشانی عکس مجاز نیست (فقط https روی pnu.ac.ir).');
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
@@ -54,8 +54,11 @@ export async function downloadPortalImage(address, { fetchImpl = fetch, timeoutM
     let lastError = null;
     for (let attempt = 1; attempt <= TRIES && !response; attempt += 1) {
       try {
+        const headers = { 'user-agent': USER_AGENT, accept: 'image/avif,image/webp,image/*,*/*;q=0.8' };
+        const safeReferer = portalUrl(referer);
+        if (safeReferer) headers.referer = safeReferer;
         response = await fetchImpl(target, {
-          headers: { 'user-agent': USER_AGENT, accept: 'image/avif,image/webp,image/*,*/*;q=0.8' },
+          headers,
           redirect: 'manual',
           signal: AbortSignal.timeout(timeoutMs),
         });
@@ -80,9 +83,9 @@ export async function downloadPortalImage(address, { fetchImpl = fetch, timeoutM
 }
 
 // Downloads the picture and makes the WebP set. Returns processImage's result (storedName, width, height, dominantColor, variants…).
-export async function localizeCover({ url, uploadRoot, now = new Date(), fetchImpl = fetch, processImage, retryDelayMs = 1_000 }) {
+export async function localizeCover({ url, referer = null, uploadRoot, now = new Date(), fetchImpl = fetch, processImage, retryDelayMs = 1_000 }) {
   const { detectImageMime, processImage: defaultProcessImage } = await import('./images.js');
-  const bytes = await downloadPortalImage(url, { fetchImpl, retryDelayMs });
+  const bytes = await downloadPortalImage(url, { fetchImpl, referer, retryDelayMs });
   if (!detectImageMime(bytes.subarray(0, 16))) throw new CoverDownloadError('پاسخ پورتال تصویر معتبر نیست.');
   const temporary = path.join(os.tmpdir(), `pnu-portal-cover-${randomBytes(8).toString('hex')}`);
   await writeFile(temporary, bytes);

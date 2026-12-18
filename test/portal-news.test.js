@@ -143,7 +143,7 @@ test('when the listing image fails, the importer localizes an image found in the
     pool, uploadRoot: '/tmp', events: new EventEmitter(), logger: { info() {}, warn() {}, error() {} },
     sourceUrl: 'http://source.invalid/news',
     fetchImpl: async () => new Response(JSON.stringify({ items: [{ title: 'خبر تازه', link: LINK, image: NEW, abstract: 'چکیده', timestamp_ms: 1794730800000 }] }), { status: 200 }),
-    fetchCover: async (url) => { asked.push(url); if (url === NEW) throw new Error('404'); return image; },
+    fetchCover: async (url, referer) => { assert.equal(referer, LINK); asked.push(url); if (url === NEW) throw new Error('404'); return image; },
     fetchArticleImages: async (url) => { assert.equal(url, LINK); return [OLD, 'https://evil.example/image.jpg']; },
   }).runOnce({ force: true });
   assert.equal(result.created, 1);

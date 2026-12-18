@@ -21,8 +21,10 @@ test('only https addresses on pnu.ac.ir are downloaded, and a redirect may not l
   const offSite = async () => respond(302, '', { location: 'https://evil.example/x.jpg' });
   await assert.rejects(downloadPortalImage(URL_OK, { fetchImpl: offSite }), /نامعتبری/);
   const hops = [];
-  const sameSite = async (target) => { hops.push(target); return hops.length === 1 ? respond(301, '', { location: '/_DouranPortal/Album/News/new.jpg' }) : respond(200, JPEG); };
-  assert.ok((await downloadPortalImage(URL_OK, { fetchImpl: sameSite })).length > 100);
+  const sameSite = async (target, options) => { hops.push({ target, referer: options.headers.referer }); return hops.length === 1 ? respond(301, '', { location: '/_DouranPortal/Album/News/new.jpg' }) : respond(200, JPEG); };
+  assert.ok((await downloadPortalImage(URL_OK, { referer: 'https://pnu.ac.ir/fa-IR/news/1', fetchImpl: sameSite })).length > 100);
+  assert.equal(hops[0].referer, 'https://pnu.ac.ir/fa-IR/news/1');
+  assert.equal(hops[1].referer, hops[0].referer, 'the article referer is sent on each redirect hop');
   assert.equal(hops[1], 'https://pnu.ac.ir/_DouranPortal/Album/News/new.jpg');
 });
 

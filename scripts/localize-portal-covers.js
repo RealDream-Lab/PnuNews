@@ -48,13 +48,16 @@ try {
   const config = loadConfig();
   pool = createPool(config.db);
   const [rows] = await pool.query(
-    `SELECT id, source_url, source_image_url FROM news
+    `SELECT id, title, published_at, source_url, source_image_url FROM news
      WHERE deleted_at IS NULL AND source_url IS NOT NULL AND cover_attachment_id IS NULL
      ORDER BY id DESC${limit ? ` LIMIT ${limit}` : ''}`,
   );
   log(`${rows.length} خبر پورتال هنوز عکس جلدش روی سرور ما نیست.`);
   if (args.dry || !rows.length) {
-    if (args.dry) log('آزمایشی: چیزی تغییر نکرد.');
+    if (args.dry) {
+      for (const row of rows) log(`${row.id} | ${new Date(row.published_at).toISOString()} UTC | ${row.title} | ${row.source_image_url || 'بدون عکس فهرست'}`);
+      log('آزمایشی: چیزی تغییر نکرد.');
+    }
   } else {
     let done = 0;
     let gone = 0;
@@ -69,11 +72,12 @@ try {
         const tryCandidates = async (candidates) => {
           for (const candidate of [...new Set(candidates.filter(Boolean))].slice(0, 8)) {
             try {
-              image = await localizeCover({ url: candidate, uploadRoot: config.uploadDir });
+              image = await localizeCover({ url: candidate, referer: row.source_url, uploadRoot: config.uploadDir });
               coverUrl = candidate;
               return true;
             } catch (error) {
               lastError = error;
+              log(`خبر ${row.id} «${row.title}» | ${candidate} | ${error.status ? `HTTP ${error.status}` : error.message}`);
             }
           }
           return false;
