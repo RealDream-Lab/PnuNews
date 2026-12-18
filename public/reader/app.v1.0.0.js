@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v0.1.199.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.199.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.199.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.199.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.199.js';
+import { initDock } from '/shared/dock.v1.0.0.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.0.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.0.js';
+import { fetchOrExplain } from '/shared/network-error.v1.0.0.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.0.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -1061,20 +1061,20 @@ function syncPrayerCard() {
 
 // ---------- Calendar card: weekday, Jalali date and the current time in Iran, from the SERVER's clock ----------
 // The phone's own clock may be wrong or in another zone, so the server says what time it is once (and again when the page comes
-// back to the foreground); the card then counts from that and repaints on the minute. Until the server has answered the card is
-// not shown (a wrong time is worse than none). The zone is always Asia/Tehran, whatever the phone's setting.
+// back to the foreground); the clock updates each second while visible, while the date and other cards refresh each minute.
+// Until the server has answered the card is not shown (a wrong time is worse than none). The zone is always Asia/Tehran.
 const calendarNode = document.createElement('article');
 calendarNode.className = 'calendar-card';
 calendarNode.setAttribute('role', 'group');
 calendarNode.setAttribute('aria-label', 'تقویم و ساعت');
 const WEEKDAY_FORMAT = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', weekday: 'long' });
 const JALALI_FORMAT = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', day: 'numeric', month: 'long', year: 'numeric' });
-const CLOCK_FORMAT = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const CLOCK_FORMAT = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 let serverOffset = null; // server time minus this phone's time, in ms; null until the server has answered
 let calendarTimer = 0;
 const serverNow = () => Date.now() + (serverOffset ?? 0);
 
-// Draws the card and plans the next repaint for the start of the next minute. False while the server's time is not known.
+// Draws the card and schedules a lightweight, server-aligned clock tick. False until server time is known.
 function paintCalendar() {
   clearTimeout(calendarTimer);
   if (serverOffset === null) return false;
@@ -1082,10 +1082,21 @@ function paintCalendar() {
   calendarNode.innerHTML = `<div class="calendar-line">${escapeHtml(WEEKDAY_FORMAT.format(now))}</div>`
     + `<div class="calendar-date">${escapeHtml(JALALI_FORMAT.format(now))}</div>`
     + `<div class="calendar-time"><bdi dir="ltr">${escapeHtml(CLOCK_FORMAT.format(now))}</bdi></div>`;
-  calendarTimer = setTimeout(() => {
-    refreshPrayerCountdown();
-    syncPrayerCard();
-  }, 60_000 - (serverNow() % 60_000) + 50);
+  const scheduleTick = () => {
+    calendarTimer = setTimeout(() => {
+      if (document.hidden) return;
+      const tickNow = new Date(serverNow());
+      const clock = calendarNode.querySelector('.calendar-time bdi');
+      if (clock) clock.textContent = CLOCK_FORMAT.format(tickNow);
+      if (tickNow.getSeconds() === 0) {
+        refreshPrayerCountdown();
+        syncPrayerCard();
+        return;
+      }
+      scheduleTick();
+    }, 1000 - (serverNow() % 1000) + 50);
+  };
+  scheduleTick();
   return true;
 }
 
@@ -1118,7 +1129,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v0.1.199.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v1.0.0.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1832,7 +1843,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v0.1.199.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v1.0.0.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -1958,7 +1969,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v0.1.199.js');
+  accountModule ??= import('/shared/reader-account.v1.0.0.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2069,7 +2080,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import('/shared/push.v0.1.199.js').then((module) => { pushModule = module; return module; });
+  return import('/shared/push.v1.0.0.js').then((module) => { pushModule = module; return module; });
 }
 
 // The settings rows have no descriptions; this one line exists only while the push row has something to say (connecting, a refusal,
@@ -2294,7 +2305,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v0.1.199.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v1.0.0.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -2981,7 +2992,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.199.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.0.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

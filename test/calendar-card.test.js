@@ -34,12 +34,12 @@ test('the server tells its time, uncached, and nothing else', async () => {
   }
 });
 
-test('the three lines: weekday, Jalali date like «۲۶ اردیبهشت ۱۴۰۵», and the hour and minute in Iran, whatever the phone\'s zone', () => {
+test('the three lines: weekday, Jalali date like «۲۶ اردیبهشت ۱۴۰۵», and the hour, minute and second in Iran, whatever the phone\'s zone', () => {
   const formats = new Function(`${calendar.slice(calendar.indexOf('const WEEKDAY_FORMAT'), calendar.indexOf('let serverOffset'))}\nreturn { WEEKDAY_FORMAT, JALALI_FORMAT, CLOCK_FORMAT };`)();
   const instant = new Date(Date.UTC(2026, 4, 16, 8, 30)); // 12:00 in Tehran, a Saturday
   assert.equal(formats.WEEKDAY_FORMAT.format(instant), 'شنبه');
   assert.equal(formats.JALALI_FORMAT.format(instant), '۲۶ اردیبهشت ۱۴۰۵');
-  assert.equal(formats.CLOCK_FORMAT.format(instant), '۱۲:۰۰');
+  assert.equal(formats.CLOCK_FORMAT.format(instant), '۱۲:۰۰:۰۰');
   const lateEvening = new Date(Date.UTC(2026, 4, 16, 21, 15)); // already the next day in Tehran
   assert.equal(formats.JALALI_FORMAT.format(lateEvening), '۲۷ اردیبهشت ۱۴۰۵');
   assert.equal(formats.WEEKDAY_FORMAT.format(lateEvening), 'یکشنبه');
@@ -51,7 +51,11 @@ test('the card shows the server\'s time: hidden until the server has answered, r
   assert.match(calendar, /if \(serverOffset === null\) return false;/);
   assert.match(calendar, /const now = new Date\(serverNow\(\)\);/, 'never the phone\'s own clock directly');
   assert.ok(!/new Date\(\)|Date\.now\(\)\)\s*;?\s*\n\s*calendarNode/.test(calendar.replace(/const serverNow = .*\n/, '')), 'no other reading of the phone clock for the card');
-  assert.match(calendar, /setTimeout\(\(\) => \{\s*refreshPrayerCountdown\(\);\s*syncPrayerCard\(\);\s*\}, 60_000 - \(serverNow\(\) % 60_000\) \+ 50\)/);
+  assert.match(calendar, /second: '2-digit'/, 'the visible clock includes seconds');
+  assert.match(calendar, /clock\.textContent = CLOCK_FORMAT\.format\(tickNow\)/, 'the one-second tick updates only the clock text');
+  assert.match(calendar, /tickNow\.getSeconds\(\) === 0/, 'date and prayer cards refresh at the minute boundary');
+  assert.match(calendar, /if \(document\.hidden\) return;/, 'the timer stops in the background');
+  assert.match(calendar, /1000 - \(serverNow\(\) % 1000\) \+ 50/, 'the clock tick is aligned to the server second');
   assert.match(calendar, /fetch\('\/api\/public\/time', \{ cache: 'no-store' \}\)/);
   assert.match(calendar, /serverOffset = now \+ \(Date\.now\(\) - asked\) \/ 2 - Date\.now\(\);/);
   assert.match(calendar, /document\.addEventListener\('visibilitychange', \(\) => \{ if \(!document\.hidden\) syncServerTime\(\); \}\);/);
