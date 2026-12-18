@@ -9,8 +9,10 @@ const html = readFileSync(`${root}public/index.html`, 'utf8');
 const script = readFileSync(`${root}public/reader/app.v${version}.js`, 'utf8');
 const styles = readFileSync(`${root}public/reader/styles.v${version}.css`, 'utf8');
 
-test('the home page has a scroll-to-top button that starts hidden', () => {
+test('the home page has a hidden scroll-to-top button and transition layer', () => {
   assert.match(html, /<button[^>]*id="scroll-top"[^>]*class="scroll-top"[^>]*aria-label="[^"]+"[^>]*hidden>/);
+  assert.match(html, /id="scroll-top-transition" class="scroll-top-transition"[^>]*hidden>/);
+  assert.match(html, /id="scroll-top-transition"[\s\S]*?class="loader-spiral"/);
   assert.match(html, /<symbol id="icon-arrow-up"/);
   assert.ok(html.includes('href="#icon-arrow-up"'));
 });
@@ -19,11 +21,15 @@ test('the button shows only on the home feed after scrolling, and glides back to
   assert.match(script, /getElementById\('scroll-top'\)/);
   assert.match(script, /button\.hidden = app\.hidden \|\| window\.scrollY < SHOW_AFTER/);
   assert.match(script, /attributeFilter: \['hidden'\]/, 'it must hide when an article replaces the feed');
-  assert.match(script, /button\.addEventListener\('click', \(\) => \{ glideToTop\(\); \}\)/);
+  assert.match(script, /button\.addEventListener\('click', async \(\) => \{/);
+  assert.match(script, /if \(returning\) return;/, 'repeated taps must not start another glide while returning');
+  assert.match(script, /transition\.classList\.add\('is-visible'\)/);
+  assert.match(script, /window\.scrollY <= Math\.max\(2, window\.innerHeight \* 0\.1\)/, 'the page is revealed upon reaching the top 10% of the viewport');
 });
 
 test('the button floats above the radio dock on the reader\'s end side', () => {
   assert.match(styles, /\.scroll-top\{position:fixed;[^}]*inset-inline-end:[^}]*bottom:calc\(max\(var\(--dock-height,0px\),var\(--safe-bottom,0px\)\) \+ \.75rem\)/);
+  assert.match(styles, /\.scroll-top-transition\.is-visible\{opacity:1;visibility:visible/);
 });
 
 test('the glide survives cards being rebuilt above the reader and trackpad momentum', () => {

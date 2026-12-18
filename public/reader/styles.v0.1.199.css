@@ -454,6 +454,10 @@ html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 .scroll-top .icon{width:1.35rem;height:1.35rem;stroke-width:2.2}
 @media(hover:hover){.scroll-top:hover{border-color:var(--primary);background:var(--primary-soft)}}
 .scroll-top:active{transform:scale(.94)}
+.scroll-top-transition{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:var(--bg);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .24s ease,visibility 0s linear .24s}
+.scroll-top-transition[hidden]{display:none}
+.scroll-top-transition.is-visible{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .24s ease}
+.scroll-top-transition .loader-spiral{width:64px;height:64px}
 
 /* ---------- Inline editing for signed-in staff ---------- */
 .card-edit{position:relative;flex:none;width:26px;height:26px;margin-inline-start:auto;padding:0;display:grid;place-items:center;border:0;background:transparent;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .12s ease,transform .12s ease}

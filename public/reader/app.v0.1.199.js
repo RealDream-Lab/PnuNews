@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v0.1.198.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.198.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.198.js';
-import { fetchOrExplain } from '/shared/network-error.v0.1.198.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.198.js';
+import { initDock } from '/shared/dock.v0.1.199.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v0.1.199.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v0.1.199.js';
+import { fetchOrExplain } from '/shared/network-error.v0.1.199.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v0.1.199.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -1118,7 +1118,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v0.1.198.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v0.1.199.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1832,7 +1832,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v0.1.198.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v0.1.199.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -1958,7 +1958,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v0.1.198.js');
+  accountModule ??= import('/shared/reader-account.v0.1.199.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2069,7 +2069,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import('/shared/push.v0.1.198.js').then((module) => { pushModule = module; return module; });
+  return import('/shared/push.v0.1.199.js').then((module) => { pushModule = module; return module; });
 }
 
 // The settings rows have no descriptions; this one line exists only while the push row has something to say (connecting, a refusal,
@@ -2294,7 +2294,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v0.1.198.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v0.1.199.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -2913,9 +2913,11 @@ initTitleBar();
 // the same way the "new items" banner does (instant when the system asks for reduced motion).
 function initScrollTop() {
   const button = document.getElementById('scroll-top');
+  const transition = document.getElementById('scroll-top-transition');
   if (!button) return;
   const SHOW_AFTER = 480;
   let frame = 0;
+  let returning = false;
   const update = () => {
     frame = 0;
     button.hidden = app.hidden || window.scrollY < SHOW_AFTER;
@@ -2923,7 +2925,27 @@ function initScrollTop() {
   const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
   window.addEventListener('scroll', schedule, { passive: true });
   new MutationObserver(schedule).observe(app, { attributes: true, attributeFilter: ['hidden'] });
-  button.addEventListener('click', () => { glideToTop(); });
+  button.addEventListener('click', async () => {
+    if (returning) return;
+    if (!transition) { glideToTop(); return; }
+    returning = true;
+    transition.hidden = false;
+    void transition.offsetWidth;
+    transition.classList.add('is-visible');
+    let revealed = false;
+    const reveal = () => {
+      if (revealed) return;
+      revealed = true;
+      window.removeEventListener('scroll', checkTopProgress);
+      transition.classList.remove('is-visible');
+      setTimeout(() => { transition.hidden = true; returning = false; }, 260);
+    };
+    const checkTopProgress = () => {
+      if (window.scrollY <= Math.max(2, window.innerHeight * 0.1)) reveal();
+    };
+    window.addEventListener('scroll', checkTopProgress, { passive: true });
+    try { await glideToTop(); } finally { reveal(); }
+  });
   update();
 }
 initScrollTop();
@@ -2959,7 +2981,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.198.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v0.1.199.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {
