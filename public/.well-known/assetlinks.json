@@ -14,5 +14,12 @@
       "package_name": "ir.ac.pnu.news",
       "sha256_cert_fingerprints": ["00:EF:9E:DB:6D:A9:F5:E1:B8:80:44:22:22:2A:83:3E:38:7E:D1:2A:3D:59:43:07:C4:AD:CB:54:DC:E3:3F:8B"]
     }
+  },
+  {
+    "relation": ["check_validation"],
+    "target": {
+      "namespace": "cafebazaar_twa",
+      "package_name": "ir.ac.pnu.news"
+    }
   }
 ]
