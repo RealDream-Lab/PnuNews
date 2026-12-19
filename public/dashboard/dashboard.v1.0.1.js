@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.0.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.1.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -4346,9 +4346,9 @@ function auditAction(action) {
   return labels[action] || "رویداد دیگر";
 }
 
-// نسخهٔ دسکتاپ همیشه نشست ۲۴ ساعته دارد؛ «به یاد سپاری» فقط روی گوشی است (سرور هم همین را از User-Agent بررسی می‌کند).
+// نسخهٔ دسکتاپ همیشه نشست ۲۴ ساعته دارد؛ «به یاد سپاری» فقط روی دستگاه موبایل است (سرور هم همین را از User-Agent بررسی می‌کند).
 const isMobileDevice = () =>
-  /Android.+Mobile|iPhone|iPod|Windows Phone|IEMobile|Opera Mini|BlackBerry|\bMobile\b/i.test(
+  /Android|iPhone|iPod|Windows Phone|IEMobile|Opera Mini|BlackBerry|\bMobile\b/i.test(
     navigator.userAgent,
   );
 
