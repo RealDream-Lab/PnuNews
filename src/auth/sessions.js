@@ -7,10 +7,10 @@ export const REMEMBER_TTL_SECONDS = 10 * 365 * 24 * 60 * 60;
 export const REMEMBER_RENEW_AFTER_SECONDS = 24 * 60 * 60;
 export const PENDING_TTL_SECONDS = 10 * 60;
 
-// موبایل = تلفن همراه شخصی. تشخیص سمت سرور است تا نسخهٔ دسکتاپ هرگز نشست ماندگار نگیرد، حتی اگر کلاینت چیز دیگری بگوید.
-// (iPad که خود را «Macintosh» معرفی می‌کند دسکتاپ حساب می‌شود.)
+// Android and mobile user agents may omit the Mobile token (notably some WebViews); the server is authoritative for the persistent-session option.
+// An iPad that identifies itself as Macintosh is still treated as desktop.
 export function isMobileUserAgent(userAgent = '') {
-  return /Android.+Mobile|iPhone|iPod|Windows Phone|IEMobile|Opera Mini|BlackBerry|\bMobile\b/i.test(String(userAgent));
+  return /Android|iPhone|iPod|Windows Phone|IEMobile|Opera Mini|BlackBerry|\bMobile\b/i.test(String(userAgent));
 }
 
 export function cookieName(kind, nodeEnv = process.env.NODE_ENV) {
