@@ -101,6 +101,15 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 /* ---------- Feed & cards ---------- */
 .news-feed{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
 .news-card{position:relative;min-width:0;overflow:hidden;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);cursor:pointer;transition:border-color .12s ease}
+.ad-card{position:relative;min-width:0;overflow:hidden;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);transition:border-color .12s ease}
+.ad-card.no-cover::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--amber);pointer-events:none;z-index:2}
+.ad-cover-wrap{position:relative}
+.ad-card .card-content{gap:.35rem}
+.ad-card h2{font-size:1.1rem;line-height:1.7;margin:0;font-weight:700;display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ad-card.no-cover h2{font-size:1.2rem;padding-top:.2rem}
+.ad-label{display:inline-flex;align-items:center;padding:.02rem .5rem;border-radius:999px;background:var(--amber-soft);color:var(--amber);font-size:.72rem;font-weight:700}
+.card-meta-overlay .ad-label{background:rgba(255,255,255,.22);color:#fff}
+@media(hover:hover){.ad-card:hover{border-color:var(--amber)}}
 .news-card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;z-index:2;background:transparent;pointer-events:none}
 .news-card.no-cover::before{background:var(--primary)}
 .news-card.no-cover[data-scope="province"]::before{background:var(--teal)}

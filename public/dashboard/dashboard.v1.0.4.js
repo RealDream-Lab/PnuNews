@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.3.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.4.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -31,6 +31,8 @@ const state = {
   units: { items: [], users: [], open: new Set(), editing: null, seeded: false },
   categoryAdmin: { items: [], editing: null },
   domainAdmin: { items: [], editing: null },
+  advertisements: { items: [], editing: null, regions: [], coverFile: null, coverUrl: null },
+  adDates: { ad_starts_at: null, ad_ends_at: null },
   uploads: { cover: [], images: [], files: [] },
   uploadSeq: 0,
 };
@@ -479,6 +481,7 @@ function roleLabel(role, domainName = "") {
       country_admin: "روابط عمومی سازمان مرکزی",
       province_admin: "مدیر ستاد",
       city_admin: "مدیر مجموعه",
+      advertising_manager: "مدیر تبلیغات",
     }[role] || "مدیر"
   );
 }
@@ -509,7 +512,7 @@ function userUnitText() {
   const domain = state.user?.domain_name
     ? ` · حوزه ${state.user.domain_name}`
     : "";
-  if (role === "super_admin" || role === "country_admin")
+  if (role === "super_admin" || role === "country_admin" || role === "advertising_manager")
     return `${roleLabel(role)}${domain}`;
   const region = state.regions.find(
     (item) => Number(item.id) === Number(state.user?.region_id),
@@ -611,11 +614,14 @@ function currentIranJalali() {
 
 function showCalendar(target) {
   state.calendar.target = target;
+  const dateValues = target.startsWith("ad_") ? state.adDates : state.newsDates;
   const selected =
-    displayDateTime(state.newsDates[target]) || currentIranJalali();
+    displayDateTime(dateValues[target]) || currentIranJalali();
   state.calendar = { ...selected, target };
   document.getElementById("jalali-title").textContent =
-    target === "published_at" ? "انتخاب زمان انتشار" : "انتخاب زمان انقضا";
+    target === "published_at" ? "انتخاب زمان انتشار"
+      : target === "expires_at" ? "انتخاب زمان انقضا"
+        : target === "ad_starts_at" ? "زمان شروع تبلیغ" : "زمان پایان تبلیغ";
   document.getElementById("jalali-hour").value = String(
     state.calendar.hour,
   ).padStart(2, "0");
@@ -664,7 +670,7 @@ function renderCalendar() {
 
 function updateDateLabel(field) {
   const input = document.querySelector(`[name="${field}_display"]`);
-  const value = state.newsDates[field];
+  const value = field.startsWith("ad_") ? state.adDates[field] : state.newsDates[field];
   if (!value) {
     input.value = "";
     return;
@@ -698,7 +704,8 @@ function applyCalendarDate() {
   const utcMilliseconds =
     Date.UTC(gregorian.year, gregorian.month - 1, gregorian.day, hour, minute) -
     210 * 60_000;
-  state.newsDates[target] = new Date(utcMilliseconds).toISOString();
+  const dateValues = target.startsWith("ad_") ? state.adDates : state.newsDates;
+  dateValues[target] = new Date(utcMilliseconds).toISOString();
   updateDateLabel(target);
   document.getElementById("jalali-dialog").close();
 }
@@ -924,7 +931,193 @@ function initColleagues() {
   });
 }
 
+function advertisementAllowed() {
+  return ["super_admin", "advertising_manager"].includes(state.user?.role);
+}
+
+function renderAdvertisementTargets(selected = []) {
+  const target = document.getElementById("advertisement-region-options");
+  const chosen = new Set(selected.map(Number));
+  const typeNames = { country: "سازمان مرکزی", province: "ستاد", city: "مجموعه" };
+  target.innerHTML = state.advertisements.regions.map((region) => {
+    const parent = state.advertisements.regions.find((entry) => Number(entry.id) === Number(region.parent_id));
+    const location = parent ? ` · ${parent.name}` : "";
+    const label = `${typeNames[region.type] || "منطقه"}: ${region.name}${location}`;
+    return `<label class="target-chip" data-name="${escapeHtml(faKey(label))}"><input type="checkbox" name="target_region_ids" value="${Number(region.id)}" ${chosen.has(Number(region.id)) ? "checked" : ""}><span>${escapeHtml(label)}</span></label>`;
+  }).join("");
+  updateAdvertisementTargetCount();
+}
+
+function updateAdvertisementTargetCount() {
+  const count = document.querySelectorAll('#advertisement-region-options input:checked').length;
+  const output = document.getElementById("advertisement-target-count");
+  if (output) output.textContent = count ? `${faDigits.format(count)} محدوده انتخاب شده است.` : "حداقل یک محدودهٔ جغرافیایی را انتخاب کنید.";
+}
+
+function advertisementPayload(form) {
+  const fields = new FormData(form);
+  const startsAt = state.adDates.ad_starts_at;
+  const endsAt = state.adDates.ad_ends_at;
+  if (!startsAt || !endsAt) throw new Error("زمان شروع و پایان تبلیغ را انتخاب کنید.");
+  if (new Date(endsAt) <= new Date(startsAt)) throw new Error("زمان پایان باید پس از زمان شروع باشد.");
+  const targetRegionIds = [...form.querySelectorAll('[name="target_region_ids"]:checked')].map((input) => Number(input.value));
+  if (!targetRegionIds.length) throw new Error("حداقل یک محدودهٔ جغرافیایی را انتخاب کنید.");
+  const weight = Number(fields.get("weight"));
+  if (!Number.isInteger(weight) || weight < 1 || weight > 1000) throw new Error("وزن نمایش معتبر نیست.");
+  return {
+    title: String(fields.get("title") || "").trim(),
+    summary: String(fields.get("summary") || "").trim(),
+    advertiser_name: String(fields.get("advertiser_name") || "").trim(),
+    target_url: String(fields.get("target_url") || "").trim(),
+    starts_at: new Date(startsAt).toISOString(),
+    ends_at: new Date(endsAt).toISOString(),
+    weight,
+    active: fields.get("active") === "on",
+    target_region_ids: targetRegionIds,
+  };
+}
+
+function advertisementStatus(item) {
+  const now = Date.now();
+  if (!item.active) return "غیرفعال";
+  if (new Date(item.ends_at).getTime() <= now) return "پایان‌یافته · قابل ویرایش و فعال‌سازی دوباره";
+  if (new Date(item.starts_at).getTime() > now) return "زمان‌بندی‌شده";
+  return "فعال";
+}
+
+function renderAdvertisements() {
+  const list = document.getElementById("advertisement-list");
+  list.innerHTML = state.advertisements.items.length ? state.advertisements.items.map((item) => {
+    const cover = item.cover?.src ? `<img src="${escapeHtml(item.cover.src)}" alt="" class="ad-list-cover">` : '<span class="ad-list-cover ad-cover-placeholder">▣</span>';
+    return `<article class="ad-card">${cover}<div class="ad-card-content"><div class="ad-card-heading"><h2>${escapeHtml(item.title)}</h2><span class="status-badge">${escapeHtml(advertisementStatus(item))}</span></div><p>${escapeHtml(item.summary || "بدون متن کوتاه")}</p><div class="ad-card-meta"><span>تبلیغ‌دهنده: ${escapeHtml(item.advertiser_name || "—")}</span><span>برچسب: تبلیغ</span><span>وزن: ${faDigits.format(item.weight)}</span><span>نمایش: ${faDigits.format(item.impressions)}</span><span>کلیک: ${faDigits.format(item.clicks)}</span></div><div class="ad-card-actions"><button class="button outline" type="button" data-ad-edit="${Number(item.id)}">ویرایش</button><label class="check-row"><input type="checkbox" data-ad-toggle="${Number(item.id)}" ${item.active ? "checked" : ""}>فعال</label></div></div></article>`;
+  }).join("") : '<p class="empty-panel">هنوز تبلیغی ثبت نشده است.</p>';
+}
+
+async function loadAdvertisements() {
+  const list = document.getElementById("advertisement-list");
+  list.innerHTML = '<p class="muted">در حال دریافت تبلیغ‌ها…</p>';
+  try {
+    const data = await api("/api/admin/advertisements");
+    state.advertisements.items = data.items || [];
+    state.advertisements.regions = data.regions || [];
+    renderAdvertisements();
+    renderAdvertisementTargets();
+    return data;
+  } catch (error) {
+    list.innerHTML = `<p class="form-error">${escapeHtml(error.message)}</p>`;
+    throw error;
+  }
+}
+
+function resetAdvertisementForm(item = null) {
+  const form = document.getElementById("advertisement-form");
+  form.reset();
+  document.getElementById("advertisement-error").textContent = "";
+  const image = document.getElementById("advertisement-cover-preview");
+  image.hidden = true;
+  image.removeAttribute("src");
+  state.advertisements.coverFile = null;
+  state.advertisements.editing = item?.id || null;
+  state.adDates.ad_starts_at = item?.starts_at || null;
+  state.adDates.ad_ends_at = item?.ends_at || null;
+  form.elements.id.value = item?.id || "";
+  form.elements.title.value = item?.title || "";
+  form.elements.summary.value = item?.summary || "";
+  form.elements.advertiser_name.value = item?.advertiser_name || "";
+  form.elements.target_url.value = item?.target_url || "";
+  form.elements.weight.value = item?.weight ?? 1;
+  form.elements.active.checked = item ? Boolean(item.active) : true;
+  document.getElementById("advertisement-form-title").textContent = item ? "ویرایش تبلیغ" : "تبلیغ تازه";
+  updateDateLabel("ad_starts_at");
+  updateDateLabel("ad_ends_at");
+  renderAdvertisementTargets(item?.target_region_ids || []);
+  if (item?.cover?.src) {
+    image.src = item.cover.src;
+    image.hidden = false;
+  }
+  list.hidden = true;
+  form.hidden = false;
+  form.scrollIntoView({ block: "start", behavior: "smooth" });
+}
+
+async function editAdvertisement(id) {
+  try {
+    const { item } = await api(`/api/admin/advertisements/${id}`);
+    resetAdvertisementForm(item);
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+async function saveAdvertisement(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const errorNode = document.getElementById("advertisement-error");
+  const submit = form.querySelector('[type="submit"]');
+  errorNode.textContent = "";
+  submit.disabled = true;
+  try {
+    const payload = advertisementPayload(form);
+    const id = Number(form.elements.id.value);
+    const result = await api(id ? `/api/admin/advertisements/${id}` : "/api/admin/advertisements", {
+      method: id ? "PATCH" : "POST", body: payload,
+    });
+    const savedId = Number(result.item?.id || id);
+    form.elements.id.value = savedId || "";
+    state.advertisements.editing = savedId || null;
+    if (state.advertisements.coverFile && savedId) {
+      const upload = new FormData();
+      upload.append("cover", state.advertisements.coverFile);
+      await api(`/api/admin/advertisements/${savedId}/cover`, { method: "POST", formData: upload });
+    }
+    showToast("تبلیغ ذخیره شد.");
+    form.hidden = true;
+    document.getElementById("advertisement-list").hidden = false;
+    await loadAdvertisements();
+  } catch (error) {
+    errorNode.textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+async function toggleAdvertisement(input) {
+  const item = state.advertisements.items.find((entry) => Number(entry.id) === Number(input.dataset.adToggle));
+  if (!item) return;
+  input.disabled = true;
+  try {
+    const { item: saved } = await api(`/api/admin/advertisements/${item.id}`, {
+      method: "PATCH",
+      body: {
+        title: item.title, summary: item.summary, advertiser_name: item.advertiser_name,
+        target_url: item.target_url, starts_at: item.starts_at, ends_at: item.ends_at,
+        weight: item.weight, active: input.checked, target_region_ids: item.target_region_ids,
+      },
+    });
+    Object.assign(item, saved);
+    renderAdvertisements();
+  } catch (error) {
+    input.checked = !input.checked;
+    showToast(error.message);
+  } finally {
+    input.disabled = false;
+  }
+}
+
+async function loadAdvertisementDashboard() {
+  try {
+    const data = await loadAdvertisements();
+    const items = data.items || [];
+    const totals = items.reduce((sum, item) => ({ impressions: sum.impressions + Number(item.impressions || 0), clicks: sum.clicks + Number(item.clicks || 0) }), { impressions: 0, clicks: 0 });
+    document.getElementById("advertisement-dashboard").innerHTML = [
+      ["نمایش", totals.impressions], ["کلیک", totals.clicks],
+    ].map(([label, value]) => `<article class="stat-card"><span>${label}</span><strong>${faDigits.format(value)}</strong></article>`).join("");
+  } catch {}
+}
+
 function goToView(view) {
+  if (state.user?.role === "advertising_manager" && !["dashboard", "advertisements"].includes(view)) view = "dashboard";
+  if (view === "advertisements" && !advertisementAllowed()) view = "dashboard";
   // «مراکز و واحدها» and «مدیریت کاربران» are one page now.
   if (view === "regions") view = "users";
   // The reader accounts are the main admin's alone.
@@ -945,7 +1138,9 @@ function goToView(view) {
     mobile &&
     !view.startsWith("mobile-") &&
     view !== "profile" &&
-    view !== "editor"
+    view !== "editor" &&
+    view !== "advertisements" &&
+    !(state.user?.role === "advertising_manager" && view === "dashboard")
       ? "mobile-compose"
       : view;
   document.querySelectorAll(".admin-view").forEach((panel) => {
@@ -965,7 +1160,11 @@ function goToView(view) {
       button.classList.toggle("active", button.dataset.view === actualView),
     );
   state.activeView = actualView;
-  if (actualView === "dashboard") loadDashboard();
+  if (actualView === "dashboard") {
+    if (state.user?.role === "advertising_manager") loadAdvertisementDashboard();
+    else loadDashboard();
+  }
+  else if (actualView === "advertisements") loadAdvertisements().catch(() => {});
   else if (actualView === "news") loadNewsList(1);
   else if (actualView === "users") loadStructure();
   else if (actualView === "categories") loadCategories();
@@ -1000,6 +1199,21 @@ async function loadAdmin() {
 }
 
 async function prepareWorkspace() {
+  if (state.user.role === "advertising_manager") {
+    document.querySelectorAll("[data-manager-only]").forEach((element) => { element.hidden = false; });
+    document.querySelectorAll("[data-manager-hidden]").forEach((element) => { element.hidden = true; });
+    setScopeBanner();
+    document.querySelectorAll("[data-show-roles]").forEach((element) => {
+      element.hidden = !element.dataset.showRoles.split(",").includes(state.user.role);
+    });
+    if (matchMedia("(max-width: 767px)").matches) {
+      document.getElementById("mobile-nav").hidden = false;
+    }
+    goToView("dashboard");
+    return;
+  }
+  document.querySelectorAll("[data-manager-only]").forEach((element) => { element.hidden = true; });
+  document.querySelectorAll("[data-manager-hidden]").forEach((element) => { element.hidden = false; });
   const [regions, categories] = await Promise.all([
     api("/api/admin/regions"),
     api("/api/admin/categories"),
@@ -2548,6 +2762,8 @@ function creatableRoles(unit) {
       (unit.type !== "city" || (parent?.active_admins ?? 0) > 0)) ||
     (actor === "country_admin" && unit.type === "province") ||
     (actor === "province_admin" && unit.type === "city");
+  if (actor === "super_admin" && unit.type === "country")
+    roles.push("advertising_manager");
   if (mayAddAdmin && unit.active_admins === 0)
     roles.push(UNIT_ADMIN_BY_TYPE[unit.type]);
   if (actor !== "super_admin" && unit.id === Number(state.user.region_id))
@@ -2861,7 +3077,9 @@ function userRow(user, unit) {
     : ' <span class="status-badge draft">غیرفعال</span>';
   const actions = mine
     ? '<span class="muted">حساب شما</span>'
-    : `<button class="mini-button" type="button" data-user-action="rename" data-user-id="${id}" data-user-name="${name}" data-username="${username}">تغییر نام کاربری</button>` +
+    : user.role === "advertising_manager" && state.user?.role !== "super_admin"
+      ? '<span class="muted">مدیریت این نقش فقط با مدیر ارشد است</span>'
+      : `<button class="mini-button" type="button" data-user-action="rename" data-user-id="${id}" data-user-name="${name}" data-username="${username}">تغییر نام کاربری</button>` +
       `<button class="mini-button" type="button" data-user-action="reset-password" data-user-id="${id}" data-user-name="${name}" data-username="${username}" data-unit-name="${escapeHtml(unit.name)}" data-unit-type="${unit.type}">${admin ? "ریست فوری رمز" : "بازنشانی گذرواژه"}</button>` +
       `<button class="mini-button" type="button" data-user-action="reset-2fa" data-user-id="${id}">بازنشانی ۲مرحله‌ای</button>` +
       `<button class="mini-button" type="button" data-user-action="${user.is_active ? "deactivate" : "activate"}" data-user-id="${id}" data-user-name="${name}" data-username="${username}">${user.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}</button>` +
@@ -4675,6 +4893,63 @@ function closeMessage(event) {
 
 function bindEvents() {
   document.getElementById("login-form").addEventListener("submit", onLogin);
+  document.getElementById("advertisement-form").addEventListener("submit", saveAdvertisement);
+  document.getElementById("advertisement-list").addEventListener("click", (event) => {
+    const edit = event.target.closest("[data-ad-edit]");
+    if (edit) editAdvertisement(Number(edit.dataset.adEdit));
+  });
+  document.getElementById("advertisement-list").addEventListener("change", (event) => {
+    const toggle = event.target.closest("[data-ad-toggle]");
+    if (toggle) toggleAdvertisement(toggle);
+  });
+  document.getElementById("advertisement-region-options").addEventListener("change", updateAdvertisementTargetCount);
+  document.getElementById("advertisement-targets").addEventListener("input", (event) => {
+    if (!event.target.matches("[data-ad-target-search]")) return;
+    const query = faKey(event.target.value);
+    document.querySelectorAll("#advertisement-region-options .target-chip").forEach((chip) => {
+      chip.hidden = Boolean(query) && !chip.dataset.name.includes(query);
+    });
+  });
+  document.getElementById("advertisement-view").addEventListener("click", (event) => {
+    if (event.target.closest('[data-action="new-advertisement"]')) resetAdvertisementForm();
+    if (event.target.closest('[data-action="cancel-advertisement"]')) {
+      document.getElementById("advertisement-form").hidden = true;
+      document.getElementById("advertisement-list").hidden = false;
+    }
+    const toggle = event.target.closest("[data-ad-target-toggle]");
+    if (toggle) {
+      const checked = toggle.dataset.adTargetToggle === "all";
+      document.querySelectorAll("#advertisement-region-options .target-chip:not([hidden]) input").forEach((input) => { input.checked = checked; });
+      updateAdvertisementTargetCount();
+    }
+  });
+  document.getElementById("advertisement-cover").addEventListener("change", async (event) => {
+    const original = event.target.files?.[0];
+    const image = document.getElementById("advertisement-cover-preview");
+    state.advertisements.coverFile = null;
+    if (!original) return;
+    if (!original.type.startsWith("image/")) {
+      event.target.value = "";
+      showToast("فقط فایل تصویر پذیرفته می‌شود.");
+      return;
+    }
+    const ticket = (state.advertisements.coverTicket || 0) + 1;
+    state.advertisements.coverTicket = ticket;
+    try {
+      const prepared = await prepareQuickCover(original);
+      if (ticket !== state.advertisements.coverTicket) return;
+      state.advertisements.coverFile = prepared;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (ticket !== state.advertisements.coverTicket) return;
+        image.src = String(reader.result);
+        image.hidden = false;
+      };
+      reader.readAsDataURL(prepared);
+    } catch {
+      showToast("آماده‌سازی تصویر ممکن نشد.");
+    }
+  });
   document.getElementById("totp-form").addEventListener("submit", onTotp);
   document
     .getElementById("password-form")

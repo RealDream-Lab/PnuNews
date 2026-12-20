@@ -3,6 +3,7 @@ import { brandNameOutput } from './lib/brand-output.js';
 import { resolveNowPlayingUrl } from './lib/nowplaying.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createAdminRouter } from './routes/admin.js';
+import { createAdvertisementAdminRouter, createAdvertisementPublicRouter } from './routes/advertisements.js';
 import { createMediaRouter } from './routes/media.js';
 import { createPublicRouter } from './routes/public.js';
 import { createPushRouter } from './routes/push.js';
@@ -24,7 +25,8 @@ export function contentSecurityPolicy(publicUrl, connectOrigins = []) {
 function csrfGuard(request, response, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return next();
   const multipartUpload = request.method === 'POST' &&
-    /^\/api\/admin\/news\/\d+\/attachments$/.test(request.path) &&
+    (/^\/api\/admin\/news\/\d+\/attachments$/.test(request.path) ||
+      /^\/api\/admin\/advertisements\/\d+\/cover$/.test(request.path)) &&
     request.is('multipart/form-data');
   if (!request.is('application/json') && !multipartUpload) {
     return response.status(415).json({ error: 'درخواست باید از نوع JSON باشد.' });
@@ -97,6 +99,8 @@ export function createApp({ pool, config, clock = Date.now, fetchImpl = fetch, s
   // SMS login codes of the reader accounts (ippanel) and the budget that guards them.
   const ippanel = createIppanelClient({ ...(config.ippanel ?? {}), fetchImpl });
   const smsBudget = createSmsBudget({ pool, ippanel, clock });
+  app.use('/api/admin/advertisements', createAdvertisementAdminRouter({ pool, config, clock, uploadRoot: config.uploadDir }));
+  app.use(createAdvertisementPublicRouter({ pool, config, clock }));
   app.use('/api/admin', createAdminRouter({ pool, config, clock, uploadRoot: config.uploadDir, portalImporter, fetchImpl, smsBudget }));
   app.use('/api/reader', createReaderRouter({ pool, config, clock, ippanel, smsBudget }));
   app.use('/api/public/push', createPushRouter({ pool, config, clock }));
