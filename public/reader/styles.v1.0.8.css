@@ -108,11 +108,11 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 .ad-card-foot{justify-content:flex-start;margin-top:auto;padding-top:.55rem}
 .ad-stat{display:inline-flex;align-items:center;gap:.25rem;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ad-stat .icon{width:15px;height:15px}
-.ad-overlay-title{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+
 .ad-card h2{font-size:1.1rem;line-height:1.7;margin:0;font-weight:700;display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .ad-card.no-cover h2{font-size:1.2rem;padding-top:.2rem}
 .ad-label{display:inline-flex;align-items:center;padding:.02rem .5rem;border-radius:999px;background:var(--amber-soft);color:var(--amber);font-size:.72rem;font-weight:700}
-.card-meta-overlay .ad-label{background:rgba(255,255,255,.22);color:#fff}
+.card-meta-overlay .ad-label{background:rgba(255,255,255,.22);color:#fff;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 @media(hover:hover){.ad-card:hover{border-color:var(--amber)}}
 .news-card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;z-index:2;background:transparent;pointer-events:none}
 .news-card.no-cover::before{background:var(--primary)}

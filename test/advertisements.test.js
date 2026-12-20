@@ -14,7 +14,7 @@ const REGIONS = [
   { id: 100, parent_id: 10, type: 'city', name: 'شهر', sort_order: 1 },
 ];
 const CAMPAIGN = {
-  id: 5, title: 'خدمات', summary: 'متن کوتاه', advertiser_name: 'شرکت محرمانه', target_url: 'https://advertiser.example/path',
+  id: 5, title: 'خدمات', public_label: 'پیشنهاد ویژه', summary: 'متن کوتاه', advertiser_name: 'شرکت محرمانه', target_url: 'https://advertiser.example/path',
   starts_at: new Date('2026-12-19T20:30:00.000Z'), ends_at: new Date('2026-12-31T20:30:00.000Z'), weight: 4,
   active: 1, cover_stored_name: null, cover_width: null, cover_height: null, cover_dominant_color: null,
   impressions: 3, clicks: 2, created_at: new Date('2026-12-19T10:00:00.000Z'), updated_at: new Date('2026-12-19T10:00:00.000Z'),
@@ -106,12 +106,12 @@ test('admin contract returns advertiser identity only to authorized admins and a
       const scoped = await scopedResponse.json();
       assert.deepEqual(scoped.regions.map((region) => region.id), [1, 10]);
       const body = {
-        advertiser_name: 'نام', target_url: '/n/1',
+        public_label: '', advertiser_name: 'نام', target_url: '/n/1',
         starts_at: '2026-12-20T00:00:00Z', ends_at: '2026-12-31T00:00:00Z', weight: 1, active: true, target_region_ids: [10],
       };
       const created = await fetch(`${managerBase}/api/admin/advertisements`, { method: 'POST', headers: { cookie: 'pnu_session=test-token', 'content-type': 'application/json' }, body: JSON.stringify(body) });
       assert.equal(created.status, 201);
-      assert.ok(managerPool.log.some((entry) => entry.sql?.includes('INSERT INTO advertisements') && entry.params?.[0] === '' && entry.params?.[1] === ''));
+      assert.ok(managerPool.log.some((entry) => entry.sql?.includes('INSERT INTO advertisements') && entry.params?.[0] === '' && entry.params?.[1] === '' && entry.params?.[2] === ''));
       const cityTarget = await fetch(`${managerBase}/api/admin/advertisements`, { method: 'POST', headers: { cookie: 'pnu_session=test-token', 'content-type': 'application/json' }, body: JSON.stringify({ ...body, target_region_ids: [100] }) });
       assert.equal(cityTarget.status, 400);
     });
@@ -163,6 +163,7 @@ test('public ads are independent campaign records, omit advertiser names and exp
     const body = await response.json();
     assert.deepEqual(body.items.map((item) => item.id), [5]);
     assert.equal(body.items[0].weight, 4);
+    assert.equal(body.items[0].public_label, 'پیشنهاد ویژه');
     assert.equal(body.items[0].impressions, 3);
     assert.equal(body.items[0].clicks, 2);
     assert.equal(body.items[0].ends_at, CAMPAIGN.ends_at.toISOString());

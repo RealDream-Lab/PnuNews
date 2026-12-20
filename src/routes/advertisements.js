@@ -12,7 +12,7 @@ import { createRateLimiter } from '../lib/ratelimit.js';
 
 const MAX_WEIGHT = 1000;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
-const CAMPAIGN_FIELDS = new Set(['title', 'summary', 'advertiser_name', 'target_url', 'starts_at', 'ends_at', 'weight', 'active', 'target_region_ids']);
+const CAMPAIGN_FIELDS = new Set(['title', 'public_label', 'summary', 'advertiser_name', 'target_url', 'starts_at', 'ends_at', 'weight', 'active', 'target_region_ids']);
 const IMAGE_WIDTHS = [400, 800, 1280];
 
 function idValue(value) {
@@ -79,6 +79,7 @@ function safeCampaign(row, targetRegionIds) {
   return {
     id: Number(row.id),
     title: row.title,
+    public_label: row.public_label,
     summary: row.summary,
     advertiser_name: row.advertiser_name,
     target_url: row.target_url,
@@ -104,8 +105,9 @@ function checkRole(user, response) {
 function validateFields(input, existing, publicUrl) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length === 0) throw validationError('اطلاعات کمپین معتبر نیست.');
   for (const key of Object.keys(input)) if (!CAMPAIGN_FIELDS.has(key)) throw validationError('یکی از فیلدهای کمپین معتبر نیست.');
-  const value = { title: '', summary: '', ...existing, ...input };
+  const value = { title: '', public_label: 'تبلیغ', summary: '', ...existing, ...input };
   if (typeof value.title !== 'string' || value.title.trim().length > 240) throw validationError('عنوان تبلیغ نباید بیش از ۲۴۰ نویسه باشد.');
+  if (typeof value.public_label !== 'string' || value.public_label.trim().length > 120) throw validationError('برچسب عمومی نباید بیش از ۱۲۰ نویسه باشد.');
   if (typeof value.summary !== 'string' || value.summary.length > 300) throw validationError('متن کوتاه تبلیغ نباید بیش از ۳۰۰ نویسه باشد.');
   if (typeof value.advertiser_name !== 'string' || !value.advertiser_name.trim() || value.advertiser_name.trim().length > 160) throw validationError('نام تبلیغ‌دهنده باید بین ۱ تا ۱۶۰ نویسه باشد.');
   const targetUrl = normalizeAdvertisementUrl(value.target_url, publicUrl);
@@ -120,7 +122,7 @@ function validateFields(input, existing, publicUrl) {
   const ids = targetRegionIds.map(idValue);
   if (ids.some((id) => !id) || new Set(ids).size !== ids.length) throw validationError('فهرست مناطق هدف معتبر نیست.');
   return {
-    title: value.title.trim(), summary: value.summary.trim(), advertiser_name: value.advertiser_name.trim(),
+    title: value.title.trim(), public_label: value.public_label.trim(), summary: value.summary.trim(), advertiser_name: value.advertiser_name.trim(),
     target_url: targetUrl, starts_at: startsAt, ends_at: endsAt, weight: value.weight, active: value.active,
     target_region_ids: ids,
   };
@@ -186,9 +188,9 @@ export function createAdvertisementAdminRouter({ pool, config, clock = Date.now,
       connection = await pool.getConnection();
       await connection.beginTransaction();
       const [result] = await connection.execute(
-        `INSERT INTO advertisements (title, summary, advertiser_name, target_url, starts_at, ends_at, weight, active, created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [campaign.title, campaign.summary, campaign.advertiser_name, campaign.target_url, campaign.starts_at, campaign.ends_at, campaign.weight, campaign.active ? 1 : 0, request.user.id, request.user.id],
+        `INSERT INTO advertisements (title, public_label, summary, advertiser_name, target_url, starts_at, ends_at, weight, active, created_by, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [campaign.title, campaign.public_label, campaign.summary, campaign.advertiser_name, campaign.target_url, campaign.starts_at, campaign.ends_at, campaign.weight, campaign.active ? 1 : 0, request.user.id, request.user.id],
       );
       const id = Number(result.insertId);
       for (const regionId of campaign.target_region_ids) await connection.execute('INSERT INTO advertisement_targets (advertisement_id, region_id) VALUES (?, ?)', [id, regionId]);
@@ -237,8 +239,8 @@ export function createAdvertisementAdminRouter({ pool, config, clock = Date.now,
         return response.status(400).json({ error: 'مناطق هدف با سطح دسترسی شما سازگار نیستند.' });
       }
       await connection.execute(
-        `UPDATE advertisements SET title = ?, summary = ?, advertiser_name = ?, target_url = ?, starts_at = ?, ends_at = ?, weight = ?, active = ?, updated_by = ? WHERE id = ?`,
-        [campaign.title, campaign.summary, campaign.advertiser_name, campaign.target_url, campaign.starts_at, campaign.ends_at, campaign.weight, campaign.active ? 1 : 0, request.user.id, id],
+        `UPDATE advertisements SET title = ?, public_label = ?, summary = ?, advertiser_name = ?, target_url = ?, starts_at = ?, ends_at = ?, weight = ?, active = ?, updated_by = ? WHERE id = ?`,
+        [campaign.title, campaign.public_label, campaign.summary, campaign.advertiser_name, campaign.target_url, campaign.starts_at, campaign.ends_at, campaign.weight, campaign.active ? 1 : 0, request.user.id, id],
       );
       await connection.execute('DELETE FROM advertisement_targets WHERE advertisement_id = ?', [id]);
       for (const regionId of campaign.target_region_ids) await connection.execute('INSERT INTO advertisement_targets (advertisement_id, region_id) VALUES (?, ?)', [id, regionId]);
@@ -345,7 +347,7 @@ export function createAdvertisementPublicRouter({ pool, config, clock = Date.now
       const scope = await cityScope(pool, cityId);
       if (!scope) return response.status(400).json({ error: 'مرکز انتخاب‌شده معتبر نیست.' });
       const [rows] = await pool.query(
-        `SELECT DISTINCT a.id, a.title, a.summary, a.target_url, a.ends_at, a.weight, a.impressions, a.clicks, a.cover_stored_name,
+        `SELECT DISTINCT a.id, a.title, a.public_label, a.summary, a.target_url, a.ends_at, a.weight, a.impressions, a.clicks, a.cover_stored_name,
                 a.cover_width, a.cover_height, a.cover_dominant_color
          FROM advertisements a JOIN advertisement_targets t ON t.advertisement_id = a.id
          WHERE a.active = 1 AND a.starts_at <= UTC_TIMESTAMP() AND a.ends_at > UTC_TIMESTAMP()
@@ -357,7 +359,7 @@ export function createAdvertisementPublicRouter({ pool, config, clock = Date.now
         [scope, sessionHash, sessionHash],
       );
       const items = weightedOrder(rows).map((row) => ({
-        id: Number(row.id), title: row.title, summary: row.summary, target_url: row.target_url,
+        id: Number(row.id), title: row.title, public_label: row.public_label, summary: row.summary, target_url: row.target_url,
         ends_at: serializeDate(row.ends_at), weight: Number(row.weight), impressions: Number(row.impressions), clicks: Number(row.clicks),
         cover: coverView(row.cover_stored_name, row.cover_width, row.cover_height, row.cover_dominant_color),
         click_url: `/api/public/ads/${Number(row.id)}/click`,

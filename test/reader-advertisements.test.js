@@ -33,15 +33,17 @@ test('ads are inserted after randomized 4–7 organic news cards and are not new
   assert.match(script, /const entry = \{ id: item\.id, node, item, sig: itemSignature\(item\), advertisement: null, adNode: null \}/);
 });
 
-test('ad cards omit blank titles and translucent title strips, show campaign stats, and preserve safe links', () => {
+test('ad cards show editable public labels in the optional cover strip, keep title above summary, and place stats with cover views', () => {
   const markup = between('function advertisementMarkup', 'function createAdvertisementNode');
-  assert.match(markup, /<span class="card-kicker ad-label">تبلیغ<\/span>/);
-  assert.match(markup, /const title = String\(item\.title \?\? ''\)\.trim\(\)/);
-  assert.match(markup, /cover && title[\s\S]*?card-meta-overlay/);
-  assert.match(markup, /const heading = title && !\(cover && title\)/);
-  assert.match(markup, /item\.summary \? `<p class="card-summary">/);
-  assert.match(markup, /item\.impressions/);
-  assert.match(markup, /item\.clicks/);
+  assert.match(markup, /const publicLabel = String\(item\.public_label \?\? ''\)\.trim\(\)/);
+  assert.match(markup, /const overlay = publicLabel[\s\S]*?card-meta-overlay/);
+  assert.match(markup, /const cardMeta = !cover && badge \?/);
+  assert.match(markup, /const badge = publicLabel \? `<span class="card-kicker ad-label">\$\{faEscape\(publicLabel\)\}<\/span>` : ''/);
+  assert.match(markup, /const heading = title \? `<h2>\$\{faEscape\(title\)\}<\/h2>` : ''/);
+  assert.match(markup, /card-content">\$\{cardMeta\}\$\{heading\}\$\{summary\}/);
+  assert.match(markup, /const stats = `<span class="card-views ad-card-views"/);
+  assert.match(markup, /card-cover-frame[\s\S]*?\$\{stats\}\$\{overlay\}/);
+  assert.match(markup, /const footerStats = cover \? '' : `<div class="card-foot ad-card-foot">\$\{stats\}<\/div>`/);
   assert.match(markup, /#icon-eye/);
   assert.match(markup, /#icon-click/);
   assert.match(shell, /<symbol id="icon-click"/);
@@ -71,4 +73,5 @@ test('recycled news cards retain their associated ad without adding it to feed n
   assert.match(script, /Date\.parse\(advertisement\.ends_at\) > Date\.now\(\)/);
   assert.match(styles, /\.ad-card\{/);
   assert.match(styles, /\.ad-label\{/);
+  assert.match(styles, /\.card-cover-frame \.card-views\{position:absolute;inset-block-start:\.5rem;inset-inline-start:\.5rem/);
 });

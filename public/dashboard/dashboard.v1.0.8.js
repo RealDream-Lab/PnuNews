@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.7.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.8.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -1013,6 +1013,7 @@ function advertisementPayload(form) {
   if (!Number.isInteger(weight) || weight < 1 || weight > 1000) throw new Error("وزن نمایش معتبر نیست.");
   return {
     title: String(fields.get("title") || "").trim(),
+    public_label: String(fields.get("public_label") || "").trim(),
     summary: String(fields.get("summary") || "").trim(),
     advertiser_name: String(fields.get("advertiser_name") || "").trim(),
     target_url: String(fields.get("target_url") || "").trim(),
@@ -1038,7 +1039,7 @@ function renderAdvertisements() {
     const cover = item.cover?.src ? `<img src="${escapeHtml(item.cover.src)}" alt="" class="ad-list-cover">` : '<span class="ad-list-cover ad-cover-placeholder">▣</span>';
     const title = item.title ? `<h2>${escapeHtml(item.title)}</h2>` : "";
     const summary = item.summary ? `<p>${escapeHtml(item.summary)}</p>` : "";
-    return `<article class="ad-card">${cover}<div class="ad-card-content"><div class="ad-card-heading">${title}<span class="status-badge">${escapeHtml(advertisementStatus(item))}</span></div>${summary}<div class="ad-card-meta"><span>تبلیغ‌دهنده: ${escapeHtml(item.advertiser_name || "—")}</span><span>برچسب: تبلیغ</span><span>وزن: ${faDigits.format(item.weight)}</span><span>نمایش: ${faDigits.format(item.impressions)}</span><span>کلیک: ${faDigits.format(item.clicks)}</span></div><div class="ad-card-actions"><button class="button outline" type="button" data-ad-edit="${Number(item.id)}">ویرایش</button><label class="check-row"><input type="checkbox" data-ad-toggle="${Number(item.id)}" ${item.active ? "checked" : ""}>فعال</label></div></div></article>`;
+    return `<article class="ad-card">${cover}<div class="ad-card-content"><div class="ad-card-heading">${title}<span class="status-badge">${escapeHtml(advertisementStatus(item))}</span></div>${summary}<div class="ad-card-meta"><span>تبلیغ‌دهنده: ${escapeHtml(item.advertiser_name || "—")}</span><span>برچسب: ${escapeHtml(item.public_label || "—")}</span><span>وزن: ${faDigits.format(item.weight)}</span><span>نمایش: ${faDigits.format(item.impressions)}</span><span>کلیک: ${faDigits.format(item.clicks)}</span></div><div class="ad-card-actions"><button class="button outline" type="button" data-ad-edit="${Number(item.id)}">ویرایش</button><label class="check-row"><input type="checkbox" data-ad-toggle="${Number(item.id)}" ${item.active ? "checked" : ""}>فعال</label></div></div></article>`;
   }).join("") : '<p class="empty-panel">هنوز تبلیغی ثبت نشده است.</p>';
 }
 
@@ -1072,6 +1073,7 @@ function resetAdvertisementForm(item = null) {
   state.adDates.ad_ends_at = advertisementDateAnchor(item?.ends_at, true);
   form.elements.id.value = item?.id || "";
   form.elements.title.value = item?.title || "";
+  form.elements.public_label.value = item?.public_label ?? "تبلیغ";
   form.elements.summary.value = item?.summary || "";
   form.elements.advertiser_name.value = item?.advertiser_name || "";
   form.elements.target_url.value = item?.target_url || "";
@@ -1139,7 +1141,7 @@ async function toggleAdvertisement(input) {
     const { item: saved } = await api(`/api/admin/advertisements/${item.id}`, {
       method: "PATCH",
       body: {
-        title: item.title, summary: item.summary, advertiser_name: item.advertiser_name,
+        title: item.title, public_label: item.public_label ?? "تبلیغ", summary: item.summary, advertiser_name: item.advertiser_name,
         target_url: item.target_url, starts_at: item.starts_at, ends_at: item.ends_at,
         weight: item.weight, active: input.checked, target_region_ids: item.target_region_ids,
       },
