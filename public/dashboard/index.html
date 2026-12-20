@@ -31,8 +31,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="مدیریت خبرها" />
     <meta name="application-name" content="مدیریت خبرها" />
-    <link rel="stylesheet" href="/dashboard/styles.v1.0.8.css" />
-    <script src="/shared/theme.v1.0.8.js"></script>
+    <link rel="stylesheet" href="/dashboard/styles.v1.0.9.css" />
+    <script src="/shared/theme.v1.0.9.js"></script>
     <title>مدیریت خبرها — اخبار پیام‌نور</title>
   </head>
   <body>
@@ -393,30 +393,37 @@
               </div>
               <input type="hidden" name="id">
               <div class="ad-form-grid">
-                <label>عنوان تبلیغ (اختیاری)<input name="title" maxlength="240"></label>
-                <label>برچسب عمومی (اختیاری)<input name="public_label" maxlength="120" value="تبلیغ"><small>روی نوار تصویر نمایش داده می‌شود؛ اگر خالی باشد، نوار هم نمایش داده نمی‌شود.</small></label>
-                <label>نام تبلیغ‌دهنده<input name="advertiser_name" maxlength="160" required></label>
-                <label class="ad-span-2">متن توضیحی (اختیاری)<textarea name="summary" rows="3" maxlength="300"></textarea></label>
-                <label class="ad-span-2">نشانی مقصد<input name="target_url" type="text" dir="ltr" maxlength="2048" placeholder="https:// یا /مسیر-داخلی" required><small>پیوند داخلی در همان زبانه و پیوند بیرونی در زبانهٔ تازهٔ خواننده باز می‌شود.</small></label>
-                <label>تاریخ شروع نمایش<button class="date-picker-button" type="button" data-jalali-for="ad_starts_at">انتخاب تاریخ</button><input name="ad_starts_at_display" readonly aria-label="تاریخ شروع تبلیغ" required></label>
-                <label>تاریخ پایان نمایش<button class="date-picker-button" type="button" data-jalali-for="ad_ends_at">انتخاب تاریخ</button><input name="ad_ends_at_display" readonly aria-label="تاریخ پایان تبلیغ" required></label>
-                <label>وزن نمایش<input name="weight" type="number" min="1" max="1000" step="1" value="1" inputmode="numeric" required><small>وزن بالاتر، سهم بیشتری از نوبت‌های نمایش می‌گیرد؛ مثلا وزن ۲ حدود دو برابر وزن ۱ شانس نمایش دارد.</small></label>
-                <label class="check-row ad-active"><input name="active" type="checkbox" checked>فعال باشد</label>
+                <div class="ad-identity-row ad-span-2">
+                  <label>عنوان تبلیغ<input name="title" maxlength="240" required></label>
+                  <label>برچسب عمومی (اختیاری)<input name="public_label" maxlength="120" value="تبلیغ"><small>روی نوار تصویر نمایش داده می‌شود؛ اگر خالی باشد، نوار هم نمایش داده نمی‌شود.</small></label>
+                  <label>نام تبلیغ‌دهنده<input name="advertiser_name" maxlength="160" required></label>
+                </div>
+                <label>متن توضیحی (اختیاری)<textarea name="summary" rows="3" maxlength="300"></textarea></label>
+                <label>نشانی مقصد<input name="target_url" type="text" dir="ltr" maxlength="2048" placeholder="https:// یا /مسیر-داخلی" required><small>پیوند داخلی در همان زبانه و پیوند بیرونی در زبانهٔ تازهٔ خواننده باز می‌شود.</small></label>
+                <div class="ad-schedule-row ad-span-2">
+                  <label>تاریخ شروع نمایش<button class="date-picker-button" type="button" data-jalali-for="ad_starts_at">انتخاب تاریخ</button><input name="ad_starts_at_display" readonly aria-label="تاریخ شروع تبلیغ" required></label>
+                  <label>تاریخ پایان نمایش<button class="date-picker-button" type="button" data-jalali-for="ad_ends_at">انتخاب تاریخ</button><input name="ad_ends_at_display" readonly aria-label="تاریخ پایان تبلیغ" required></label>
+                  <label>وزن نمایش<input name="weight" type="number" min="1" max="1000" step="1" value="1" inputmode="numeric" required><small>وزن بالاتر، سهم بیشتری از نمایش می‌گیرد؛ مثلا وزن ۲ تقریبا دو برابر وزن ۱ نمایش می‌گیرد.</small></label>
+                  <label class="check-row ad-active"><input name="active" type="checkbox" checked>فعال باشد</label>
+                </div>
                 <fieldset id="advertisement-targets" class="ad-target-picker ad-span-2">
                   <legend>محدودهٔ جغرافیایی نمایش</legend>
                   <div id="advertisement-region-options"></div>
                   <p id="advertisement-target-count" class="muted" aria-live="polite"></p>
                 </fieldset>
                 <div class="ad-cover-field ad-span-2">
-                  <label for="advertisement-cover">تصویر روی جلد</label>
-                  <input id="advertisement-cover" name="cover" type="file" accept="image/*">
-                  <p class="muted">تصویر مانند جلد خبر پیش‌پردازش می‌شود. انتخاب تصویر تازه، جلد فعلی را جایگزین می‌کند.</p>
+                  <label>تصویر روی جلد</label>
+                  <input id="advertisement-cover" name="cover" type="file" accept="image/*" hidden>
+                  <button id="advertisement-cover-drop" class="ad-cover-drop" type="button" aria-label="انتخاب یا رها کردن تصویر جلد تبلیغ">
+                    <span>تصویر را اینجا بکشید و رها کنید یا برای انتخاب کلیک کنید</span>
+                    <small id="advertisement-cover-name">فقط فایل تصویری؛ تصویر تازه جایگزین جلد فعلی می‌شود.</small>
+                  </button>
                   <img id="advertisement-cover-preview" class="ad-cover-preview" alt="پیش‌نمایش تصویر تبلیغ" hidden>
                 </div>
               </div>
 
               <div class="form-actions">
-                <button class="button primary" type="submit">ذخیره و فعال‌سازی</button>
+                <button class="button primary" type="submit">ذخیره</button>
                 <button class="button outline" type="button" data-action="cancel-advertisement">انصراف</button>
               </div>
               <p id="advertisement-error" class="form-error" role="alert"></p>
@@ -1935,7 +1942,7 @@
           <button type="button" class="button outline" data-close-jalali>
             انصراف</button
           ><button type="button" id="jalali-apply" class="button primary">
-            ثبت زمان
+            تأیید
           </button>
         </div>
       </div>
@@ -2010,6 +2017,6 @@
       <div id="update-root"></div>
       <div id="install-root"></div>
     </div>
-    <script type="module" src="/dashboard/dashboard.v1.0.8.js"></script>
+    <script type="module" src="/dashboard/dashboard.v1.0.9.js"></script>
   </body>
 </html>

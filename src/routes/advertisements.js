@@ -106,7 +106,7 @@ function validateFields(input, existing, publicUrl) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length === 0) throw validationError('اطلاعات کمپین معتبر نیست.');
   for (const key of Object.keys(input)) if (!CAMPAIGN_FIELDS.has(key)) throw validationError('یکی از فیلدهای کمپین معتبر نیست.');
   const value = { title: '', public_label: 'تبلیغ', summary: '', ...existing, ...input };
-  if (typeof value.title !== 'string' || value.title.trim().length > 240) throw validationError('عنوان تبلیغ نباید بیش از ۲۴۰ نویسه باشد.');
+  if (typeof value.title !== 'string' || !value.title.trim() || value.title.trim().length > 240) throw validationError('عنوان تبلیغ باید بین ۱ تا ۲۴۰ نویسه باشد.');
   if (typeof value.public_label !== 'string' || value.public_label.trim().length > 120) throw validationError('برچسب عمومی نباید بیش از ۱۲۰ نویسه باشد.');
   if (typeof value.summary !== 'string' || value.summary.length > 300) throw validationError('متن کوتاه تبلیغ نباید بیش از ۳۰۰ نویسه باشد.');
   if (typeof value.advertiser_name !== 'string' || !value.advertiser_name.trim() || value.advertiser_name.trim().length > 160) throw validationError('نام تبلیغ‌دهنده باید بین ۱ تا ۱۶۰ نویسه باشد.');

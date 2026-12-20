@@ -33,18 +33,20 @@ test('opening the advertisement form hides its list without referencing an undef
   assert.match(resetForm, /list\.hidden = true;[\s\S]*?form\.hidden = false;/);
 });
 
-test('advertisement form supports optional copy, country/province targeting, and date-only Tehran scheduling', () => {
+test('advertisement form requires its title, supports optional copy, defaults to country targeting, and schedules by date', () => {
   for (const field of ['title', 'public_label', 'summary', 'advertiser_name', 'target_url', 'weight', 'active', 'ad_starts_at_display', 'ad_ends_at_display'])
     assert.match(html, new RegExp(`name="${field}"`), `missing ${field}`);
-  assert.doesNotMatch(html.match(/name="title"[^>]+/)?.[0] ?? '', /required/);
+  assert.match(html.match(/name="title"[^>]+/)?.[0] ?? '', /required/);
   assert.doesNotMatch(html.match(/name="public_label"[^>]+/)?.[0] ?? '', /required/);
   assert.doesNotMatch(html.match(/name="summary"[^>]+/)?.[0] ?? '', /required/);
-  assert.match(html, /وزن ۲ حدود دو برابر وزن ۱ شانس نمایش دارد/);
+  assert.match(html, /وزن ۲ تقریبا دو برابر وزن ۱ نمایش می‌گیرد/);
   assert.match(html, /data-jalali-for="ad_starts_at">انتخاب تاریخ/);
   assert.match(html, /data-jalali-for="ad_ends_at">انتخاب تاریخ/);
   assert.match(html, /id="jalali-time-grid" class="time-grid"/);
   assert.match(script, /placeholder="جست‌وجوی استان" aria-label="جست‌وجوی استان"/);
   assert.match(script, /region\.type === "province" && Number\(region\.parent_id\) === Number\(country\.id\)/);
+  assert.match(script, /const useProvinces = selected\.length > 0 && !chosen\.has\(Number\(country\?\.id\)\)/);
+  assert.match(script, /value="country" \$\{useProvinces \? "" : "checked"\}/);
   assert.doesNotMatch(script, /typeNames = \{ country:.*city:/);
   assert.match(script, /advertisementDateBoundary\(state\.adDates\.ad_starts_at, false\)/);
   assert.match(script, /advertisementDateBoundary\(state\.adDates\.ad_ends_at, true\)/);
@@ -52,10 +54,23 @@ test('advertisement form supports optional copy, country/province targeting, and
   assert.match(script, /const day = endOfDay \? gregorian\.day \+ 1 : gregorian\.day/);
   assert.match(script, /hour = 12;\s*minute = 0;/);
   assert.match(html, /برچسب عمومی \(اختیاری\)/);
+  assert.match(html, /class="ad-identity-row ad-span-2"[\s\S]*?name="title"[\s\S]*?name="public_label"[\s\S]*?name="advertiser_name"/);
+  assert.match(html, /class="ad-schedule-row ad-span-2"[\s\S]*?name="ad_starts_at_display"[\s\S]*?name="ad_ends_at_display"[\s\S]*?name="weight"[\s\S]*?name="active"/);
+  assert.match(html, /<fieldset id="advertisement-targets" class="ad-target-picker ad-span-2">/);
+  assert.doesNotMatch(html, /<div>fieldset id="advertisement-targets"/);
+  assert.match(html, /<span>تصویر را اینجا بکشید و رها کنید یا برای انتخاب کلیک کنید<\/span>/);
   assert.match(html, /name="public_label" maxlength="120" value="تبلیغ"/);
   assert.match(html, /اگر خالی باشد، نوار هم نمایش داده نمی‌شود/);
   assert.doesNotMatch(html, /ad-fixed-label/);
   assert.match(script, /public_label: String\(fields\.get\("public_label"\) \|\| ""\)\.trim\(\)/);
+  assert.match(script, /const title = String\(fields\.get\("title"\) \|\| ""\)\.trim\(\);\s*if \(!title\) throw new Error/);
+  assert.match(script, /\$\{JALALI_MONTHS\[month - 1\]\} \$\{toFaDigits\(year\)\}/);
+  assert.doesNotMatch(script, /JALALI_MONTHS\[month - 1\]\} \$\{faDigits\.format\(year\)/);
+  assert.match(html, /id="advertisement-cover-drop" class="ad-cover-drop"/);
+  assert.match(script, /coverDrop\.addEventListener\("drop"/);
+  assert.match(script, /coverDrop\.addEventListener\("dragover"/);
+  assert.match(html, /id="jalali-apply"[\s\S]*?تأیید/);
+  assert.match(html, /type="submit">ذخیره</);
 });
 
 test('advertisement UI wires create, edit, activation, cover upload, and impression/click reporting', () => {
@@ -70,6 +85,7 @@ test('advertisement UI wires create, edit, activation, cover upload, and impress
   assert.match(script, /totals\.clicks/);
   assert.match(script, /پایان‌یافته · قابل ویرایش و فعال‌سازی دوباره/);
   assert.match(script, /function prepareQuickCover\(original\)/);
+  assert.match(script, /coverDrop\.addEventListener\("drop"[\s\S]*?prepareAdvertisementCover\(event\.dataTransfer\.files\?\.\[0\]\)/);
 });
 
 test('only super admin can grant and manage the persisted advertising_manager role in country scope', () => {

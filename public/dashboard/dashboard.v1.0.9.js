@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.8.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.9.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -637,7 +637,7 @@ function showCalendar(target) {
 function renderCalendar() {
   const { year, month, day } = state.calendar;
   document.getElementById("jalali-month-label").textContent =
-    `${JALALI_MONTHS[month - 1]} ${faDigits.format(year)}`;
+    `${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`;
   document.getElementById("jalali-weekdays").innerHTML = weekdayNames
     .map((name) => `<span class="calendar-weekday">${name}</span>`)
     .join("");
@@ -1011,8 +1011,10 @@ function advertisementPayload(form) {
   if (!targetRegionIds.length) throw new Error("کل کشور یا دست‌کم یک استان را برای نمایش انتخاب کنید.");
   const weight = Number(fields.get("weight"));
   if (!Number.isInteger(weight) || weight < 1 || weight > 1000) throw new Error("وزن نمایش معتبر نیست.");
+  const title = String(fields.get("title") || "").trim();
+  if (!title) throw new Error("عنوان تبلیغ را وارد کنید.");
   return {
-    title: String(fields.get("title") || "").trim(),
+    title,
     public_label: String(fields.get("public_label") || "").trim(),
     summary: String(fields.get("summary") || "").trim(),
     advertiser_name: String(fields.get("advertiser_name") || "").trim(),
@@ -1067,6 +1069,9 @@ function resetAdvertisementForm(item = null) {
   const image = document.getElementById("advertisement-cover-preview");
   image.hidden = true;
   image.removeAttribute("src");
+  document.getElementById("advertisement-cover").value = "";
+  document.getElementById("advertisement-cover-name").textContent = "فقط فایل تصویری؛ تصویر تازه جایگزین جلد فعلی می‌شود.";
+  state.advertisements.coverTicket = (state.advertisements.coverTicket || 0) + 1;
   state.advertisements.coverFile = null;
   state.advertisements.editing = item?.id || null;
   state.adDates.ad_starts_at = advertisementDateAnchor(item?.starts_at);
@@ -4984,13 +4989,14 @@ function bindEvents() {
       updateAdvertisementTargetCount();
     }
   });
-  document.getElementById("advertisement-cover").addEventListener("change", async (event) => {
-    const original = event.target.files?.[0];
+  const coverInput = document.getElementById("advertisement-cover");
+  const coverDrop = document.getElementById("advertisement-cover-drop");
+  const prepareAdvertisementCover = async (original) => {
     const image = document.getElementById("advertisement-cover-preview");
-    state.advertisements.coverFile = null;
     if (!original) return;
+    state.advertisements.coverFile = null;
     if (!original.type.startsWith("image/")) {
-      event.target.value = "";
+      coverInput.value = "";
       showToast("فقط فایل تصویر پذیرفته می‌شود.");
       return;
     }
@@ -5000,6 +5006,7 @@ function bindEvents() {
       const prepared = await prepareQuickCover(original);
       if (ticket !== state.advertisements.coverTicket) return;
       state.advertisements.coverFile = prepared;
+      document.getElementById("advertisement-cover-name").textContent = original.name;
       const reader = new FileReader();
       reader.onload = () => {
         if (ticket !== state.advertisements.coverTicket) return;
@@ -5010,6 +5017,22 @@ function bindEvents() {
     } catch {
       showToast("آماده‌سازی تصویر ممکن نشد.");
     }
+  };
+  coverInput.addEventListener("change", (event) => {
+    const file = event.target.files?.[0];
+    coverInput.value = "";
+    prepareAdvertisementCover(file);
+  });
+  coverDrop.addEventListener("click", () => coverInput.click());
+  coverDrop.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    coverDrop.classList.add("drag-over");
+  });
+  coverDrop.addEventListener("dragleave", () => coverDrop.classList.remove("drag-over"));
+  coverDrop.addEventListener("drop", (event) => {
+    event.preventDefault();
+    coverDrop.classList.remove("drag-over");
+    prepareAdvertisementCover(event.dataTransfer.files?.[0]);
   });
   document.getElementById("totp-form").addEventListener("submit", onTotp);
   document
