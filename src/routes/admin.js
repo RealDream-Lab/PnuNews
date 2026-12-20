@@ -148,6 +148,10 @@ function writeAudit(connection, actorId, action, entity, entityId, request, meta
 export function createAdminRouter({ pool, config, clock = Date.now, uploadRoot, portalImporter = null, fetchImpl = fetch, smsBudget = null }) {
   const router = express.Router();
   router.use(createAuthMiddleware(pool, config), requirePasswordChanged);
+  // Advertising managers are intentionally limited to the separate advertisements router.
+  router.use((request, response, next) => request.user.role === 'advertising_manager'
+    ? response.status(403).json({ error: 'این نقش فقط به مدیریت تبلیغات دسترسی دارد.' })
+    : next());
   router.use('/news', createNewsAdminRouter({ pool, clock, uploadRoot }));
   router.use('/attachments', createAttachmentDeleteRouter({ pool, uploadRoot }));
   router.use('/categories', createCategoryAdminRouter({ pool }));

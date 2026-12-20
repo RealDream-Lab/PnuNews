@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+const root = new URL('..', import.meta.url);
+const dashboardRoot = new URL('../public/dashboard/', import.meta.url);
+const version = JSON.parse(await readFile(new URL('package.json', root), 'utf8')).version;
+const [html, script] = await Promise.all([
+  readFile(new URL('index.html', dashboardRoot), 'utf8'),
+  readFile(new URL(`dashboard.v${version}.js`, dashboardRoot), 'utf8'),
+]);
+
+test('advertising manager navigation and views are restricted to dashboard and advertisements', () => {
+  assert.match(html, /data-view="advertisements" data-show-roles="super_admin,advertising_manager"/);
+  assert.match(html, /data-view="dashboard" data-show-roles="advertising_manager"/);
+  assert.match(html, /data-manager-hidden/);
+  assert.match(script, /state\.user\?\.role === "advertising_manager" && !\["dashboard", "advertisements"\]\.includes\(view\)/);
+  assert.match(script, /if \(state\.user\.role === "advertising_manager"\)[\s\S]*?goToView\("dashboard"\);[\s\S]*?return;/);
+  assert.match(script, /if \(state\.user\?\.role === "advertising_manager"\) loadAdvertisementDashboard\(\)/);
+  const managerBranch = script.slice(script.indexOf('if (state.user.role === "advertising_manager") {'), script.indexOf('  document.querySelectorAll("[data-manager-only]").forEach((element) => { element.hidden = true; });'));
+  assert.doesNotMatch(managerBranch, /api\("\/api\/admin\/(?:regions|categories|stats)"\)/);
+});
+
+test('advertisement form exposes required campaign fields, geography choices and Jalali Tehran dates', () => {
+  for (const field of ['title', 'summary', 'advertiser_name', 'target_url', 'weight', 'active', 'ad_starts_at_display', 'ad_ends_at_display'])
+    assert.match(html, new RegExp(`name="${field}"`), `missing ${field}`);
+  assert.match(html, /data-jalali-for="ad_starts_at"/);
+  assert.match(html, /data-jalali-for="ad_ends_at"/);
+  assert.match(html, /data-ad-target-search/);
+  assert.match(script, /state\.advertisements\.regions\.map\(\(region\)/);
+  assert.match(script, /state\.adDates\.ad_starts_at/);
+  assert.match(script, /210 \* 60_000/);
+  assert.match(html, /برچسب عمومی:<\/strong> تبلیغ/);
+});
+
+test('advertisement UI wires create, edit, activation, cover upload, and impression/click reporting', () => {
+  assert.match(script, /api\("\/api\/admin\/advertisements"\)/);
+  assert.match(script, /api\(`\/api\/admin\/advertisements\/\$\{id\}`\)/);
+  assert.match(script, /method: id \? "PATCH" : "POST", body: payload/);
+  assert.match(script, /form\.elements\.id\.value = savedId/);
+  assert.match(script, /api\(`\/api\/admin\/advertisements\/\$\{savedId\}\/cover`/);
+  assert.match(script, /upload\.append\("cover", state\.advertisements\.coverFile\)/);
+  assert.match(script, /function toggleAdvertisement\(input\)/);
+  assert.match(script, /totals\.impressions/);
+  assert.match(script, /totals\.clicks/);
+  assert.match(script, /پایان‌یافته · قابل ویرایش و فعال‌سازی دوباره/);
+  assert.match(script, /function prepareQuickCover\(original\)/);
+});
+
+test('only super admin can grant and manage the persisted advertising_manager role in country scope', () => {
+  assert.match(script, /actor === "super_admin" && unit\.type === "country"[\s\S]*?roles\.push\("advertising_manager"\)/);
+  assert.match(script, /user\.role === "advertising_manager" && state\.user\?\.role !== "super_admin"[\s\S]*?مدیریت این نقش فقط با مدیر ارشد است/);
+  assert.match(script, /advertising_manager: "مدیر تبلیغات"/);
+});

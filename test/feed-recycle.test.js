@@ -10,7 +10,7 @@ const between = (start, end) => script.slice(script.indexOf(start), script.index
 
 test('cards recycled off the top of the feed are remembered and rebuilt when the reader scrolls back up to them', () => {
   assert.match(script, /recycled: \[\]/);
-  assert.match(between('function recycleFeed', 'const RESTORE_AHEAD'), /state\.recycled\.push\(\{ id: entry\.id, item: entry\.item, featured, ghost \}\)/);
+  assert.match(between('function recycleFeed', 'const RESTORE_AHEAD'), /state\.recycled\.push\(\{ id: entry\.id, item: entry\.item, featured, ghost, advertisement: entry\.advertisement \}\)/);
   assert.match(between('function clearFeed', 'function resetFeed'), /state\.recycled = \[\]/);
   const restore = between('function restoreRecycled', 'An IntersectionObserver only reports');
   assert.match(restore, /state\.recycled\.splice\(-Math\.min\(state\.recycled\.length, RESTORE_BATCH\)\)/, 'the newest recycled cards come back first');

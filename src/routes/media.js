@@ -38,11 +38,19 @@ export function createMediaRouter({ pool, uploadRoot, config = null, clock = Dat
            AND (n.expires_at IS NULL OR n.expires_at > UTC_TIMESTAMP()) LIMIT 1`,
         [storedName],
       );
-      if (!rows.length || !(await mayServe(request, response, rows[0]))) return response.status(404).end();
+      let image = rows[0] ?? null;
+      if (!image) {
+        const [advertisementRows] = await pool.execute(
+          'SELECT cover_stored_name AS stored_name FROM advertisements WHERE cover_stored_name = ? LIMIT 1',
+          [storedName],
+        );
+        image = advertisementRows[0] ?? null;
+      }
+      if (!image || !(await mayServe(request, response, image))) return response.status(404).end();
       const filePath = resolveStoredPath(root, `${storedName}-${match[2]}.webp`);
       if (!filePath) return response.status(404).end();
       await access(filePath);
-      response.setHeader('Cache-Control', rows[0].audience === 'staff' ? 'private, no-store' : 'public, max-age=31536000, immutable');
+      response.setHeader('Cache-Control', image.audience === 'staff' ? 'private, no-store' : 'public, max-age=31536000, immutable');
       response.type('image/webp');
       return response.sendFile(filePath, (error) => {
         if (error && !response.headersSent) next(error);

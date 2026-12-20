@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v1.0.3.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.3.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.3.js';
-import { fetchOrExplain } from '/shared/network-error.v1.0.3.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.3.js';
+import { initDock } from '/shared/dock.v1.0.4.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.4.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.4.js';
+import { fetchOrExplain } from '/shared/network-error.v1.0.4.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.4.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -91,6 +91,31 @@ setTimeout(finishLoading, 8000);
 // Coming back with the browser's back button can hand the page over as it was left: whatever is left of the layer goes at once.
 addEventListener('pageshow', (event) => { if (event.persisted) pageLoader?.remove(); });
 
+const AD_SESSION_TOKEN_KEY = 'pnu.ad-session-token';
+const AD_SEEN_IDS_KEY = 'pnu.ad-seen';
+function randomAdToken() {
+  const bytes = new Uint8Array(16);
+  try { crypto.getRandomValues(bytes); }
+  catch { for (let index = 0; index < bytes.length; index += 1) bytes[index] = Math.floor(Math.random() * 256); }
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+const advertisementSessionToken = (() => {
+  try {
+    const saved = sessionStorage.getItem(AD_SESSION_TOKEN_KEY);
+    if (saved && /^[A-Za-z0-9_-]{16,128}$/.test(saved)) return saved;
+    const token = randomAdToken();
+    sessionStorage.setItem(AD_SESSION_TOKEN_KEY, token);
+    return token;
+  } catch { return randomAdToken(); }
+})();
+const advertisementSeenIds = (() => {
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(AD_SEEN_IDS_KEY) || '[]');
+    return new Set(Array.isArray(parsed) ? parsed.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0) : []);
+  } catch { return new Set(); }
+})();
+function randomAdInterval() { return 4 + Math.floor(Math.random() * 4); }
+
 const state = {
   config: null,
   city: null,
@@ -115,8 +140,17 @@ const state = {
   toastTimer: null,
   fontScale: 1,
   searchTokens: [], // words of the quick search; empty = every card is shown
+  advertisements: [],
+  advertisementsCityId: null,
+  advertisementsPromise: null,
+  advertisementsLoadedAt: 0,
+  organicCardsSinceAd: 0,
+  nextAdAfter: randomAdInterval(),
 };
 let intersectionObserver = null;
+let advertisementImpressionObserver = null;
+const advertisementImpressionTimers = new WeakMap();
+const advertisementExpiryTimers = new WeakMap();
 let loadRetryTimer = 0;
 
 const digits = new Intl.NumberFormat('fa-IR');
@@ -273,6 +307,101 @@ async function getJson(url, options = {}) {
     throw error;
   }
   return body;
+}
+
+let advertisementsRequest = 0;
+async function ensureAdvertisementsForCity(cityId, { force = false } = {}) {
+  const id = Number(cityId);
+  if (!Number.isSafeInteger(id) || id < 1) return [];
+  if (!force && state.advertisementsCityId === id) {
+    if (state.advertisementsPromise) return state.advertisementsPromise;
+    if (state.advertisementsLoadedAt && Date.now() - state.advertisementsLoadedAt < 5 * 60_000) return Promise.resolve(state.advertisements);
+  }
+  const ticket = ++advertisementsRequest;
+  state.advertisementsCityId = id;
+  state.advertisements = [];
+  state.advertisementsLoadedAt = 0;
+  const params = new URLSearchParams({ city: String(id), session_token: advertisementSessionToken });
+  state.advertisementsPromise = getJson(`/api/public/ads?${params}`).then((data) => {
+    const items = Array.isArray(data.items) ? data.items.filter((item) => Number.isSafeInteger(Number(item.id)) && Number(item.id) > 0) : [];
+    if (ticket === advertisementsRequest && state.advertisementsCityId === id) {
+      state.advertisements = items.filter((item) => !advertisementSeenIds.has(Number(item.id)));
+      state.advertisementsLoadedAt = Date.now();
+      state.advertisementsPromise = null;
+      return state.advertisements;
+    }
+    return [];
+  }).catch(() => {
+    if (ticket === advertisementsRequest && state.advertisementsCityId === id) {
+      state.advertisements = [];
+      state.advertisementsPromise = null;
+      state.advertisementsLoadedAt = 0;
+    }
+    return [];
+  });
+  return state.advertisementsPromise;
+}
+
+function rememberAdvertisement(id) {
+  advertisementSeenIds.add(Number(id));
+  try { sessionStorage.setItem(AD_SEEN_IDS_KEY, JSON.stringify([...advertisementSeenIds])); } catch {}
+}
+
+function advertisementMarkup(item) {
+  const external = (() => {
+    try { return new URL(item.target_url, location.href).origin !== location.origin; }
+    catch { return false; }
+  })();
+  const target = external ? ' target="_blank" rel="noopener noreferrer"' : '';
+  const cover = item.cover?.src
+    ? `<div class="card-cover-frame">${placeholderMarkup(item.cover.dominant_color)}<img class="card-cover" referrerpolicy="no-referrer" src="${escapeHtml(item.cover.src)}" srcset="${escapeHtml(item.cover.srcset ?? '')}" width="${Number(item.cover.width) || 800}" height="${Number(item.cover.height) || 450}" loading="lazy" decoding="async" alt=""></div>`
+    : '';
+  const badge = '<span class="card-kicker ad-label">تبلیغ</span>';
+  const summary = item.summary ? `<p class="card-summary">${faEscape(item.summary)}</p>` : '';
+  return `<a class="ad-card${cover ? '' : ' no-cover'}" data-ad-id="${Number(item.id)}" href="${escapeHtml(item.click_url)}"${target} aria-label="تبلیغ: ${faEscape(item.title)}">
+    ${cover ? `<div class="ad-cover-wrap">${cover}<div class="card-meta-overlay"><div class="overlay-row">${badge}</div></div></div>` : ''}
+    <div class="card-content">${cover ? '' : `<div class="card-meta">${badge}</div>`}<h2>${faEscape(item.title)}</h2>${summary}</div>
+  </a>`;
+}
+
+function createAdvertisementNode(item) {
+  const template = document.createElement('template');
+  template.innerHTML = advertisementMarkup(item);
+  return template.content.firstElementChild;
+}
+
+function scheduleAdvertisementExpiry(node, item) {
+  const end = Date.parse(item.ends_at);
+  if (!Number.isFinite(end)) return;
+  const expire = () => {
+    const remaining = end - Date.now();
+    if (remaining > 0) {
+      advertisementExpiryTimers.set(node, setTimeout(expire, Math.min(remaining, 2_147_000_000)));
+      return;
+    }
+    node.remove();
+    for (const entry of state.entries) {
+      if (entry.adNode === node) { entry.adNode = null; entry.advertisement = null; }
+    }
+  };
+  expire();
+}
+
+function insertAdvertisementAfter(newsNode, hasFollowingNews = true) {
+  state.organicCardsSinceAd += 1;
+  if (state.organicCardsSinceAd < state.nextAdAfter) return null;
+  state.organicCardsSinceAd = 0;
+  state.nextAdAfter = randomAdInterval();
+  if (!hasFollowingNews) return null;
+  while (state.advertisements.length && advertisementSeenIds.has(Number(state.advertisements[0].id))) state.advertisements.shift();
+  const item = state.advertisements.shift();
+  if (!item || !Number.isFinite(Date.parse(item.ends_at)) || Date.parse(item.ends_at) <= Date.now()) return null;
+  rememberAdvertisement(item.id);
+  const node = createAdvertisementNode(item);
+  newsNode.after(node);
+  advertisementImpressionObserver?.observe(node);
+  scheduleAdvertisementExpiry(node, item);
+  return { item, node };
 }
 
 function findCity(id) {
@@ -633,7 +762,15 @@ function watchFeedNode(node) {
 new MutationObserver((records) => {
   for (const record of records) {
     record.addedNodes.forEach(watchFeedNode);
-    record.removedNodes.forEach((node) => { if (node.nodeType === 1) masonryObserver?.unobserve(node); });
+    record.removedNodes.forEach((node) => {
+      if (node.nodeType !== 1) return;
+      masonryObserver?.unobserve(node);
+      advertisementImpressionObserver?.unobserve(node);
+      clearTimeout(advertisementImpressionTimers.get(node));
+      clearTimeout(advertisementExpiryTimers.get(node));
+      advertisementImpressionTimers.delete(node);
+      advertisementExpiryTimers.delete(node);
+    });
   }
 }).observe(feed, { childList: true });
 new MutationObserver((records) => {
@@ -682,6 +819,9 @@ function clearFeed() {
 
 function resetFeed({ scroll = false } = {}) {
   clearFeed();
+  state.organicCardsSinceAd = 0;
+  state.nextAdAfter = randomAdInterval();
+  if (state.city) void ensureAdvertisementsForCity(state.city.id);
   refreshCategories();
   if (!state.city) {
     feedMessage.textContent = '';
@@ -711,8 +851,9 @@ function recycleFeed() {
     ghost.setAttribute('aria-hidden', 'true');
     ghost.style.height = `${entry.node.getBoundingClientRect().height}px`;
     ghost.style.gridRowEnd = entry.node.style.gridRowEnd;
+    entry.adNode?.remove();
     entry.node.replaceWith(ghost);
-    state.recycled.push({ id: entry.id, item: entry.item, featured, ghost });
+    state.recycled.push({ id: entry.id, item: entry.item, featured, ghost, advertisement: entry.advertisement });
   }
 }
 
@@ -736,11 +877,13 @@ function restoreRecycled() {
   const batch = state.recycled.splice(-Math.min(state.recycled.length, RESTORE_BATCH));
   const anchor = state.entries.find((entry) => entry.node.getBoundingClientRect().bottom > 0) ?? null;
   const anchorTop = anchor?.node.getBoundingClientRect().top ?? 0;
-  const restored = batch.map(({ id, item, featured, ghost }) => {
+  const restored = batch.map(({ id, item, featured, ghost, advertisement }) => {
     const node = createCardNode(item, featured);
     node.style.gridRowEnd = ghost.style.gridRowEnd; // same place until the real height is measured
     ghost.replaceWith(node);
-    return { id, node, item, sig: itemSignature(item) };
+    const adNode = advertisement && Date.parse(advertisement.ends_at) > Date.now() ? createAdvertisementNode(advertisement) : null;
+    if (adNode) { node.after(adNode); advertisementImpressionObserver?.observe(adNode); scheduleAdvertisementExpiry(adNode, advertisement); }
+    return { id, node, item, sig: itemSignature(item), advertisement: adNode ? advertisement : null, adNode };
   });
   state.entries.unshift(...restored);
   layoutMasonry();
@@ -779,6 +922,7 @@ async function loadMore() {
       return;
     }
   }
+  const adsRequest = ensureAdvertisementsForCity(state.city.id);
   state.loading = true;
   lastPageAt = Date.now();
   feed.setAttribute('aria-busy', 'true');
@@ -790,6 +934,11 @@ async function loadMore() {
   try {
     const data = await getJson(`/api/public/feed?${params}`);
     feed.querySelectorAll('.news-skeleton').forEach((node) => node.remove());
+    if (data.items.length && state.organicCardsSinceAd + data.items.length >= state.nextAdAfter) {
+      let timer;
+      await Promise.race([adsRequest, new Promise((resolve) => { timer = setTimeout(resolve, 350); })]);
+      clearTimeout(timer);
+    }
     const isFirstPage = !state.cursor;
     if (isFirstPage) {
       const pinned = Array.isArray(data.pinned) ? data.pinned : [];
@@ -802,7 +951,8 @@ async function loadMore() {
       if (pinned.length) pinnedStrip.innerHTML = pinned.map(pinnedMarkup).join('');
       openPrayerGate();
     }
-    for (const item of data.items) {
+    for (let index = 0; index < data.items.length; index += 1) {
+      const item = data.items[index];
       if (state.firstId == null) state.firstId = item.id;
       if (state.pinnedIds.has(Number(item.id))) continue;
       const template = document.createElement('template');
@@ -810,7 +960,11 @@ async function loadMore() {
       const node = template.content.firstElementChild;
       if (state.searchTokens.length && !cardMatchesSearch(node, state.searchTokens)) node.classList.add('is-search-hidden');
       feed.append(node);
-      state.entries.push({ id: item.id, node, item, sig: itemSignature(item) });
+      const entry = { id: item.id, node, item, sig: itemSignature(item), advertisement: null, adNode: null };
+      const hasFollowingNews = Boolean(data.next_cursor) || data.items.slice(index + 1).some((candidate) => !state.pinnedIds.has(Number(candidate.id)));
+      const placedAd = insertAdvertisementAfter(node, hasFollowingNews);
+      if (placedAd) { entry.advertisement = placedAd.item; entry.adNode = placedAd.node; }
+      state.entries.push(entry);
     }
     state.cursor = data.next_cursor;
     state.ended = !data.next_cursor;
@@ -906,10 +1060,12 @@ function applySearchFilter() {
 // Cards recycled off the top are only data and an empty ghost; a search needs all of them back as real cards.
 function restoreAllRecycled() {
   if (!state.recycled.length) return;
-  const restored = state.recycled.splice(0).map(({ id, item, featured, ghost }) => {
+  const restored = state.recycled.splice(0).map(({ id, item, featured, ghost, advertisement }) => {
     const node = createCardNode(item, featured);
     ghost.replaceWith(node);
-    return { id, node, item, sig: itemSignature(item) };
+    const adNode = advertisement && Date.parse(advertisement.ends_at) > Date.now() ? createAdvertisementNode(advertisement) : null;
+    if (adNode) { node.after(adNode); advertisementImpressionObserver?.observe(adNode); scheduleAdvertisementExpiry(adNode, advertisement); }
+    return { id, node, item, sig: itemSignature(item), advertisement: adNode ? advertisement : null, adNode };
   });
   state.entries.unshift(...restored);
 }
@@ -1129,7 +1285,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v1.0.3.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v1.0.4.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1200,7 +1356,8 @@ async function applyLiveData(data, { compensate = false } = {}) {
   }
 
   // 1) Cards that disappeared fade out first.
-  const removedNodes = state.entries.filter((entry) => plan.removed.includes(Number(entry.id))).map((entry) => entry.node);
+  const removedEntries = state.entries.filter((entry) => plan.removed.includes(Number(entry.id)));
+  const removedNodes = removedEntries.map((entry) => entry.node);
   if (removedNodes.length) await Promise.all(removedNodes.map(animateOut));
   if (!state.city || state.newsId || state.loading) { liveDirty = true; return; }
 
@@ -1211,6 +1368,7 @@ async function applyLiveData(data, { compensate = false } = {}) {
   const before = captureRects();
   const fresh = new Set();
   const skip = new Set();
+  for (const entry of removedEntries) entry.adNode?.remove();
   for (const node of removedNodes) { node.remove(); skip.add(node); }
   state.entries = state.entries.filter((entry) => !plan.removed.includes(Number(entry.id)));
 
@@ -1471,6 +1629,23 @@ async function initializeReader({ newsOnly = false } = {}) {
   intersectionObserver = new IntersectionObserver((entries) => {
     if (entries.some((entry) => entry.isIntersecting)) loadMore();
   }, { rootMargin: '2200px 0px' }); // a fast fling outruns a short preload zone and shows an empty, dark page
+  advertisementImpressionObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const node = entry.target;
+      clearTimeout(advertisementImpressionTimers.get(node));
+      advertisementImpressionTimers.delete(node);
+      if (!entry.isIntersecting || entry.intersectionRatio < 0.5 || node.dataset.impressionSent === 'true') continue;
+      const timer = setTimeout(() => {
+        if (!node.isConnected || node.dataset.impressionSent === 'true') return;
+        node.dataset.impressionSent = 'true';
+        fetch(`/api/public/ads/${Number(node.dataset.adId)}/impression`, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ session_token: advertisementSessionToken }), keepalive: true,
+        }).catch(() => {});
+      }, 1000);
+      advertisementImpressionTimers.set(node, timer);
+    }
+  }, { threshold: [0.5] });
   intersectionObserver.observe(sentinel);
   window.addEventListener('scroll', scheduleRestore, { passive: true });
   try {
@@ -1843,7 +2018,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v1.0.3.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v1.0.4.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -1969,7 +2144,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v1.0.3.js');
+  accountModule ??= import('/shared/reader-account.v1.0.4.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2080,7 +2255,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import('/shared/push.v1.0.3.js').then((module) => { pushModule = module; return module; });
+  return import('/shared/push.v1.0.4.js').then((module) => { pushModule = module; return module; });
 }
 
 // The settings rows have no descriptions; this one line exists only while the push row has something to say (connecting, a refusal,
@@ -2305,7 +2480,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v1.0.3.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v1.0.4.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -2992,7 +3167,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.3.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.4.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

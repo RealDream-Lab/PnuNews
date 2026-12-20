@@ -31,8 +31,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="مدیریت خبرها" />
     <meta name="application-name" content="مدیریت خبرها" />
-    <link rel="stylesheet" href="/dashboard/styles.v1.0.3.css" />
-    <script src="/shared/theme.v1.0.3.js"></script>
+    <link rel="stylesheet" href="/dashboard/styles.v1.0.4.css" />
+    <script src="/shared/theme.v1.0.4.js"></script>
     <title>مدیریت خبرها — اخبار پیام‌نور</title>
   </head>
   <body>
@@ -289,9 +289,12 @@
             <button type="button" data-view="dashboard">
               <svg class="icon"><use href="#admin-icon-home" /></svg>داشبورد
             </button>
-            <button type="button" data-view="news">
+            <button type="button" data-view="news" data-show-roles="super_admin,country_admin,province_admin,city_admin,domain_user">
               <svg class="icon"><use href="#admin-icon-news" /></svg>مدیریت
               خبرها
+            </button>
+            <button type="button" data-view="advertisements" data-show-roles="super_admin,advertising_manager">
+              <svg class="icon"><use href="#admin-icon-tag" /></svg>تبلیغات
             </button>
             <button
               type="button"
@@ -338,7 +341,7 @@
               <svg class="icon"><use href="#admin-icon-audit" /></svg>گزارش
               رویدادها
             </button>
-            <button type="button" data-view="profile">
+            <button type="button" data-view="profile" data-manager-hidden>
               <svg class="icon"><use href="#admin-icon-user" /></svg>حساب کاربری
             </button>
           </nav>
@@ -358,20 +361,70 @@
                 <p class="eyebrow">نمای کلی</p>
                 <h1>داشبورد</h1>
               </div>
-              <button class="button primary" data-action="new-news">
+              <button class="button primary" data-action="new-news" data-manager-hidden>
                 ＋ خبر تازه
               </button>
+              <button class="button primary" type="button" data-view-link="advertisements" data-manager-only hidden>مدیریت تبلیغات</button>
             </div>
-            <div id="dashboard-counts" class="stat-grid"></div>
-            <div class="panel">
+            <div id="advertisement-dashboard" class="stat-grid" data-manager-only hidden></div>
+            <div id="dashboard-counts" class="stat-grid" data-manager-hidden></div>
+            <div class="panel" data-manager-hidden>
               <div class="panel-heading">
                 <h2>آخرین خبرها</h2>
-                <button class="text-button" data-view-link="news">
-                  مشاهدهٔ همه
-                </button>
+                <button class="text-button" data-view-link="news">مشاهدهٔ همه</button>
               </div>
               <div id="dashboard-latest" class="compact-list"></div>
             </div>
+          </section>
+          <section id="advertisements-view" class="admin-view" data-panel="advertisements" hidden>
+            <div class="view-heading">
+              <div>
+                <p class="eyebrow">مدیریت کمپین‌ها</p>
+                <h1>تبلیغات</h1>
+              </div>
+              <button class="button primary" type="button" data-action="new-advertisement">＋ تبلیغ تازه</button>
+            </div>
+            <p class="muted ad-intro">فعال‌سازی تبلیغ‌ها بلافاصله انجام می‌شود و نیازی به تأیید ندارد؛ وضعیت فعال‌بودن را خودتان تعیین می‌کنید. برچسب عمومی همهٔ موارد «تبلیغ» است.</p>
+            <div id="advertisement-list" class="ad-list" aria-live="polite"></div>
+            <form id="advertisement-form" class="panel ad-form" hidden>
+              <div class="panel-heading">
+                <h2 id="advertisement-form-title">تبلیغ تازه</h2>
+                <button class="text-button" type="button" data-action="cancel-advertisement">بازگشت به فهرست</button>
+              </div>
+              <input type="hidden" name="id">
+              <div class="ad-form-grid">
+                <label>عنوان تبلیغ<input name="title" maxlength="240" required></label>
+                <label>نام تبلیغ‌دهنده<input name="advertiser_name" maxlength="160" required></label>
+                <label class="ad-span-2">متن کوتاه<textarea name="summary" rows="3" maxlength="300" required></textarea></label>
+                <label class="ad-span-2">نشانی مقصد<input name="target_url" type="text" dir="ltr" maxlength="2048" placeholder="https:// یا /مسیر-داخلی" required><small>پیوند داخلی در همان زبانه و پیوند بیرونی در زبانهٔ تازهٔ خواننده باز می‌شود.</small></label>
+                <label>شروع نمایش<button class="date-picker-button" type="button" data-jalali-for="ad_starts_at">انتخاب تاریخ و ساعت</button><input name="ad_starts_at_display" readonly aria-label="زمان شروع تبلیغ" required></label>
+                <label>پایان نمایش<button class="date-picker-button" type="button" data-jalali-for="ad_ends_at">انتخاب تاریخ و ساعت</button><input name="ad_ends_at_display" readonly aria-label="زمان پایان تبلیغ" required></label>
+                <label>وزن نمایش<input name="weight" type="number" min="1" max="1000" step="1" value="1" inputmode="numeric" required></label>
+                <label class="check-row ad-active"><input name="active" type="checkbox" checked>فعال باشد</label>
+                <fieldset id="advertisement-targets" class="ad-target-picker ad-span-2">
+                  <legend>محدودهٔ جغرافیایی نمایش</legend>
+                  <div class="target-tools">
+                    <label class="target-search"><input type="search" data-ad-target-search placeholder="جست‌وجوی سازمان مرکزی، ستاد یا مجموعه" aria-label="جست‌وجوی مقصد جغرافیایی"></label>
+                    <button class="text-button" type="button" data-ad-target-toggle="all">انتخاب همه</button>
+                    <button class="text-button" type="button" data-ad-target-toggle="none">پاک کردن</button>
+                  </div>
+                  <div id="advertisement-region-options" class="target-grid"></div>
+                  <p id="advertisement-target-count" class="muted" aria-live="polite"></p>
+                </fieldset>
+                <div class="ad-cover-field ad-span-2">
+                  <label for="advertisement-cover">تصویر روی جلد</label>
+                  <input id="advertisement-cover" name="cover" type="file" accept="image/*">
+                  <p class="muted">تصویر مانند جلد خبر پیش‌پردازش می‌شود. انتخاب تصویر تازه، جلد فعلی را جایگزین می‌کند.</p>
+                  <img id="advertisement-cover-preview" class="ad-cover-preview" alt="پیش‌نمایش تصویر تبلیغ" hidden>
+                </div>
+              </div>
+              <div class="ad-fixed-label"><strong>برچسب عمومی:</strong> تبلیغ</div>
+              <div class="form-actions">
+                <button class="button primary" type="submit">ذخیره و فعال‌سازی</button>
+                <button class="button outline" type="button" data-action="cancel-advertisement">انصراف</button>
+              </div>
+              <p id="advertisement-error" class="form-error" role="alert"></p>
+            </form>
           </section>
           <section id="news-view" class="admin-view" data-panel="news" hidden>
             <div class="view-heading">
@@ -1832,15 +1885,12 @@
         </div>
       </div>
       <nav id="mobile-nav" class="mobile-nav" aria-label="بخش‌های پنل">
-        <button data-view="mobile-compose"><span>＋</span>خبر سریع</button>
-        <button data-view="mobile-recent"><span>▤</span>خبرهای من</button>
-        <button
-          data-view="mobile-feed"
-          data-show-roles="super_admin,country_admin"
-        >
-          <span>⌂</span>خوراک خبر
-        </button>
-        <button data-view="profile"><span>◉</span>حساب</button>
+        <button data-view="dashboard" data-show-roles="advertising_manager"><span>⌂</span>داشبورد</button>
+        <button data-view="advertisements" data-show-roles="super_admin,advertising_manager"><span>▣</span>تبلیغات</button>
+        <button data-view="mobile-compose" data-show-roles="super_admin,country_admin,province_admin,city_admin,domain_user"><span>＋</span>خبر سریع</button>
+        <button data-view="mobile-recent" data-show-roles="super_admin,country_admin,province_admin,city_admin,domain_user"><span>▤</span>خبرهای من</button>
+        <button data-view="mobile-feed" data-show-roles="super_admin,country_admin"><span>⌂</span>خوراک خبر</button>
+        <button data-view="profile" data-manager-hidden><span>◉</span>حساب</button>
       </nav>
     </div>
 
@@ -1964,6 +2014,6 @@
       <div id="update-root"></div>
       <div id="install-root"></div>
     </div>
-    <script type="module" src="/dashboard/dashboard.v1.0.3.js"></script>
+    <script type="module" src="/dashboard/dashboard.v1.0.4.js"></script>
   </body>
 </html>

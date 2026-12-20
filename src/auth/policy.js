@@ -184,7 +184,8 @@ export function canCreateUser(actor, role, region, regions) {
   if (actor.role === ROLE.SUPER_ADMIN) {
     return (role === ROLE.COUNTRY_ADMIN && target.type === 'country') ||
       (role === ROLE.PROVINCE_ADMIN && target.type === 'province') ||
-      (role === ROLE.CITY_ADMIN && target.type === 'city');
+      (role === ROLE.CITY_ADMIN && target.type === 'city') ||
+      (role === 'advertising_manager' && target.type === 'country');
   }
   if (actor.role === ROLE.COUNTRY_ADMIN) {
     return role === ROLE.PROVINCE_ADMIN && target.type === 'province';
@@ -217,6 +218,16 @@ export function canManageUser(actor, targetUser, action, regions) {
 
 export function canManageRegion(user) {
   return user?.role === ROLE.SUPER_ADMIN;
+}
+
+export function canManageAdvertisements(user) {
+  return user?.role === ROLE.SUPER_ADMIN || user?.role === 'advertising_manager';
+}
+
+export function canTargetAdvertisementRegion(user, region) {
+  if (!canManageAdvertisements(user) || !region) return false;
+  if (!['country', 'province', 'city'].includes(region.type)) return false;
+  return true;
 }
 
 // The units an admin sees in «ساختار و کاربران»: the main admin everything; the central organisation the country and
