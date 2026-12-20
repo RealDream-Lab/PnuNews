@@ -106,12 +106,12 @@ test('admin contract returns advertiser identity only to authorized admins and a
       const scoped = await scopedResponse.json();
       assert.deepEqual(scoped.regions.map((region) => region.id), [1, 10]);
       const body = {
-        public_label: '', advertiser_name: 'نام', target_url: '/n/1',
+        title: 'عنوان کمپین', public_label: '', advertiser_name: 'نام', target_url: '/n/1',
         starts_at: '2026-12-20T00:00:00Z', ends_at: '2026-12-31T00:00:00Z', weight: 1, active: true, target_region_ids: [10],
       };
       const created = await fetch(`${managerBase}/api/admin/advertisements`, { method: 'POST', headers: { cookie: 'pnu_session=test-token', 'content-type': 'application/json' }, body: JSON.stringify(body) });
       assert.equal(created.status, 201);
-      assert.ok(managerPool.log.some((entry) => entry.sql?.includes('INSERT INTO advertisements') && entry.params?.[0] === '' && entry.params?.[1] === '' && entry.params?.[2] === ''));
+      assert.ok(managerPool.log.some((entry) => entry.sql?.includes('INSERT INTO advertisements') && entry.params?.[0] === 'عنوان کمپین' && entry.params?.[1] === '' && entry.params?.[2] === ''));
       const cityTarget = await fetch(`${managerBase}/api/admin/advertisements`, { method: 'POST', headers: { cookie: 'pnu_session=test-token', 'content-type': 'application/json' }, body: JSON.stringify({ ...body, target_region_ids: [100] }) });
       assert.equal(cityTarget.status, 400);
     });
@@ -136,6 +136,8 @@ test('admin create uses strict ISO UTC fields, direct activation, scoped regions
 
     const bad = await fetch(`${base}/api/admin/advertisements`, { method: 'POST', headers: { cookie: 'pnu_session=test-token', 'content-type': 'application/json' }, body: JSON.stringify({ ...body, starts_at: '2026-02-30T00:00:00Z' }) });
     assert.equal(bad.status, 400);
+    const missingTitle = await fetch(`${base}/api/admin/advertisements`, { method: 'POST', headers: { cookie: 'pnu_session=test-token', 'content-type': 'application/json' }, body: JSON.stringify({ ...body, title: '  ' }) });
+    assert.equal(missingTitle.status, 400);
   });
 });
 

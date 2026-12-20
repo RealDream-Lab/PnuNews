@@ -310,12 +310,12 @@ function makeHtmlShell({ title, summary, image, canonical, siteTitle }) {
 ${imageMeta}
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(summary)}">
-<link rel="stylesheet" href="/reader/styles.v1.0.8.css">
-<script src="/shared/theme.v1.0.8.js"></script>
+<link rel="stylesheet" href="/reader/styles.v1.0.9.css">
+<script src="/shared/theme.v1.0.9.js"></script>
 </head>
 <body>
 <main id="app" class="reader-app"><header class="site-header"><a href="/">${escapeHtml(siteTitle)}</a></header><article class="news-page"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(summary)}</p><p>برای مشاهدهٔ کامل خبر، برنامهٔ مرورگر خود را به‌روز کنید.</p></article></main>
-<script type="module" src="/reader/app.v1.0.8.js"></script>
+<script type="module" src="/reader/app.v1.0.9.js"></script>
 </body>
 </html>`;
 }
