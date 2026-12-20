@@ -21,6 +21,12 @@ test('advertising manager navigation and views are restricted to dashboard and a
   assert.doesNotMatch(managerBranch, /api\("\/api\/admin\/(?:regions|categories|stats)"\)/);
 });
 
+test('advertisement event handlers bind to the existing dashboard view', () => {
+  assert.match(html, /id="advertisements-view"/);
+  assert.match(script, /getElementById\("advertisements-view"\)\.addEventListener\("click"/);
+  assert.doesNotMatch(script, /getElementById\("advertisement-view"\)/);
+});
+
 test('advertisement form exposes required campaign fields, geography choices and Jalali Tehran dates', () => {
   for (const field of ['title', 'summary', 'advertiser_name', 'target_url', 'weight', 'active', 'ad_starts_at_display', 'ad_ends_at_display'])
     assert.match(html, new RegExp(`name="${field}"`), `missing ${field}`);
