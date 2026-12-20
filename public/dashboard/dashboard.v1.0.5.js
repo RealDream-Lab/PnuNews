@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.4.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.5.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -4910,7 +4910,7 @@ function bindEvents() {
       chip.hidden = Boolean(query) && !chip.dataset.name.includes(query);
     });
   });
-  document.getElementById("advertisement-view").addEventListener("click", (event) => {
+  document.getElementById("advertisements-view").addEventListener("click", (event) => {
     if (event.target.closest('[data-action="new-advertisement"]')) resetAdvertisementForm();
     if (event.target.closest('[data-action="cancel-advertisement"]')) {
       document.getElementById("advertisement-form").hidden = true;
