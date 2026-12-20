@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.6.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.7.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -618,10 +618,12 @@ function showCalendar(target) {
   const selected =
     displayDateTime(dateValues[target]) || currentIranJalali();
   state.calendar = { ...selected, target };
+  const isAdvertisementDate = target.startsWith("ad_");
+  document.getElementById("jalali-time-grid").hidden = isAdvertisementDate;
   document.getElementById("jalali-title").textContent =
     target === "published_at" ? "انتخاب زمان انتشار"
       : target === "expires_at" ? "انتخاب زمان انقضا"
-        : target === "ad_starts_at" ? "زمان شروع تبلیغ" : "زمان پایان تبلیغ";
+        : target === "ad_starts_at" ? "انتخاب تاریخ شروع تبلیغ" : "انتخاب تاریخ پایان تبلیغ";
   document.getElementById("jalali-hour").value = String(
     state.calendar.hour,
   ).padStart(2, "0");
@@ -676,35 +678,57 @@ function updateDateLabel(field) {
     return;
   }
   const date = new Date(value);
-  input.value = `${dateDisplay.format(date)} — ${dateTimeDisplay.format(date)}`;
+  input.value = field.startsWith("ad_")
+    ? dateDisplay.format(date)
+    : `${dateDisplay.format(date)} — ${dateTimeDisplay.format(date)}`;
+}
+
+function advertisementDateAnchor(value, isEndDate = false) {
+  if (!value) return null;
+  let instant = new Date(value);
+  const local = displayDateTime(instant.toISOString());
+  if (isEndDate && local?.hour === 0 && local.minute === 0)
+    instant = new Date(instant.getTime() - 1);
+  const selected = displayDateTime(instant.toISOString());
+  if (!selected) return null;
+  const gregorian = jalaliToGregorian(selected.year, selected.month, selected.day);
+  return new Date(Date.UTC(gregorian.year, gregorian.month - 1, gregorian.day, 12) - 210 * 60_000).toISOString();
+}
+
+function advertisementDateBoundary(value, endOfDay) {
+  const selected = displayDateTime(value);
+  if (!selected) return null;
+  const gregorian = jalaliToGregorian(selected.year, selected.month, selected.day);
+  const day = endOfDay ? gregorian.day + 1 : gregorian.day;
+  return new Date(Date.UTC(gregorian.year, gregorian.month - 1, day) - 210 * 60_000).toISOString();
 }
 
 function applyCalendarDate() {
   const { year, month, day, target } = state.calendar;
-  const hourText = normalizeDigits(
-    document.getElementById("jalali-hour").value,
-  );
-  const minuteText = normalizeDigits(
-    document.getElementById("jalali-minute").value,
-  );
-  const hour = Number(hourText);
-  const minute = Number(minuteText);
-  if (
-    !Number.isInteger(hour) ||
-    hour < 0 ||
-    hour > 23 ||
-    !Number.isInteger(minute) ||
-    minute < 0 ||
-    minute > 59
-  ) {
-    showToast("ساعت یا دقیقه معتبر نیست.");
-    return;
+  const isAdvertisementDate = target.startsWith("ad_");
+  let hour;
+  let minute;
+  let second = 0;
+  let millisecond = 0;
+  if (isAdvertisementDate) {
+    hour = 12;
+    minute = 0;
+  } else {
+    const hourText = normalizeDigits(document.getElementById("jalali-hour").value);
+    const minuteText = normalizeDigits(document.getElementById("jalali-minute").value);
+    hour = Number(hourText);
+    minute = Number(minuteText);
+    if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(minute) || minute < 0 || minute > 59) {
+      showToast("ساعت یا دقیقه معتبر نیست.");
+      return;
+    }
   }
   const gregorian = jalaliToGregorian(year, month, day);
-  const utcMilliseconds =
-    Date.UTC(gregorian.year, gregorian.month - 1, gregorian.day, hour, minute) -
-    210 * 60_000;
-  const dateValues = target.startsWith("ad_") ? state.adDates : state.newsDates;
+  const utcMilliseconds = Date.UTC(
+    gregorian.year, gregorian.month - 1, gregorian.day,
+    hour, minute, second, millisecond,
+  ) - 210 * 60_000;
+  const dateValues = isAdvertisementDate ? state.adDates : state.newsDates;
   dateValues[target] = new Date(utcMilliseconds).toISOString();
   updateDateLabel(target);
   document.getElementById("jalali-dialog").close();
@@ -937,31 +961,54 @@ function advertisementAllowed() {
 
 function renderAdvertisementTargets(selected = []) {
   const target = document.getElementById("advertisement-region-options");
+  const regions = state.advertisements.regions;
+  const country = regions.find((region) => region.type === "country");
+  const provinces = country
+    ? regions.filter((region) => region.type === "province" && Number(region.parent_id) === Number(country.id))
+    : [];
   const chosen = new Set(selected.map(Number));
-  const typeNames = { country: "سازمان مرکزی", province: "ستاد", city: "مجموعه" };
-  target.innerHTML = state.advertisements.regions.map((region) => {
-    const parent = state.advertisements.regions.find((entry) => Number(entry.id) === Number(region.parent_id));
-    const location = parent ? ` · ${parent.name}` : "";
-    const label = `${typeNames[region.type] || "منطقه"}: ${region.name}${location}`;
-    return `<label class="target-chip" data-name="${escapeHtml(faKey(label))}"><input type="checkbox" name="target_region_ids" value="${Number(region.id)}" ${chosen.has(Number(region.id)) ? "checked" : ""}><span>${escapeHtml(label)}</span></label>`;
-  }).join("");
+  const useProvinces = selected.length > 0 && !chosen.has(Number(country?.id));
+  target.innerHTML = country ? `<div class="seg" role="radiogroup" aria-label="محدودهٔ نمایش تبلیغ">
+      <label class="seg-item"><input type="radio" name="advertisement-target-mode" value="country" ${useProvinces ? "" : "checked"}><span>کل کشور</span></label>
+      <label class="seg-item"><input type="radio" name="advertisement-target-mode" value="provinces" ${useProvinces ? "checked" : ""}><span>استان‌های مشخص</span></label>
+    </div>
+    <div class="target-some" ${useProvinces ? "" : "hidden"}>
+      <div class="target-tools">
+        <label class="target-search"><input type="search" data-ad-target-search placeholder="جست‌وجوی استان" aria-label="جست‌وجوی استان"></label>
+        <button class="text-button" type="button" data-ad-target-toggle="all">انتخاب همهٔ استان‌ها</button>
+        <button class="text-button" type="button" data-ad-target-toggle="none">پاک کردن</button>
+      </div>
+      <div class="target-grid">${provinces.map((region) => `<label class="target-chip" data-name="${escapeHtml(faKey(region.name))}"><input type="checkbox" name="target_region_ids" value="${Number(region.id)}" ${chosen.has(Number(region.id)) ? "checked" : ""}><span>${escapeHtml(region.name)}</span></label>`).join("")}</div>
+    </div>` : '<p class="form-error">اطلاعات کشور برای انتخاب محدودهٔ تبلیغ در دسترس نیست.</p>';
   updateAdvertisementTargetCount();
 }
 
 function updateAdvertisementTargetCount() {
-  const count = document.querySelectorAll('#advertisement-region-options input:checked').length;
   const output = document.getElementById("advertisement-target-count");
-  if (output) output.textContent = count ? `${faDigits.format(count)} محدوده انتخاب شده است.` : "حداقل یک محدودهٔ جغرافیایی را انتخاب کنید.";
+  if (!output) return;
+  const mode = document.querySelector('[name="advertisement-target-mode"]:checked')?.value;
+  if (mode === "country") {
+    output.textContent = "تبلیغ برای کل کشور نمایش داده می‌شود.";
+    return;
+  }
+  const count = document.querySelectorAll('#advertisement-region-options input[name="target_region_ids"]:checked').length;
+  output.textContent = count
+    ? `${faDigits.format(count)} استان انتخاب شده است.`
+    : "یک یا چند استان را انتخاب کنید.";
 }
 
 function advertisementPayload(form) {
   const fields = new FormData(form);
-  const startsAt = state.adDates.ad_starts_at;
-  const endsAt = state.adDates.ad_ends_at;
-  if (!startsAt || !endsAt) throw new Error("زمان شروع و پایان تبلیغ را انتخاب کنید.");
-  if (new Date(endsAt) <= new Date(startsAt)) throw new Error("زمان پایان باید پس از زمان شروع باشد.");
-  const targetRegionIds = [...form.querySelectorAll('[name="target_region_ids"]:checked')].map((input) => Number(input.value));
-  if (!targetRegionIds.length) throw new Error("حداقل یک محدودهٔ جغرافیایی را انتخاب کنید.");
+  const startsAt = advertisementDateBoundary(state.adDates.ad_starts_at, false);
+  const endsAt = advertisementDateBoundary(state.adDates.ad_ends_at, true);
+  if (!startsAt || !endsAt) throw new Error("تاریخ شروع و پایان تبلیغ را انتخاب کنید.");
+  if (new Date(endsAt) <= new Date(startsAt)) throw new Error("تاریخ پایان باید هم‌روز یا پس از تاریخ شروع باشد.");
+  const mode = form.querySelector('[name="advertisement-target-mode"]:checked')?.value;
+  const country = state.advertisements.regions.find((region) => region.type === "country");
+  const targetRegionIds = mode === "country"
+    ? country ? [Number(country.id)] : []
+    : [...form.querySelectorAll('[name="target_region_ids"]:checked')].map((input) => Number(input.value));
+  if (!targetRegionIds.length) throw new Error("کل کشور یا دست‌کم یک استان را برای نمایش انتخاب کنید.");
   const weight = Number(fields.get("weight"));
   if (!Number.isInteger(weight) || weight < 1 || weight > 1000) throw new Error("وزن نمایش معتبر نیست.");
   return {
@@ -969,8 +1016,8 @@ function advertisementPayload(form) {
     summary: String(fields.get("summary") || "").trim(),
     advertiser_name: String(fields.get("advertiser_name") || "").trim(),
     target_url: String(fields.get("target_url") || "").trim(),
-    starts_at: new Date(startsAt).toISOString(),
-    ends_at: new Date(endsAt).toISOString(),
+    starts_at: startsAt,
+    ends_at: endsAt,
     weight,
     active: fields.get("active") === "on",
     target_region_ids: targetRegionIds,
@@ -989,7 +1036,9 @@ function renderAdvertisements() {
   const list = document.getElementById("advertisement-list");
   list.innerHTML = state.advertisements.items.length ? state.advertisements.items.map((item) => {
     const cover = item.cover?.src ? `<img src="${escapeHtml(item.cover.src)}" alt="" class="ad-list-cover">` : '<span class="ad-list-cover ad-cover-placeholder">▣</span>';
-    return `<article class="ad-card">${cover}<div class="ad-card-content"><div class="ad-card-heading"><h2>${escapeHtml(item.title)}</h2><span class="status-badge">${escapeHtml(advertisementStatus(item))}</span></div><p>${escapeHtml(item.summary || "بدون متن کوتاه")}</p><div class="ad-card-meta"><span>تبلیغ‌دهنده: ${escapeHtml(item.advertiser_name || "—")}</span><span>برچسب: تبلیغ</span><span>وزن: ${faDigits.format(item.weight)}</span><span>نمایش: ${faDigits.format(item.impressions)}</span><span>کلیک: ${faDigits.format(item.clicks)}</span></div><div class="ad-card-actions"><button class="button outline" type="button" data-ad-edit="${Number(item.id)}">ویرایش</button><label class="check-row"><input type="checkbox" data-ad-toggle="${Number(item.id)}" ${item.active ? "checked" : ""}>فعال</label></div></div></article>`;
+    const title = item.title ? `<h2>${escapeHtml(item.title)}</h2>` : "";
+    const summary = item.summary ? `<p>${escapeHtml(item.summary)}</p>` : "";
+    return `<article class="ad-card">${cover}<div class="ad-card-content"><div class="ad-card-heading">${title}<span class="status-badge">${escapeHtml(advertisementStatus(item))}</span></div>${summary}<div class="ad-card-meta"><span>تبلیغ‌دهنده: ${escapeHtml(item.advertiser_name || "—")}</span><span>برچسب: تبلیغ</span><span>وزن: ${faDigits.format(item.weight)}</span><span>نمایش: ${faDigits.format(item.impressions)}</span><span>کلیک: ${faDigits.format(item.clicks)}</span></div><div class="ad-card-actions"><button class="button outline" type="button" data-ad-edit="${Number(item.id)}">ویرایش</button><label class="check-row"><input type="checkbox" data-ad-toggle="${Number(item.id)}" ${item.active ? "checked" : ""}>فعال</label></div></div></article>`;
   }).join("") : '<p class="empty-panel">هنوز تبلیغی ثبت نشده است.</p>';
 }
 
@@ -1019,8 +1068,8 @@ function resetAdvertisementForm(item = null) {
   image.removeAttribute("src");
   state.advertisements.coverFile = null;
   state.advertisements.editing = item?.id || null;
-  state.adDates.ad_starts_at = item?.starts_at || null;
-  state.adDates.ad_ends_at = item?.ends_at || null;
+  state.adDates.ad_starts_at = advertisementDateAnchor(item?.starts_at);
+  state.adDates.ad_ends_at = advertisementDateAnchor(item?.ends_at, true);
   form.elements.id.value = item?.id || "";
   form.elements.title.value = item?.title || "";
   form.elements.summary.value = item?.summary || "";
@@ -4903,7 +4952,12 @@ function bindEvents() {
     const toggle = event.target.closest("[data-ad-toggle]");
     if (toggle) toggleAdvertisement(toggle);
   });
-  document.getElementById("advertisement-region-options").addEventListener("change", updateAdvertisementTargetCount);
+  document.getElementById("advertisement-region-options").addEventListener("change", () => {
+    const mode = document.querySelector('[name="advertisement-target-mode"]:checked')?.value;
+    const provinces = document.querySelector("#advertisement-region-options .target-some");
+    if (provinces) provinces.hidden = mode !== "provinces";
+    updateAdvertisementTargetCount();
+  });
   document.getElementById("advertisement-targets").addEventListener("input", (event) => {
     if (!event.target.matches("[data-ad-target-search]")) return;
     const query = faKey(event.target.value);
@@ -4920,6 +4974,10 @@ function bindEvents() {
     const toggle = event.target.closest("[data-ad-target-toggle]");
     if (toggle) {
       const checked = toggle.dataset.adTargetToggle === "all";
+      const provinceMode = document.querySelector('[name="advertisement-target-mode"][value="provinces"]');
+      if (provinceMode) provinceMode.checked = true;
+      const provincePicker = document.querySelector("#advertisement-region-options .target-some");
+      if (provincePicker) provincePicker.hidden = false;
       document.querySelectorAll("#advertisement-region-options .target-chip:not([hidden]) input").forEach((input) => { input.checked = checked; });
       updateAdvertisementTargetCount();
     }

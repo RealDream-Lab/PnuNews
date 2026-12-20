@@ -33,15 +33,23 @@ test('opening the advertisement form hides its list without referencing an undef
   assert.match(resetForm, /list\.hidden = true;[\s\S]*?form\.hidden = false;/);
 });
 
-test('advertisement form exposes required campaign fields, geography choices and Jalali Tehran dates', () => {
+test('advertisement form supports optional copy, country/province targeting, and date-only Tehran scheduling', () => {
   for (const field of ['title', 'summary', 'advertiser_name', 'target_url', 'weight', 'active', 'ad_starts_at_display', 'ad_ends_at_display'])
     assert.match(html, new RegExp(`name="${field}"`), `missing ${field}`);
-  assert.match(html, /data-jalali-for="ad_starts_at"/);
-  assert.match(html, /data-jalali-for="ad_ends_at"/);
-  assert.match(html, /data-ad-target-search/);
-  assert.match(script, /state\.advertisements\.regions\.map\(\(region\)/);
-  assert.match(script, /state\.adDates\.ad_starts_at/);
-  assert.match(script, /210 \* 60_000/);
+  assert.doesNotMatch(html.match(/name="title"[^>]+/)?.[0] ?? '', /required/);
+  assert.doesNotMatch(html.match(/name="summary"[^>]+/)?.[0] ?? '', /required/);
+  assert.match(html, /وزن ۲ حدود دو برابر وزن ۱ شانس نمایش دارد/);
+  assert.match(html, /data-jalali-for="ad_starts_at">انتخاب تاریخ/);
+  assert.match(html, /data-jalali-for="ad_ends_at">انتخاب تاریخ/);
+  assert.match(html, /id="jalali-time-grid" class="time-grid"/);
+  assert.match(script, /placeholder="جست‌وجوی استان" aria-label="جست‌وجوی استان"/);
+  assert.match(script, /region\.type === "province" && Number\(region\.parent_id\) === Number\(country\.id\)/);
+  assert.doesNotMatch(script, /typeNames = \{ country:.*city:/);
+  assert.match(script, /advertisementDateBoundary\(state\.adDates\.ad_starts_at, false\)/);
+  assert.match(script, /advertisementDateBoundary\(state\.adDates\.ad_ends_at, true\)/);
+
+  assert.match(script, /const day = endOfDay \? gregorian\.day \+ 1 : gregorian\.day/);
+  assert.match(script, /hour = 12;\s*minute = 0;/);
   assert.match(html, /برچسب عمومی:<\/strong> تبلیغ/);
 });
 
