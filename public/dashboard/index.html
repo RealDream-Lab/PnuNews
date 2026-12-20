@@ -31,8 +31,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="مدیریت خبرها" />
     <meta name="application-name" content="مدیریت خبرها" />
-    <link rel="stylesheet" href="/dashboard/styles.v1.0.7.css" />
-    <script src="/shared/theme.v1.0.7.js"></script>
+    <link rel="stylesheet" href="/dashboard/styles.v1.0.8.css" />
+    <script src="/shared/theme.v1.0.8.js"></script>
     <title>مدیریت خبرها — اخبار پیام‌نور</title>
   </head>
   <body>
@@ -384,7 +384,7 @@
               </div>
               <button class="button primary" type="button" data-action="new-advertisement">＋ تبلیغ تازه</button>
             </div>
-            <p class="muted ad-intro">فعال‌سازی تبلیغ‌ها بلافاصله انجام می‌شود و نیازی به تأیید ندارد؛ وضعیت فعال‌بودن را خودتان تعیین می‌کنید. برچسب عمومی همهٔ موارد «تبلیغ» است.</p>
+            <p class="muted ad-intro">فعال‌سازی تبلیغ‌ها بلافاصله انجام می‌شود و نیازی به تأیید ندارد؛ وضعیت فعال‌بودن و برچسب عمومی هر مورد را خودتان تعیین می‌کنید.</p>
             <div id="advertisement-list" class="ad-list" aria-live="polite"></div>
             <form id="advertisement-form" class="panel ad-form" hidden>
               <div class="panel-heading">
@@ -394,6 +394,7 @@
               <input type="hidden" name="id">
               <div class="ad-form-grid">
                 <label>عنوان تبلیغ (اختیاری)<input name="title" maxlength="240"></label>
+                <label>برچسب عمومی (اختیاری)<input name="public_label" maxlength="120" value="تبلیغ"><small>روی نوار تصویر نمایش داده می‌شود؛ اگر خالی باشد، نوار هم نمایش داده نمی‌شود.</small></label>
                 <label>نام تبلیغ‌دهنده<input name="advertiser_name" maxlength="160" required></label>
                 <label class="ad-span-2">متن توضیحی (اختیاری)<textarea name="summary" rows="3" maxlength="300"></textarea></label>
                 <label class="ad-span-2">نشانی مقصد<input name="target_url" type="text" dir="ltr" maxlength="2048" placeholder="https:// یا /مسیر-داخلی" required><small>پیوند داخلی در همان زبانه و پیوند بیرونی در زبانهٔ تازهٔ خواننده باز می‌شود.</small></label>
@@ -413,7 +414,7 @@
                   <img id="advertisement-cover-preview" class="ad-cover-preview" alt="پیش‌نمایش تصویر تبلیغ" hidden>
                 </div>
               </div>
-              <div class="ad-fixed-label"><strong>برچسب عمومی:</strong> تبلیغ</div>
+
               <div class="form-actions">
                 <button class="button primary" type="submit">ذخیره و فعال‌سازی</button>
                 <button class="button outline" type="button" data-action="cancel-advertisement">انصراف</button>
@@ -2009,6 +2010,6 @@
       <div id="update-root"></div>
       <div id="install-root"></div>
     </div>
-    <script type="module" src="/dashboard/dashboard.v1.0.7.js"></script>
+    <script type="module" src="/dashboard/dashboard.v1.0.8.js"></script>
   </body>
 </html>
