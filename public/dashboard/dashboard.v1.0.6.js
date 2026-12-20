@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.5.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.6.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -1011,6 +1011,7 @@ async function loadAdvertisements() {
 
 function resetAdvertisementForm(item = null) {
   const form = document.getElementById("advertisement-form");
+  const list = document.getElementById("advertisement-list");
   form.reset();
   document.getElementById("advertisement-error").textContent = "";
   const image = document.getElementById("advertisement-cover-preview");

@@ -27,6 +27,12 @@ test('advertisement event handlers bind to the existing dashboard view', () => {
   assert.doesNotMatch(script, /getElementById\("advertisement-view"\)/);
 });
 
+test('opening the advertisement form hides its list without referencing an undefined variable', () => {
+  const resetForm = script.slice(script.indexOf('function resetAdvertisementForm('), script.indexOf('\nasync function editAdvertisement('));
+  assert.match(resetForm, /const list = document\.getElementById\("advertisement-list"\)/);
+  assert.match(resetForm, /list\.hidden = true;[\s\S]*?form\.hidden = false;/);
+});
+
 test('advertisement form exposes required campaign fields, geography choices and Jalali Tehran dates', () => {
   for (const field of ['title', 'summary', 'advertiser_name', 'target_url', 'weight', 'active', 'ad_starts_at_display', 'ad_ends_at_display'])
     assert.match(html, new RegExp(`name="${field}"`), `missing ${field}`);
