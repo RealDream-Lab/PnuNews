@@ -352,7 +352,7 @@ test('the reader syncs for a signed-in reader whatever the signup switch says, l
   assert.match(app, /if \(signedIn\) startBookmarkSync\(\);\s*else stopBookmarkSync\(\);/);
   assert.match(app, /fetchOrExplain\('\/api\/reader\/bookmarks\/sync', \{\s*method: 'POST'/);
   assert.match(app, /pull: async \(\) => \{\s*const response = await fetchOrExplain\('\/api\/reader\/bookmarks', \{ headers: \{ accept: 'application\/json' \} \}\);/);
-  assert.match(app, /onUnauthorized: \(\) => \{ readerUser = null; syncAccountUi\(\); \}/);
+  assert.match(app, /onUnauthorized: \(\) => \{ readerUser = null; syncColleague\(null\); syncAccountUi\(\); \}/);
   assert.ok(!app.includes('onDisabled: () => stopBookmarkSync()'));
   assert.match(app, /onMerged: \(\) => hydrateSavedSnapshots\(\)/);
   assert.match(app, /hydrateSavedSnapshots\(\);\s*bookmarkSync\?\.then\(\(controller\) => controller\.syncNow\(\)\)/, 'opening the saved list refreshes it');

@@ -25,7 +25,7 @@ test('only https addresses on pnu.ac.ir are downloaded, and a redirect may not l
   assert.ok((await downloadPortalImage(URL_OK, { referer: 'https://pnu.ac.ir/fa-IR/news/1', fetchImpl: sameSite })).length > 100);
   assert.equal(hops[0].referer, 'https://pnu.ac.ir/fa-IR/news/1');
   assert.equal(hops[1].referer, hops[0].referer, 'the article referer is sent on each redirect hop');
-  assert.equal(hops[1], 'https://pnu.ac.ir/_DouranPortal/Album/News/new.jpg');
+  assert.equal(hops[1].target, 'https://pnu.ac.ir/_DouranPortal/Album/News/new.jpg');
 });
 
 test('a missing picture is reported as gone, a flaky connection is retried, a huge or fake picture is refused', async () => {
