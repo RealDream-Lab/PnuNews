@@ -226,8 +226,7 @@ export function canManageAdvertisements(user) {
 
 export function canTargetAdvertisementRegion(user, region) {
   if (!canManageAdvertisements(user) || !region) return false;
-  if (!['country', 'province', 'city'].includes(region.type)) return false;
-  return true;
+  return region.type === 'country' || region.type === 'province';
 }
 
 // The units an admin sees in «ساختار و کاربران»: the main admin everything; the central organisation the country and

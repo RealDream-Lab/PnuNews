@@ -104,8 +104,8 @@ function checkRole(user, response) {
 function validateFields(input, existing, publicUrl) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length === 0) throw validationError('اطلاعات کمپین معتبر نیست.');
   for (const key of Object.keys(input)) if (!CAMPAIGN_FIELDS.has(key)) throw validationError('یکی از فیلدهای کمپین معتبر نیست.');
-  const value = { ...existing, ...input };
-  if (typeof value.title !== 'string' || !value.title.trim() || value.title.trim().length > 240) throw validationError('عنوان تبلیغ باید بین ۱ تا ۲۴۰ نویسه باشد.');
+  const value = { title: '', summary: '', ...existing, ...input };
+  if (typeof value.title !== 'string' || value.title.trim().length > 240) throw validationError('عنوان تبلیغ نباید بیش از ۲۴۰ نویسه باشد.');
   if (typeof value.summary !== 'string' || value.summary.length > 300) throw validationError('متن کوتاه تبلیغ نباید بیش از ۳۰۰ نویسه باشد.');
   if (typeof value.advertiser_name !== 'string' || !value.advertiser_name.trim() || value.advertiser_name.trim().length > 160) throw validationError('نام تبلیغ‌دهنده باید بین ۱ تا ۱۶۰ نویسه باشد.');
   const targetUrl = normalizeAdvertisementUrl(value.target_url, publicUrl);
@@ -134,14 +134,17 @@ async function loadCampaign(pool, id) {
 }
 
 async function loadRegions(pool, user) {
-  const [rows] = await pool.query('SELECT id, parent_id, type, name, sort_order FROM regions WHERE type IN (\'country\', \'province\', \'city\') ORDER BY sort_order, id');
+  const [rows] = await pool.query('SELECT id, parent_id, type, name, sort_order FROM regions WHERE type IN (\'country\', \'province\') ORDER BY sort_order, id');
   return rows.map(({ id, parent_id, type, name }) => ({ id: Number(id), parent_id: parent_id == null ? null : Number(parent_id), type, name }));
 }
 
 async function validTargets(pool, user, ids) {
   const [rows] = await pool.query('SELECT id, parent_id, type FROM regions WHERE id IN (?)', [ids]);
-  if (rows.length !== ids.length) return false;
-  return rows.every((region) => canTargetAdvertisementRegion(user, region));
+  if (rows.length !== ids.length || !rows.every((region) => canTargetAdvertisementRegion(user, region))) return false;
+  const countries = rows.filter((region) => region.type === 'country');
+  if (countries.length) return rows.length === 1 && countries.length === 1;
+  if (!rows.length || rows.some((region) => region.type !== 'province')) return false;
+  return new Set(rows.map((region) => Number(region.parent_id))).size === 1;
 }
 
 function audit(connection, request, action, id, meta = {}) {
@@ -342,7 +345,7 @@ export function createAdvertisementPublicRouter({ pool, config, clock = Date.now
       const scope = await cityScope(pool, cityId);
       if (!scope) return response.status(400).json({ error: 'مرکز انتخاب‌شده معتبر نیست.' });
       const [rows] = await pool.query(
-        `SELECT DISTINCT a.id, a.title, a.summary, a.target_url, a.ends_at, a.weight, a.cover_stored_name,
+        `SELECT DISTINCT a.id, a.title, a.summary, a.target_url, a.ends_at, a.weight, a.impressions, a.clicks, a.cover_stored_name,
                 a.cover_width, a.cover_height, a.cover_dominant_color
          FROM advertisements a JOIN advertisement_targets t ON t.advertisement_id = a.id
          WHERE a.active = 1 AND a.starts_at <= UTC_TIMESTAMP() AND a.ends_at > UTC_TIMESTAMP()
@@ -355,7 +358,8 @@ export function createAdvertisementPublicRouter({ pool, config, clock = Date.now
       );
       const items = weightedOrder(rows).map((row) => ({
         id: Number(row.id), title: row.title, summary: row.summary, target_url: row.target_url,
-        ends_at: serializeDate(row.ends_at), weight: Number(row.weight), cover: coverView(row.cover_stored_name, row.cover_width, row.cover_height, row.cover_dominant_color),
+        ends_at: serializeDate(row.ends_at), weight: Number(row.weight), impressions: Number(row.impressions), clicks: Number(row.clicks),
+        cover: coverView(row.cover_stored_name, row.cover_width, row.cover_height, row.cover_dominant_color),
         click_url: `/api/public/ads/${Number(row.id)}/click`,
       }));
       response.setHeader('Cache-Control', 'private, no-store');

@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v1.0.6.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.6.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.6.js';
-import { fetchOrExplain } from '/shared/network-error.v1.0.6.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.6.js';
+import { initDock } from '/shared/dock.v1.0.7.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.7.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.7.js';
+import { fetchOrExplain } from '/shared/network-error.v1.0.7.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.7.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -356,11 +356,21 @@ function advertisementMarkup(item) {
   const cover = item.cover?.src
     ? `<div class="card-cover-frame">${placeholderMarkup(item.cover.dominant_color)}<img class="card-cover" referrerpolicy="no-referrer" src="${escapeHtml(item.cover.src)}" srcset="${escapeHtml(item.cover.srcset ?? '')}" width="${Number(item.cover.width) || 800}" height="${Number(item.cover.height) || 450}" loading="lazy" decoding="async" alt=""></div>`
     : '';
+  const title = String(item.title ?? '').trim();
   const badge = '<span class="card-kicker ad-label">تبلیغ</span>';
+  const overlay = cover && title
+    ? `<div class="card-meta-overlay"><div class="overlay-row">${badge}<strong class="ad-overlay-title">${faEscape(title)}</strong></div></div>`
+    : '';
+  const cardMeta = !cover || !title ? `<div class="card-meta">${badge}</div>` : '';
+  const heading = title && !(cover && title) ? `<h2>${faEscape(title)}</h2>` : '';
   const summary = item.summary ? `<p class="card-summary">${faEscape(item.summary)}</p>` : '';
-  return `<a class="ad-card${cover ? '' : ' no-cover'}" data-ad-id="${Number(item.id)}" href="${escapeHtml(item.click_url)}"${target} aria-label="تبلیغ: ${faEscape(item.title)}">
-    ${cover ? `<div class="ad-cover-wrap">${cover}<div class="card-meta-overlay"><div class="overlay-row">${badge}</div></div></div>` : ''}
-    <div class="card-content">${cover ? '' : `<div class="card-meta">${badge}</div>`}<h2>${faEscape(item.title)}</h2>${summary}</div>
+  const impressions = digits.format(Math.max(0, Number(item.impressions) || 0));
+  const clicks = digits.format(Math.max(0, Number(item.clicks) || 0));
+  const stats = `<div class="card-foot ad-card-foot"><span class="ad-stat" title="${impressions} بازدید" aria-label="${impressions} بازدید"><svg class="icon" aria-hidden="true"><use href="#icon-eye"/></svg><span>${impressions}</span></span><span class="ad-stat" title="${clicks} کلیک" aria-label="${clicks} کلیک"><svg class="icon" aria-hidden="true"><use href="#icon-click"/></svg><span>${clicks}</span></span></div>`;
+  const label = title ? `تبلیغ: ${faEscape(title)}` : 'تبلیغ';
+  return `<a class="ad-card${cover ? '' : ' no-cover'}" data-ad-id="${Number(item.id)}" href="${escapeHtml(item.click_url)}"${target} aria-label="${label}، ${impressions} بازدید، ${clicks} کلیک">
+    ${cover ? `<div class="ad-cover-wrap">${cover}${overlay}</div>` : ''}
+    <div class="card-content">${cardMeta}${heading}${summary}${stats}</div>
   </a>`;
 }
 
@@ -1285,7 +1295,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v1.0.6.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v1.0.7.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -2018,7 +2028,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v1.0.6.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v1.0.7.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -2144,7 +2154,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v1.0.6.js');
+  accountModule ??= import('/shared/reader-account.v1.0.7.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2255,7 +2265,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import('/shared/push.v1.0.6.js').then((module) => { pushModule = module; return module; });
+  return import('/shared/push.v1.0.7.js').then((module) => { pushModule = module; return module; });
 }
 
 // The settings rows have no descriptions; this one line exists only while the push row has something to say (connecting, a refusal,
@@ -2480,7 +2490,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v1.0.6.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v1.0.7.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -3167,7 +3177,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.6.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.7.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

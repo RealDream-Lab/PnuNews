@@ -44,7 +44,7 @@ function authenticatedPool(role = 'super_admin') {
     },
     query: async (sql, params = []) => {
       log.push({ sql: sql.replace(/\s+/g, ' ').trim(), params });
-      if (sql.includes('FROM regions WHERE type')) return [REGIONS];
+      if (sql.includes('FROM regions WHERE type')) return [REGIONS.filter((region) => region.type === 'country' || region.type === 'province')];
       if (sql.includes('FROM regions WHERE id IN')) return [params[0].map((id) => REGIONS.find((region) => region.id === id)).filter(Boolean)];
       if (sql.includes('FROM advertisements a')) return [[CAMPAIGN]];
       if (sql.includes('FROM advertisement_targets WHERE advertisement_id IN')) return [[{ advertisement_id: 5, region_id: 1 }]];
@@ -62,15 +62,15 @@ async function serve(app, callback) {
 }
 
 
-test('advertising role manages ads across geographic targets; only super admin may create it', () => {
+test('advertising role can target the country and provinces only; only super admin may create it', () => {
   const manager = { role: 'advertising_manager' };
   const superAdmin = { role: 'super_admin' };
   assert.equal(canManageAdvertisements(manager), true);
   assert.equal(canManageAdvertisements({ role: 'country_admin' }), false);
   assert.equal(canTargetAdvertisementRegion(manager, REGIONS[0]), true);
   assert.equal(canTargetAdvertisementRegion(manager, REGIONS[1]), true);
-  assert.equal(canTargetAdvertisementRegion(manager, REGIONS[2]), true);
-  assert.equal(canTargetAdvertisementRegion(superAdmin, REGIONS[2]), true);
+  assert.equal(canTargetAdvertisementRegion(manager, REGIONS[2]), false);
+  assert.equal(canTargetAdvertisementRegion(superAdmin, REGIONS[2]), false);
   assert.equal(canCreateUser(superAdmin, 'advertising_manager', REGIONS[0], REGIONS), true);
   assert.equal(canCreateUser(manager, 'city_admin', REGIONS[2], REGIONS), false);
 });
@@ -93,7 +93,7 @@ test('admin contract returns advertiser identity only to authorized admins and a
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.items[0].advertiser_name, 'شرکت محرمانه');
-    assert.deepEqual(body.regions.map((region) => region.id), [1, 10, 100]);
+    assert.deepEqual(body.regions.map((region) => region.id), [1, 10]);
     assert.equal(body.items[0].impressions, 3);
 
     const managerPool = authenticatedPool('advertising_manager');
@@ -104,14 +104,16 @@ test('admin contract returns advertiser identity only to authorized admins and a
       const scopedResponse = await fetch(`${managerBase}/api/admin/advertisements`, { headers: { cookie: 'pnu_session=test-token' } });
       assert.equal(scopedResponse.status, 200);
       const scoped = await scopedResponse.json();
-      assert.deepEqual(scoped.regions.map((region) => region.id), [1, 10, 100]);
+      assert.deepEqual(scoped.regions.map((region) => region.id), [1, 10]);
       const body = {
-        title: 'خدمات', summary: '', advertiser_name: 'نام', target_url: '/n/1',
+        advertiser_name: 'نام', target_url: '/n/1',
         starts_at: '2026-12-20T00:00:00Z', ends_at: '2026-12-31T00:00:00Z', weight: 1, active: true, target_region_ids: [10],
       };
       const created = await fetch(`${managerBase}/api/admin/advertisements`, { method: 'POST', headers: { cookie: 'pnu_session=test-token', 'content-type': 'application/json' }, body: JSON.stringify(body) });
       assert.equal(created.status, 201);
-      assert.ok(managerPool.log.some((entry) => entry.sql?.includes('INSERT INTO advertisements')));
+      assert.ok(managerPool.log.some((entry) => entry.sql?.includes('INSERT INTO advertisements') && entry.params?.[0] === '' && entry.params?.[1] === ''));
+      const cityTarget = await fetch(`${managerBase}/api/admin/advertisements`, { method: 'POST', headers: { cookie: 'pnu_session=test-token', 'content-type': 'application/json' }, body: JSON.stringify({ ...body, target_region_ids: [100] }) });
+      assert.equal(cityTarget.status, 400);
     });
   });
 });
@@ -161,12 +163,15 @@ test('public ads are independent campaign records, omit advertiser names and exp
     const body = await response.json();
     assert.deepEqual(body.items.map((item) => item.id), [5]);
     assert.equal(body.items[0].weight, 4);
+    assert.equal(body.items[0].impressions, 3);
+    assert.equal(body.items[0].clicks, 2);
     assert.equal(body.items[0].ends_at, CAMPAIGN.ends_at.toISOString());
     assert.equal(body.items[0].click_url, '/api/public/ads/5/click');
     assert.ok(!JSON.stringify(body).includes('شرکت محرمانه'));
     const eligibleQuery = queries.find(({ sql }) => sql.includes('SELECT DISTINCT a.id'));
     assert.deepEqual(eligibleQuery.params, [[100, 10, 1], hashToken(sessionToken), hashToken(sessionToken)]);
     assert.match(eligibleQuery.sql, /a\.active = 1 AND a\.starts_at <= UTC_TIMESTAMP\(\) AND a\.ends_at > UTC_TIMESTAMP\(\)/);
+    assert.match(eligibleQuery.sql, /a\.impressions, a\.clicks/);
     assert.match(eligibleQuery.sql, /NOT EXISTS \([\s\S]*advertisement_impressions seen/);
     assert.doesNotMatch(eligibleQuery.sql, /news|category|search/i);
   });

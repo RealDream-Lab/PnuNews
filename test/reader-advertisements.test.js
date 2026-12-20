@@ -7,6 +7,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const version = JSON.parse(readFileSync(`${root}package.json`, 'utf8')).version;
 const script = readFileSync(`${root}public/reader/app.v${version}.js`, 'utf8');
 const styles = readFileSync(`${root}public/reader/styles.v${version}.css`, 'utf8');
+const shell = readFileSync(`${root}public/index.html`, 'utf8');
 const between = (start, end) => script.slice(script.indexOf(start), script.indexOf(end, script.indexOf(start)));
 
 test('advertisements are requested for the selected city independently of news filters', () => {
@@ -32,9 +33,18 @@ test('ads are inserted after randomized 4–7 organic news cards and are not new
   assert.match(script, /const entry = \{ id: item\.id, node, item, sig: itemSignature\(item\), advertisement: null, adNode: null \}/);
 });
 
-test('ad cards show the fixed label, use same-tab internal links and new-tab external links', () => {
+test('ad cards omit blank titles and translucent title strips, show campaign stats, and preserve safe links', () => {
   const markup = between('function advertisementMarkup', 'function createAdvertisementNode');
   assert.match(markup, /<span class="card-kicker ad-label">تبلیغ<\/span>/);
+  assert.match(markup, /const title = String\(item\.title \?\? ''\)\.trim\(\)/);
+  assert.match(markup, /cover && title[\s\S]*?card-meta-overlay/);
+  assert.match(markup, /const heading = title && !\(cover && title\)/);
+  assert.match(markup, /item\.summary \? `<p class="card-summary">/);
+  assert.match(markup, /item\.impressions/);
+  assert.match(markup, /item\.clicks/);
+  assert.match(markup, /#icon-eye/);
+  assert.match(markup, /#icon-click/);
+  assert.match(shell, /<symbol id="icon-click"/);
   assert.match(markup, /new URL\(item\.target_url, location\.href\)\.origin !== location\.origin/);
   assert.match(markup, /target="_blank" rel="noopener noreferrer"/);
   assert.match(markup, /href="\$\{escapeHtml\(item\.click_url\)\}"/);
