@@ -61,9 +61,10 @@ test('the user-agent is reduced to a short browser/system label', () => {
 });
 
 test('settings: push is off by default and a damaged row falls back to the safe default', () => {
-  assert.deepEqual(pushSettingsFromRows([]), { enabled: false, trigger: 'all_public', include_automatic: false, quiet_enabled: true, quiet_start: 22, quiet_end: 7, daily_cap: 3 });
+  assert.deepEqual(pushSettingsFromRows([]), { enabled: false, trigger: 'all_public', include_automatic: true, quiet_enabled: true, quiet_start: 22, quiet_end: 7, daily_cap: 3 });
   const stored = pushSettingsFromRows([{ k: 'push_enabled', v: '1' }, { k: 'push_trigger', v: 'checked_only' }, { k: 'push_daily_cap', v: '5' }, { k: 'push_quiet_start', v: 'abc' }, { k: 'push_quiet_end', v: '99' }]);
-  assert.deepEqual(stored, { enabled: true, trigger: 'checked_only', include_automatic: false, quiet_enabled: true, quiet_start: 22, quiet_end: 7, daily_cap: 5 });
+  assert.deepEqual(stored, { enabled: true, trigger: 'checked_only', include_automatic: true, quiet_enabled: true, quiet_start: 22, quiet_end: 7, daily_cap: 5 });
+  assert.equal(pushSettingsFromRows([{ k: 'push_include_automatic', v: '0' }]).include_automatic, false);
   assert.equal(pushSettingsFromRows([{ k: 'push_include_automatic', v: '1' }]).include_automatic, true);
   assert.equal(pushSettingsFromRows([{ k: 'push_trigger', v: 'everything' }]).trigger, 'all_public');
   assert.equal(PUSH_SETTING_KEYS.length, 7);

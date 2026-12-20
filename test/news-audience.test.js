@@ -241,7 +241,7 @@ test('every place that reads news for the public decides about the audience (so 
 test('the service worker never keeps a private answer, and never touches a colleague\'s feed', () => {
   const sw = read(readdirSync(`${root}public`).includes('sw.js') ? 'public/sw.js' : 'public/sw.js');
   assert.match(sw, /const isPrivate = \(response\) => \/\\b\(private\|no-store\)\\b\/i\.test\(response\.headers\.get\('Cache-Control'\) \|\| ''\);/);
-  assert.match(sw, /if \(response\.ok && !isPrivate\(response\)\) \{\s*await cache\.put\(request, response\.clone\(\)\);/);
+  assert.match(sw, /if \(response\.ok && !isPrivate\(response\)\)\s*await cache\.put\(request, response\.clone\(\)\);/);
   assert.match(sw, /async function storeFeed\(cache, key, response\) \{\s*if \(!response\.ok \|\| isPrivate\(response\)\) return;/);
   assert.match(sw, /if \(url\.searchParams\.has\('colleague'\)\) return;\s*event\.respondWith\(handleFeed\(request, url, event\)\);/);
 });

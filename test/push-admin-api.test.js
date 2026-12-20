@@ -44,7 +44,7 @@ test('only the main admin reaches the settings, the status and the write', async
 
 test('settings view: the values, whether the keys and the library are there, and whether a proxy is used', async () => {
   const view = await getPushSettings({ pool: fakePool({ rows: [{ k: 'push_enabled', v: '1' }, { k: 'push_daily_cap', v: '5' }] }), config: { push: { ...keys.push, proxy: 'http://127.0.0.1:8118' } }, sender: sender() }, admin);
-  assert.deepEqual(view.body, { settings: { enabled: true, trigger: 'all_public', include_automatic: false, quiet_enabled: true, quiet_start: 22, quiet_end: 7, daily_cap: 5 }, keys_configured: true, library_installed: true, proxy: true });
+  assert.deepEqual(view.body, { settings: { enabled: true, trigger: 'all_public', include_automatic: true, quiet_enabled: true, quiet_start: 22, quiet_end: 7, daily_cap: 5 }, keys_configured: true, library_installed: true, proxy: true });
   const bare = await getPushSettings({ pool: fakePool(), config: { push: {} }, sender: sender(false) }, admin);
   assert.deepEqual({ keys: bare.body.keys_configured, library: bare.body.library_installed, proxy: bare.body.proxy, enabled: bare.body.settings.enabled }, { keys: false, library: false, proxy: false, enabled: false });
   assert.ok(!JSON.stringify(view).includes('PRIV') && !JSON.stringify(view).includes('PUB'), 'no key ever leaves the server');
@@ -167,8 +167,17 @@ test('reader settings: every row is just a label and a switch (no description un
   // the only <small> left is the push row's status line, empty and hidden until it has something to say (connecting, a refusal, the iPhone steps)
   assert.deepEqual(dialog.match(/<small[^>]*>/g), ['<small id="push-hint" hidden>']);
   assert.match(dialog, /<strong id="pref-siblings-title">/);
+  assert.match(dialog, /class="info-dialog settings-dialog"/);
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const styles = readFileSync(new URL(`../public/reader/styles.v${version}.css`, import.meta.url), 'utf8');
+  const settingsSheet = /\.settings-dialog\{([^}]+)\}/.exec(styles)?.[1] ?? '';
+  const settingsPanel = /\.settings-dialog \.info-panel\{([^}]+)\}/.exec(styles)?.[1] ?? '';
+  assert.match(settingsSheet, /inset:auto 0 0/);
+  assert.match(settingsSheet, /max-height:88dvh/);
+  assert.match(settingsPanel, /border-radius:22px 22px 0 0/);
+  assert.match(settingsPanel, /var\(--safe-bottom\)/);
   const app = readFileSync(new URL(`../public/reader/app.v${version}.js`, import.meta.url), 'utf8');
+  assert.match(app, /getElementById\('settings-button'\)\.addEventListener\('click', \(\) => \{\s*renderSettings\(\);\s*settingsDialog\.showModal\(\);\s*\}\);/);
   assert.ok(!app.includes('pref-siblings-hint'), 'the province name moved into the row title');
   assert.match(app, /pushHint\.hidden = !text;/);
   assert.match(app, /getElementById\('pref-siblings-title'\)\.textContent = province/);
