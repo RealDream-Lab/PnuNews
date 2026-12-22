@@ -37,8 +37,8 @@
     const phone = matchMedia('(pointer: coarse) and (hover: none)').matches && Math.min(screen.width, screen.height) < 600;
     if (installed && phone && screen.orientation?.lock) screen.orientation.lock('portrait').catch(() => {});
   } catch { /* no orientation API */ }
-  // Night mode is the default; only an explicit choice of the visitor (stored) switches it to light.
-  root.dataset.theme = stored() ?? 'dark';
+  // An explicit saved choice wins; otherwise each page keeps its declared default theme.
+  root.dataset.theme = stored() ?? root.dataset.theme ?? 'dark';
   chrome();
   // Any change of the theme (toggle buttons, system) refreshes the browser chrome too.
   new MutationObserver(chrome).observe(root, { attributes: true, attributeFilter: ['data-theme'] });

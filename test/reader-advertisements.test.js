@@ -8,7 +8,18 @@ const version = JSON.parse(readFileSync(`${root}package.json`, 'utf8')).version;
 const script = readFileSync(`${root}public/reader/app.v${version}.js`, 'utf8');
 const styles = readFileSync(`${root}public/reader/styles.v${version}.css`, 'utf8');
 const shell = readFileSync(`${root}public/index.html`, 'utf8');
+const theme = readFileSync(`${root}public/shared/theme.v${version}.js`, 'utf8');
 const between = (start, end) => script.slice(script.indexOf(start), script.indexOf(end, script.indexOf(start)));
+
+test('reader defaults to light theme and enables sibling-center news while preserving saved choices', () => {
+  assert.match(script, /DEFAULT_PREFS = Object\.freeze\(\{ radio: true, autoplay: false, country: true, province: true, siblings: true, prayer: false \}\)/);
+  const colleagueDefaults = between('function applyColleagueDefaults(user)', '// Called whenever the signed-in reader becomes known');
+  assert.match(colleagueDefaults, /prefs\.country = false;[\s\S]*prefs\.province = false;/);
+  assert.doesNotMatch(colleagueDefaults, /prefs\.siblings = false/);
+  assert.match(shell, /<html lang="fa" dir="rtl" data-theme="light">/);
+  assert.match(shell, /href="\/manifest\.webmanifest" id="app-manifest"/);
+  assert.match(theme, /root\.dataset\.theme = stored\(\) \?\? root\.dataset\.theme \?\? 'dark';/);
+});
 
 test('advertisements are requested for the selected city independently of news filters', () => {
   const request = between('async function ensureAdvertisementsForCity', 'function rememberAdvertisement');
