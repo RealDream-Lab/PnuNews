@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v1.0.9.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.9.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.9.js';
-import { fetchOrExplain } from '/shared/network-error.v1.0.9.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.9.js';
+import { initDock } from '/shared/dock.v1.0.10.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.10.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.10.js';
+import { fetchOrExplain } from '/shared/network-error.v1.0.10.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.10.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -192,7 +192,7 @@ const pinnedItems = new Map();
 const PREFS_KEY = 'pnu.prefs';
 const AUTOPLAY_RESET_KEY = 'pnu.autoplay-off';
 const PRAYER_REQUESTED_KEY = 'pnu.geo.requested';
-const DEFAULT_PREFS = Object.freeze({ radio: true, autoplay: false, country: true, province: true, siblings: false, prayer: false });
+const DEFAULT_PREFS = Object.freeze({ radio: true, autoplay: false, country: true, province: true, siblings: true, prayer: false });
 const prefs = { ...DEFAULT_PREFS };
 try {
   const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
@@ -251,9 +251,8 @@ function feedPreferenceParams() {
   return { country: prefs.country ? '1' : '0', province: prefs.province ? '1' : '0', siblings: prefs.siblings ? '1' : '0', ...(colleagueViewer ? { colleague: '1' } : {}) };
 }
 
-// The first time a given colleague is recognised on a device, the three switches for the news of other levels are turned off so that the page
-// stays on their own center; after that the stored choice is theirs and is never touched again (it is remembered per reader, so a new
-// colleague on a device that another colleague used gets the same start). Returns true when something changed.
+// The first time a given colleague is recognised on a device, central and province news are turned off so the page stays focused on their center;
+// the sibling-centers preference keeps its default or saved choice. After that, the stored choice is never touched again. Returns true when changed.
 const COLLEAGUE_DEFAULTS_KEY = 'pnu.colleague-defaults';
 function applyColleagueDefaults(user) {
   const who = String(user?.id ?? 'unknown');
@@ -261,10 +260,9 @@ function applyColleagueDefaults(user) {
     if (localStorage.getItem(COLLEAGUE_DEFAULTS_KEY) === who) return false;
     localStorage.setItem(COLLEAGUE_DEFAULTS_KEY, who);
   } catch { return false; }
-  const changed = prefs.country || prefs.province || prefs.siblings;
+  const changed = prefs.country || prefs.province;
   prefs.country = false;
   prefs.province = false;
-  prefs.siblings = false;
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {}
   return changed;
 }
@@ -1297,7 +1295,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v1.0.9.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v1.0.10.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -2030,7 +2028,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v1.0.9.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v1.0.10.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -2156,7 +2154,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v1.0.9.js');
+  accountModule ??= import('/shared/reader-account.v1.0.10.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2267,7 +2265,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import('/shared/push.v1.0.9.js').then((module) => { pushModule = module; return module; });
+  return import('/shared/push.v1.0.10.js').then((module) => { pushModule = module; return module; });
 }
 
 // The settings rows have no descriptions; this one line exists only while the push row has something to say (connecting, a refusal,
@@ -2492,7 +2490,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v1.0.9.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v1.0.10.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -3179,7 +3177,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.9.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.10.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {
