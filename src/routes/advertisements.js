@@ -302,21 +302,6 @@ export function createAdvertisementAdminRouter({ pool, config, clock = Date.now,
   return router;
 }
 
-function weightedOrder(rows) {
-  const remaining = [...rows];
-  const ordered = [];
-  while (remaining.length) {
-    const total = remaining.reduce((sum, row) => sum + Number(row.weight), 0);
-    let pick = Math.random() * total;
-    let index = remaining.length - 1;
-    for (let candidate = 0; candidate < remaining.length; candidate += 1) {
-      pick -= Number(remaining[candidate].weight);
-      if (pick < 0) { index = candidate; break; }
-    }
-    ordered.push(remaining.splice(index, 1)[0]);
-  }
-  return ordered;
-}
 
 async function cityScope(pool, cityId) {
   const [rows] = await pool.execute(
@@ -337,12 +322,7 @@ export function createAdvertisementPublicRouter({ pool, config, clock = Date.now
 
   router.get('/api/public/ads', async (request, response, next) => {
     const cityId = idValue(request.query.city);
-    const sessionToken = request.query.session_token ?? null;
     if (!cityId) return response.status(400).json({ error: 'شناسهٔ مرکز معتبر نیست.' });
-    if (sessionToken !== null && (typeof sessionToken !== 'string' || !TOKEN_PATTERN.test(sessionToken))) {
-      return response.status(400).json({ error: 'توکن نشست معتبر نیست.' });
-    }
-    const sessionHash = sessionToken ? createHash('sha256').update(sessionToken).digest() : null;
     try {
       const scope = await cityScope(pool, cityId);
       if (!scope) return response.status(400).json({ error: 'مرکز انتخاب‌شده معتبر نیست.' });
@@ -351,14 +331,10 @@ export function createAdvertisementPublicRouter({ pool, config, clock = Date.now
                 a.cover_width, a.cover_height, a.cover_dominant_color
          FROM advertisements a JOIN advertisement_targets t ON t.advertisement_id = a.id
          WHERE a.active = 1 AND a.starts_at <= UTC_TIMESTAMP() AND a.ends_at > UTC_TIMESTAMP()
-           AND t.region_id IN (?)
-           AND (? IS NULL OR NOT EXISTS (
-             SELECT 1 FROM advertisement_impressions seen
-             WHERE seen.advertisement_id = a.id AND seen.session_hash = ?
-           )) ORDER BY a.id`,
-        [scope, sessionHash, sessionHash],
+           AND t.region_id IN (?) ORDER BY a.id`,
+        [scope],
       );
-      const items = weightedOrder(rows).map((row) => ({
+      const items = rows.map((row) => ({
         id: Number(row.id), title: row.title, public_label: row.public_label, summary: row.summary, target_url: row.target_url,
         ends_at: serializeDate(row.ends_at), weight: Number(row.weight), impressions: Number(row.impressions), clicks: Number(row.clicks),
         cover: coverView(row.cover_stored_name, row.cover_width, row.cover_height, row.cover_dominant_color),

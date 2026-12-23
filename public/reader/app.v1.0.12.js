@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v1.0.11.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.11.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.11.js';
-import { fetchOrExplain } from '/shared/network-error.v1.0.11.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.11.js';
+import { initDock } from '/shared/dock.v1.0.12.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.12.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.12.js';
+import { fetchOrExplain } from '/shared/network-error.v1.0.12.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.12.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -92,7 +92,7 @@ setTimeout(finishLoading, 8000);
 addEventListener('pageshow', (event) => { if (event.persisted) pageLoader?.remove(); });
 
 const AD_SESSION_TOKEN_KEY = 'pnu.ad-session-token';
-const AD_SEEN_IDS_KEY = 'pnu.ad-seen';
+const AD_WEIGHT_STATE_KEY = 'pnu.ad-weight-state';
 function randomAdToken() {
   const bytes = new Uint8Array(16);
   try { crypto.getRandomValues(bytes); }
@@ -108,11 +108,11 @@ const advertisementSessionToken = (() => {
     return token;
   } catch { return randomAdToken(); }
 })();
-const advertisementSeenIds = (() => {
+const advertisementWeightState = (() => {
   try {
-    const parsed = JSON.parse(sessionStorage.getItem(AD_SEEN_IDS_KEY) || '[]');
-    return new Set(Array.isArray(parsed) ? parsed.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0) : []);
-  } catch { return new Set(); }
+    const parsed = JSON.parse(sessionStorage.getItem(AD_WEIGHT_STATE_KEY) || '{}');
+    return new Map(Object.entries(parsed).filter(([id, current]) => /^[1-9]\d*$/.test(id) && Number.isFinite(current) && Math.abs(current) <= 1_000_000));
+  } catch { return new Map(); }
 })();
 function randomAdInterval() { return 4 + Math.floor(Math.random() * 4); }
 
@@ -319,11 +319,11 @@ async function ensureAdvertisementsForCity(cityId, { force = false } = {}) {
   state.advertisementsCityId = id;
   state.advertisements = [];
   state.advertisementsLoadedAt = 0;
-  const params = new URLSearchParams({ city: String(id), session_token: advertisementSessionToken });
+  const params = new URLSearchParams({ city: String(id) });
   state.advertisementsPromise = getJson(`/api/public/ads?${params}`).then((data) => {
     const items = Array.isArray(data.items) ? data.items.filter((item) => Number.isSafeInteger(Number(item.id)) && Number(item.id) > 0) : [];
     if (ticket === advertisementsRequest && state.advertisementsCityId === id) {
-      state.advertisements = items.filter((item) => !advertisementSeenIds.has(Number(item.id)));
+      state.advertisements = items;
       state.advertisementsLoadedAt = Date.now();
       state.advertisementsPromise = null;
       return state.advertisements;
@@ -340,9 +340,32 @@ async function ensureAdvertisementsForCity(cityId, { force = false } = {}) {
   return state.advertisementsPromise;
 }
 
-function rememberAdvertisement(id) {
-  advertisementSeenIds.add(Number(id));
-  try { sessionStorage.setItem(AD_SEEN_IDS_KEY, JSON.stringify([...advertisementSeenIds])); } catch {}
+function takeWeightedAdvertisement(items) {
+  const eligible = items.filter((item) => {
+    const end = Date.parse(item.ends_at);
+    return Number.isFinite(end) && end > Date.now();
+  });
+  if (!eligible.length) return null;
+  const activeIds = new Set(eligible.map((item) => String(Number(item.id))));
+  for (const id of advertisementWeightState.keys()) if (!activeIds.has(id)) advertisementWeightState.delete(id);
+  let totalWeight = 0;
+  let selected = null;
+  let highestCurrentWeight = -Infinity;
+  for (const item of eligible) {
+    const id = String(Number(item.id));
+    const weight = Math.min(1000, Math.max(1, Math.floor(Number(item.weight) || 1)));
+    totalWeight += weight;
+    const currentWeight = (advertisementWeightState.get(id) ?? 0) + weight;
+    advertisementWeightState.set(id, currentWeight);
+    if (currentWeight > highestCurrentWeight) {
+      selected = item;
+      highestCurrentWeight = currentWeight;
+    }
+  }
+  const selectedId = String(Number(selected.id));
+  advertisementWeightState.set(selectedId, advertisementWeightState.get(selectedId) - totalWeight);
+  try { sessionStorage.setItem(AD_WEIGHT_STATE_KEY, JSON.stringify(Object.fromEntries(advertisementWeightState))); } catch {}
+  return selected;
 }
 
 function advertisementMarkup(item) {
@@ -397,16 +420,14 @@ function scheduleAdvertisementExpiry(node, item) {
   expire();
 }
 
-function insertAdvertisementAfter(newsNode, hasFollowingNews = true) {
+function insertAdvertisementAfter(newsNode) {
   state.organicCardsSinceAd += 1;
-  if (state.organicCardsSinceAd < state.nextAdAfter) return null;
+  const isFirstCard = state.entries.length === 0;
+  if (!isFirstCard && state.organicCardsSinceAd < state.nextAdAfter) return null;
   state.organicCardsSinceAd = 0;
   state.nextAdAfter = randomAdInterval();
-  if (!hasFollowingNews) return null;
-  while (state.advertisements.length && advertisementSeenIds.has(Number(state.advertisements[0].id))) state.advertisements.shift();
-  const item = state.advertisements.shift();
-  if (!item || !Number.isFinite(Date.parse(item.ends_at)) || Date.parse(item.ends_at) <= Date.now()) return null;
-  rememberAdvertisement(item.id);
+  const item = takeWeightedAdvertisement(state.advertisements);
+  if (!item) return null;
   const node = createAdvertisementNode(item);
   newsNode.after(node);
   advertisementImpressionObserver?.observe(node);
@@ -944,11 +965,7 @@ async function loadMore() {
   try {
     const data = await getJson(`/api/public/feed?${params}`);
     feed.querySelectorAll('.news-skeleton').forEach((node) => node.remove());
-    if (data.items.length && state.organicCardsSinceAd + data.items.length >= state.nextAdAfter) {
-      let timer;
-      await Promise.race([adsRequest, new Promise((resolve) => { timer = setTimeout(resolve, 350); })]);
-      clearTimeout(timer);
-    }
+    if (data.items.length && (!state.cursor || state.organicCardsSinceAd + data.items.length >= state.nextAdAfter)) await adsRequest;
     const isFirstPage = !state.cursor;
     if (isFirstPage) {
       const pinned = Array.isArray(data.pinned) ? data.pinned : [];
@@ -971,8 +988,7 @@ async function loadMore() {
       if (state.searchTokens.length && !cardMatchesSearch(node, state.searchTokens)) node.classList.add('is-search-hidden');
       feed.append(node);
       const entry = { id: item.id, node, item, sig: itemSignature(item), advertisement: null, adNode: null };
-      const hasFollowingNews = Boolean(data.next_cursor) || data.items.slice(index + 1).some((candidate) => !state.pinnedIds.has(Number(candidate.id)));
-      const placedAd = insertAdvertisementAfter(node, hasFollowingNews);
+      const placedAd = insertAdvertisementAfter(node);
       if (placedAd) { entry.advertisement = placedAd.item; entry.adNode = placedAd.node; }
       state.entries.push(entry);
     }
@@ -1295,7 +1311,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v1.0.11.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v1.0.12.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -2028,7 +2044,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v1.0.11.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v1.0.12.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -2154,7 +2170,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v1.0.11.js');
+  accountModule ??= import('/shared/reader-account.v1.0.12.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2265,7 +2281,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import('/shared/push.v1.0.11.js').then((module) => { pushModule = module; return module; });
+  return import('/shared/push.v1.0.12.js').then((module) => { pushModule = module; return module; });
 }
 
 // The settings rows have no descriptions; this one line exists only while the push row has something to say (connecting, a refusal,
@@ -2490,7 +2506,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v1.0.11.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v1.0.12.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -3177,7 +3193,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.11.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.12.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

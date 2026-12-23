@@ -141,7 +141,7 @@ test('admin create uses strict ISO UTC fields, direct activation, scoped regions
   });
 });
 
-test('public ads are independent campaign records, omit advertiser names and expose weighted click links', async () => {
+test('public ads return every active campaign for repeatable client-side weighted placement', async () => {
   const queries = [];
   const pool = {
     async query(sql, params) {
@@ -172,10 +172,10 @@ test('public ads are independent campaign records, omit advertiser names and exp
     assert.equal(body.items[0].click_url, '/api/public/ads/5/click');
     assert.ok(!JSON.stringify(body).includes('شرکت محرمانه'));
     const eligibleQuery = queries.find(({ sql }) => sql.includes('SELECT DISTINCT a.id'));
-    assert.deepEqual(eligibleQuery.params, [[100, 10, 1], hashToken(sessionToken), hashToken(sessionToken)]);
+    assert.deepEqual(eligibleQuery.params, [[100, 10, 1]]);
     assert.match(eligibleQuery.sql, /a\.active = 1 AND a\.starts_at <= UTC_TIMESTAMP\(\) AND a\.ends_at > UTC_TIMESTAMP\(\)/);
     assert.match(eligibleQuery.sql, /a\.impressions, a\.clicks/);
-    assert.match(eligibleQuery.sql, /NOT EXISTS \([\s\S]*advertisement_impressions seen/);
+    assert.doesNotMatch(eligibleQuery.sql, /advertisement_impressions seen/);
     assert.doesNotMatch(eligibleQuery.sql, /news|category|search/i);
   });
 });
