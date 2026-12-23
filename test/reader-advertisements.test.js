@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -21,27 +22,52 @@ test('reader defaults to light theme and enables sibling-center news while prese
   assert.match(theme, /root\.dataset\.theme = stored\(\) \?\? root\.dataset\.theme \?\? 'dark';/);
 });
 
-test('advertisements are requested for the selected city independently of news filters', () => {
-  const request = between('async function ensureAdvertisementsForCity', 'function rememberAdvertisement');
+test('advertisements are requested for the selected city independently of news filters and are not suppressed after an impression', () => {
+  const request = between('async function ensureAdvertisementsForCity', 'function takeWeightedAdvertisement');
   assert.match(request, /\/api\/public\/ads\?\$\{params\}/);
-  assert.match(request, /new URLSearchParams\(\{ city: String\(id\), session_token: advertisementSessionToken \}\)/);
-  assert.doesNotMatch(request, /category|cityTag|searchTokens/);
-  assert.match(script, /const AD_SEEN_IDS_KEY = 'pnu\.ad-seen'/);
-  assert.match(script, /sessionStorage\.setItem\(AD_SEEN_IDS_KEY/);
+  assert.match(request, /new URLSearchParams\(\{ city: String\(id\) \}\)/);
+  assert.doesNotMatch(request, /category|cityTag|searchTokens|advertisementSeenIds|AD_SEEN_IDS_KEY/);
+  assert.match(script, /const AD_WEIGHT_STATE_KEY = 'pnu\.ad-weight-state'/);
+  assert.match(script, /sessionStorage\.setItem\(AD_WEIGHT_STATE_KEY/);
+  assert.doesNotMatch(script, /AD_SEEN_IDS_KEY|advertisementSeenIds/);
 });
 
-test('ads are inserted after randomized 4–7 organic news cards and are not news/search entries', () => {
+test('the first advertisement is always the second feed card; later insertions remain spaced 4–7 news cards apart', () => {
   assert.match(script, /function randomAdInterval\(\) \{ return 4 \+ Math\.floor\(Math\.random\(\) \* 4\); \}/);
   const insert = between('function insertAdvertisementAfter', 'function findCity');
-  assert.match(insert, /state\.organicCardsSinceAd \+= 1/);
-  assert.match(insert, /state\.organicCardsSinceAd < state\.nextAdAfter/);
+  assert.match(insert, /const isFirstCard = state\.entries\.length === 0/);
+  assert.match(insert, /if \(!isFirstCard && state\.organicCardsSinceAd < state\.nextAdAfter\) return null/);
+  assert.match(insert, /takeWeightedAdvertisement\(state\.advertisements\)/);
   assert.match(insert, /newsNode\.after\(node\)/);
-  assert.match(insert, /if \(!hasFollowingNews\) return null/);
-  assert.match(insert, /rememberAdvertisement\(item\.id\)/);
+  assert.doesNotMatch(insert, /hasFollowingNews|rememberAdvertisement/);
+  const loadMore = between('async function loadMore()', 'function cardMatchesSearch');
+  assert.match(loadMore, /if \(data\.items\.length && \(!state\.cursor \|\| state\.organicCardsSinceAd \+ data\.items\.length >= state\.nextAdAfter\)\) await adsRequest/);
   const search = between('function applySearchFilter', 'Cards recycled off the top');
   assert.match(search, /article\.news-card/);
   assert.doesNotMatch(search, /ad-card/);
   assert.match(script, /const entry = \{ id: item\.id, node, item, sig: itemSignature\(item\), advertisement: null, adNode: null \}/);
+});
+
+test('smooth weighted rotation shows every eligible advertisement in the configured weight ratio', () => {
+  const source = between('function takeWeightedAdvertisement', 'function advertisementMarkup');
+  const storage = new Map();
+  const context = {
+    AD_WEIGHT_STATE_KEY: 'weights',
+    advertisementWeightState: new Map(),
+    sessionStorage: { setItem: (key, value) => storage.set(key, value) },
+  };
+  const choose = runInNewContext(`${source}; takeWeightedAdvertisement`, context);
+  const counts = new Map();
+  const items = [
+    { id: 10, weight: 3, ends_at: '2100-01-01T00:00:00.000Z' },
+    { id: 20, weight: 1, ends_at: '2100-01-01T00:00:00.000Z' },
+  ];
+  for (let index = 0; index < 100; index += 1) {
+    const selected = choose(items);
+    counts.set(selected.id, (counts.get(selected.id) ?? 0) + 1);
+  }
+  assert.deepEqual([...counts.entries()], [[10, 75], [20, 25]]);
+  assert.ok(storage.has('weights'));
 });
 
 test('ad cards show editable public labels in the optional cover strip, keep title above summary, and place stats with cover views', () => {
