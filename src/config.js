@@ -128,6 +128,7 @@ export function loadConfig(env = process.env) {
     ippanel: loadIppanelConfig(env),
     push: loadPushConfig(env),
     uploadDir: env.UPLOAD_DIR,
+    geoIpDbPath: String(env.GEOIP_DB_PATH || '/opt/docker/nodejs/workspace/geoip/GeoLite2-City.mmdb').trim(),
     // Host names that may resolve to private addresses for the radio "now playing" request (set by the server operator).
     radioTrustedHosts: Object.freeze(String(env.RADIO_TRUSTED_HOSTS ?? '').split(',').map((host) => host.trim().toLowerCase()).filter(Boolean)),
   });
