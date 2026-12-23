@@ -74,9 +74,9 @@ test('the card looks like its neighbours: three lines, as wide as the longest on
   assert.match(calendar, /<bdi dir="ltr">\$\{escapeHtml\(CLOCK_FORMAT\.format\(now\)\)\}<\/bdi>/);
 });
 
-test('the calendar card is part of the first screen: the loading layer and the first strip wait for the server time, so nothing pops in after the spiral', () => {
-  // the gate is defined at the very top, before anything can call finishLoading
-  assert.ok(app.indexOf('const serverTimeReady = new Promise') > 0 && app.indexOf('const serverTimeReady = new Promise') < app.indexOf('async function finishLoading()'));
+test('the calendar card is part of the first screen: the loading layer and the first strip wait for the server time, so nothing pops in after the loader', () => {
+  // the gate is defined at the very top, before the startup loader can hide
+  assert.ok(app.indexOf('const serverTimeReady = new Promise') > 0 && app.indexOf('const serverTimeReady = new Promise') < app.indexOf('async function maybeHideStartupLoader('));
   assert.match(app, /Promise\.all\(\[document\.fonts\?\.ready, serverTimeReady, accountReady, \.\.\.pictures\.map\(settle\)\]\),\s*new Promise\(\(resolve\) => setTimeout\(resolve, 1800\)\)/, 'the layer waits for server time and account state, but never longer than for fonts and pictures');
   assert.match(app, /await Promise\.race\(\[Promise\.all\(\[prayerReady, serverTimeReady, accountReady\]\), new Promise\(\(resolve\) => setTimeout\(resolve, 1500\)\)\]\);\s*pinnedStrip\.hidden = !pinned\.length;/, 'the first strip is built after the time and account check or bounded wait');
   const sync = app.slice(app.indexOf('async function syncServerTime()'), app.indexOf('syncServerTime();\ndocument.addEventListener'));

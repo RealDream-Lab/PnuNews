@@ -357,9 +357,9 @@ test('links in the article text open in a new tab, whatever the stored body says
 });
 
 test('the loading layer cannot stay up after the back button: an article opened by address lifts it, and a missing animation frame does not stall it', () => {
-  assert.match(script, /initializeReader\(\{ newsOnly: true \}\)\.then\(\(\) => loadNewsPage\(initialNewsMatch\[1\]\)\)\.finally\(finishLoading\)/);
+  assert.match(script, /initializeReader\(\{ newsOnly: true \}\)\.then\(\(\) => loadNewsPage\(initialNewsMatch\[1\]\)\)\.finally\(markStartupDataReady\)/);
   assert.match(script, /Promise\.race\(\[\s*new Promise\(\(resolve\) => requestAnimationFrame\(\(\) => requestAnimationFrame\(resolve\)\)\),\s*new Promise\(\(resolve\) => setTimeout\(resolve, 250\)\),\s*\]\)/);
-  assert.match(script, /addEventListener\('pageshow', \(event\) => \{ if \(event\.persisted\) pageLoader\?\.remove\(\); \}\)/);
+  assert.match(script, /addEventListener\('pageshow', \(event\) => \{ if \(event\.persisted\) startupLoaderEl\?\.remove\(\); \}\)/);
 });
 
 test('the reader wires bookmarks into the page, the cards, the news page and the service worker', () => {
