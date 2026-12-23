@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v1.0.13.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.13.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.13.js';
-import { fetchOrExplain } from '/shared/network-error.v1.0.13.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.13.js';
+import { initDock } from '/shared/dock.v1.0.14.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.14.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.14.js';
+import { fetchOrExplain } from '/shared/network-error.v1.0.14.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.14.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -40,14 +40,13 @@ accountButton.className = 'account-card is-guest';
 accountButton.setAttribute('aria-haspopup', 'dialog');
 accountButton.hidden = true;
 
-// ---------- Loading layer ----------
-// The spiral in index.html covers the page until the first screen is really ready (feed or article drawn, fonts and the
-// pictures in view loaded, at most about two seconds of waiting for those), then fades out. It also lifts after 8 s
-// whatever happens, and the stylesheet lifts it by itself after 12 s even if this script never runs.
-const pageLoader = document.getElementById('page-loader');
-let loaderDone = false;
-// The server's clock for the calendar card is part of the first screen: the loading layer and the first strip wait for its first answer
-// (or its failure), so the card is there when the layer lifts and does not pop in afterwards.
+// ---------- Startup loader ----------
+const STARTUP_LOADER_TIMEOUT_MS = 15000;
+const startupLoaderEl = document.getElementById('startup-loader');
+let startupWindowLoaded = document.readyState === 'complete';
+let startupFeedsReady = false;
+let startupLoaderDismissed = false;
+// The server clock and account card are part of the first screen; the loader waits for their first answer (or failure).
 let resolveServerTime = () => {};
 const serverTimeReady = new Promise((resolve) => { resolveServerTime = resolve; });
 let resolveAccountReady = () => {};
@@ -60,36 +59,52 @@ function settleAccountCheck() {
   resolveAccountReady();
   return true;
 }
-async function finishLoading() {
-  if (loaderDone || !pageLoader) return;
-  loaderDone = true;
-  const settle = (image) => (image.complete ? Promise.resolve() : new Promise((resolve) => {
-    image.addEventListener('load', resolve, { once: true });
-    image.addEventListener('error', resolve, { once: true });
-  }));
-  const inView = (image) => {
-    const box = image.getBoundingClientRect();
-    return box.width > 0 && box.bottom > 0 && box.top < innerHeight;
-  };
-  const pictures = [...document.querySelectorAll('.news-card img, .pinned-card img, .news-page img')].filter(inView).slice(0, 6);
-  await Promise.race([
-    Promise.all([document.fonts?.ready, serverTimeReady, accountReady, ...pictures.map(settle)]),
-    new Promise((resolve) => setTimeout(resolve, 1800)),
-  ]);
-  // Two frames: what shows under the layer when it starts to fade is the finished layout, not a half-drawn one.
-  // A page that is hidden or being restored by the browser delivers no frames, so the wait is capped.
-  await Promise.race([
-    new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-    new Promise((resolve) => setTimeout(resolve, 250)),
-  ]);
-  pageLoader.classList.add('is-leaving');
-  const remove = () => pageLoader.remove();
-  pageLoader.addEventListener('transitionend', remove, { once: true });
-  setTimeout(remove, 900);
+async function maybeHideStartupLoader({ force = false } = {}) {
+  if (startupLoaderDismissed || !startupWindowLoaded || !startupFeedsReady || !startupLoaderEl) return;
+  startupLoaderDismissed = true;
+  if (!force) {
+    const settle = (image) => (image.complete ? Promise.resolve() : new Promise((resolve) => {
+      image.addEventListener('load', resolve, { once: true });
+      image.addEventListener('error', resolve, { once: true });
+    }));
+    const inView = (image) => {
+      const box = image.getBoundingClientRect();
+      return box.width > 0 && box.bottom > 0 && box.top < innerHeight;
+    };
+    const pictures = [...document.querySelectorAll('.news-card img, .pinned-card img, .news-page img')].filter(inView).slice(0, 6);
+    await Promise.race([
+      Promise.all([document.fonts?.ready, serverTimeReady, accountReady, ...pictures.map(settle)]),
+      new Promise((resolve) => setTimeout(resolve, 1800)),
+    ]);
+    await Promise.race([
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      new Promise((resolve) => setTimeout(resolve, 250)),
+    ]);
+  }
+  startupLoaderEl.classList.add('is-hidden');
+  const hideElement = () => { startupLoaderEl.hidden = true; };
+  startupLoaderEl.addEventListener('transitionend', (event) => {
+    if (event.target === startupLoaderEl && event.propertyName === 'opacity') hideElement();
+  }, { once: true });
+  setTimeout(hideElement, 450);
 }
-setTimeout(finishLoading, 8000);
-// Coming back with the browser's back button can hand the page over as it was left: whatever is left of the layer goes at once.
-addEventListener('pageshow', (event) => { if (event.persisted) pageLoader?.remove(); });
+function markStartupDataReady() {
+  startupFeedsReady = true;
+  void maybeHideStartupLoader();
+}
+if (!startupWindowLoaded) {
+  window.addEventListener('load', () => {
+    startupWindowLoaded = true;
+    void maybeHideStartupLoader();
+  }, { once: true });
+}
+setTimeout(() => {
+  startupWindowLoaded = true;
+  startupFeedsReady = true;
+  void maybeHideStartupLoader({ force: true });
+}, STARTUP_LOADER_TIMEOUT_MS);
+// Coming back with the browser's back button can hand the page over as it was left: remove any remaining overlay at once.
+addEventListener('pageshow', (event) => { if (event.persisted) startupLoaderEl?.remove(); });
 
 const AD_SESSION_TOKEN_KEY = 'pnu.ad-session-token';
 const advertisementShownIds = new Set();
@@ -1002,7 +1017,7 @@ async function loadMore() {
     if (state.ended) intersectionObserver?.unobserve(sentinel);
     else rearmSentinel();
     // First page painted (possibly from cache): once the screen is filled, check the server for anything newer.
-    if (isFirstPage) { queueFreshCheck(); finishLoading(); }
+    if (isFirstPage) { queueFreshCheck(); markStartupDataReady(); }
     else maybeRunFreshCheck();
   } catch (error) {
     feed.querySelectorAll('.news-skeleton').forEach((node) => node.remove());
@@ -1018,7 +1033,7 @@ async function loadMore() {
     loadRetryTimer = setTimeout(() => { if (!state.loading && !state.ended && state.city && !state.newsId) rearmSentinel(); }, retryDelay);
     skipNextFreshCheck = false;
     maybeRunFreshCheck();
-    finishLoading(); // the error message is on screen: nothing more to wait for
+    markStartupDataReady(); // the error message is on screen: nothing more to wait for
   }
 }
 
@@ -1305,7 +1320,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v1.0.13.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v1.0.14.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1695,7 +1710,7 @@ async function initializeReader({ newsOnly = false } = {}) {
         resetFeed();
         if (savedCityId && !config.provinces?.length) feedMessage.textContent = 'فهرست مراکز دانشگاهی هنوز آماده نیست؛ چند لحظهٔ دیگر صفحه را دوباره بارگذاری کنید.';
         else openPicker();
-        finishLoading(); // no center chosen yet: the picker (or the message) is the first screen
+        markStartupDataReady(); // no center chosen yet: the picker (or the message) is the first screen
       }
     }
     dock.renderRadio(config.radio);
@@ -1703,7 +1718,7 @@ async function initializeReader({ newsOnly = false } = {}) {
   } catch {
     settleAccountCheck();
     feedMessage.textContent = 'ارتباط با سرور برقرار نشد. صفحه را دوباره بارگذاری کنید.';
-    finishLoading();
+    markStartupDataReady();
   }
   state.refreshTimer = setInterval(refreshConfig, 15_000);
   setInterval(syncFeed, 60_000);
@@ -1734,7 +1749,7 @@ async function loadNewsPage(id, { initial = false } = {}) {
     target.innerHTML = `<section class="reader-error"><h1>${error.network ? 'ارتباط برقرار نشد' : 'خبر پیدا نشد'}</h1><p>${escapeHtml(error.message)}</p><div class="news-actions">${unsave}<a class="news-back" href="/">بازگشت به خبرها</a></div></section>`;
     target.hidden = false;
   } finally {
-    if (initial) finishLoading();
+    if (initial) markStartupDataReady();
   }
 }
 
@@ -2038,7 +2053,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v1.0.13.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v1.0.14.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -2164,7 +2179,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v1.0.13.js');
+  accountModule ??= import('/shared/reader-account.v1.0.14.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2275,7 +2290,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import('/shared/push.v1.0.13.js').then((module) => { pushModule = module; return module; });
+  return import('/shared/push.v1.0.14.js').then((module) => { pushModule = module; return module; });
 }
 
 // The settings rows have no descriptions; this one line exists only while the push row has something to say (connecting, a refusal,
@@ -2500,7 +2515,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v1.0.13.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v1.0.14.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -2905,7 +2920,7 @@ const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2);
 
 function pinnedHintReady() {
   if (pinnedHintDone || reducedMotion.matches || document.hidden || pinnedStrip.hidden) return false;
-  if (document.getElementById('page-loader') || document.querySelector('.news-page')) return false; // still loading, or an article is open
+  if (document.getElementById('startup-loader') || document.querySelector('.news-page')) return false; // still loading, or an article is open
   if (document.querySelector('dialog[open]')) return false;
   const { max, position } = pinnedRange();
   if (max < 24 || position > 2) return false; // everything fits, or the reader has already moved it
@@ -2948,7 +2963,7 @@ function playPinnedHint() {
 function schedulePinnedHint() {
   clearTimeout(pinnedHintTimer);
   if (pinnedHintDone) return;
-  pinnedHintTimer = setTimeout(() => { if (pinnedHintReady()) playPinnedHint(); else if (!pinnedHintDone && document.getElementById('page-loader')) schedulePinnedHint(); }, 1200);
+  pinnedHintTimer = setTimeout(() => { if (pinnedHintReady()) playPinnedHint(); else if (!pinnedHintDone && document.getElementById('startup-loader')) schedulePinnedHint(); }, 1200);
 }
 new MutationObserver(schedulePinnedHint).observe(pinnedStrip, { childList: true, attributes: true, attributeFilter: ['hidden'] });
 addEventListener('load', schedulePinnedHint);
@@ -3187,7 +3202,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.13.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.14.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {
@@ -3206,7 +3221,7 @@ addEventListener('pageshow', (event) => { if (event.persisted) refreshViewer(); 
 const initialNewsMatch = /^\/n\/(\d+)$/.exec(location.pathname);
 if (initialNewsMatch) {
   // An article opened by its address (a shared link, or the back button returning to it) lifts the loading layer as soon as the article is drawn.
-  initializeReader({ newsOnly: true }).then(() => loadNewsPage(initialNewsMatch[1])).finally(finishLoading);
+  initializeReader({ newsOnly: true }).then(() => loadNewsPage(initialNewsMatch[1])).finally(markStartupDataReady);
 } else {
   initializeReader();
 }
