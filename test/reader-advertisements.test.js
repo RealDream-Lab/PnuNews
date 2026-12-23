@@ -22,24 +22,27 @@ test('reader defaults to light theme and enables sibling-center news while prese
   assert.match(theme, /root\.dataset\.theme = stored\(\) \?\? root\.dataset\.theme \?\? 'dark';/);
 });
 
-test('advertisements are requested for the selected city independently of news filters and are not suppressed after an impression', () => {
-  const request = between('async function ensureAdvertisementsForCity', 'function takeWeightedAdvertisement');
+test('advertisements are requested independently of news filters and each campaign is tracked once per page load', () => {
+  const request = between('async function ensureAdvertisementsForCity', 'function takeNextAdvertisement');
   assert.match(request, /\/api\/public\/ads\?\$\{params\}/);
   assert.match(request, /new URLSearchParams\(\{ city: String\(id\) \}\)/);
-  assert.doesNotMatch(request, /category|cityTag|searchTokens|advertisementSeenIds|AD_SEEN_IDS_KEY/);
-  assert.match(script, /const AD_WEIGHT_STATE_KEY = 'pnu\.ad-weight-state'/);
-  assert.match(script, /sessionStorage\.setItem\(AD_WEIGHT_STATE_KEY/);
-  assert.doesNotMatch(script, /AD_SEEN_IDS_KEY|advertisementSeenIds/);
+  assert.match(request, /weightedAdvertisementOrder\(items\.filter\(\(item\) => !advertisementShownIds\.has\(Number\(item\.id\)\)\)\)/);
+  assert.doesNotMatch(request, /category|cityTag|searchTokens/);
+  assert.match(script, /const advertisementShownIds = new Set\(\)/);
+  assert.doesNotMatch(script, /AD_WEIGHT_STATE_KEY|advertisementWeightState/);
 });
 
-test('the first advertisement is always the second feed card; later insertions remain spaced 4–7 news cards apart', () => {
-  assert.match(script, /function randomAdInterval\(\) \{ return 4 \+ Math\.floor\(Math\.random\(\) \* 4\); \}/);
+test('the first advertisement is the second feed card; later unique ads are spaced 5–7 news cards apart', () => {
+  assert.match(script, /function randomAdInterval\(\) \{ return 5 \+ Math\.floor\(Math\.random\(\) \* 3\); \}/);
   const insert = between('function insertAdvertisementAfter', 'function findCity');
   assert.match(insert, /const isFirstCard = state\.entries\.length === 0/);
   assert.match(insert, /if \(!isFirstCard && state\.organicCardsSinceAd < state\.nextAdAfter\) return null/);
-  assert.match(insert, /takeWeightedAdvertisement\(state\.advertisements\)/);
+  assert.match(insert, /takeNextAdvertisement\(state\.advertisements\)/);
   assert.match(insert, /newsNode\.after\(node\)/);
-  assert.doesNotMatch(insert, /hasFollowingNews|rememberAdvertisement/);
+  assert.doesNotMatch(insert, /hasFollowingNews|takeWeightedAdvertisement/);
+  const take = between('function takeNextAdvertisement', 'function advertisementMarkup');
+  assert.match(take, /items\.shift\(\)/);
+  assert.match(take, /advertisementShownIds\.add\(Number\(item\.id\)\)/);
   const loadMore = between('async function loadMore()', 'function cardMatchesSearch');
   assert.match(loadMore, /if \(data\.items\.length && \(!state\.cursor \|\| state\.organicCardsSinceAd \+ data\.items\.length >= state\.nextAdAfter\)\) await adsRequest/);
   const search = between('function applySearchFilter', 'Cards recycled off the top');
@@ -48,26 +51,21 @@ test('the first advertisement is always the second feed card; later insertions r
   assert.match(script, /const entry = \{ id: item\.id, node, item, sig: itemSignature\(item\), advertisement: null, adNode: null \}/);
 });
 
-test('smooth weighted rotation shows every eligible advertisement in the configured weight ratio', () => {
-  const source = between('function takeWeightedAdvertisement', 'function advertisementMarkup');
-  const storage = new Map();
-  const context = {
-    AD_WEIGHT_STATE_KEY: 'weights',
-    advertisementWeightState: new Map(),
-    sessionStorage: { setItem: (key, value) => storage.set(key, value) },
+test('weighted order includes each active campaign once and weights which one leads', () => {
+  const source = between('function weightedAdvertisementOrder', 'async function ensureAdvertisementsForCity');
+  const items = [{ id: 10, weight: 3 }, { id: 20, weight: 1 }];
+  const orderWith = (randomValue) => {
+    const math = Object.create(Math);
+    math.random = () => randomValue;
+    const order = runInNewContext(`${source}; weightedAdvertisementOrder`, { Math: math })(items);
+    return Array.from(order, (item) => item.id);
   };
-  const choose = runInNewContext(`${source}; takeWeightedAdvertisement`, context);
-  const counts = new Map();
-  const items = [
-    { id: 10, weight: 3, ends_at: '2100-01-01T00:00:00.000Z' },
-    { id: 20, weight: 1, ends_at: '2100-01-01T00:00:00.000Z' },
-  ];
-  for (let index = 0; index < 100; index += 1) {
-    const selected = choose(items);
-    counts.set(selected.id, (counts.get(selected.id) ?? 0) + 1);
-  }
-  assert.deepEqual([...counts.entries()], [[10, 75], [20, 25]]);
-  assert.ok(storage.has('weights'));
+  const highWeightFirst = orderWith(0.5);
+  const lowWeightFirst = orderWith(0.8);
+  assert.deepEqual(highWeightFirst, [10, 20]);
+  assert.deepEqual(lowWeightFirst, [20, 10]);
+  assert.equal(new Set(highWeightFirst).size, items.length);
+  assert.equal(new Set(lowWeightFirst).size, items.length);
 });
 
 test('ad cards show editable public labels in the optional cover strip, keep title above summary, and place stats with cover views', () => {

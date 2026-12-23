@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v1.0.12.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.12.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.12.js';
-import { fetchOrExplain } from '/shared/network-error.v1.0.12.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.12.js';
+import { initDock } from '/shared/dock.v1.0.13.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.13.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.13.js';
+import { fetchOrExplain } from '/shared/network-error.v1.0.13.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.13.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -92,7 +92,7 @@ setTimeout(finishLoading, 8000);
 addEventListener('pageshow', (event) => { if (event.persisted) pageLoader?.remove(); });
 
 const AD_SESSION_TOKEN_KEY = 'pnu.ad-session-token';
-const AD_WEIGHT_STATE_KEY = 'pnu.ad-weight-state';
+const advertisementShownIds = new Set();
 function randomAdToken() {
   const bytes = new Uint8Array(16);
   try { crypto.getRandomValues(bytes); }
@@ -108,13 +108,7 @@ const advertisementSessionToken = (() => {
     return token;
   } catch { return randomAdToken(); }
 })();
-const advertisementWeightState = (() => {
-  try {
-    const parsed = JSON.parse(sessionStorage.getItem(AD_WEIGHT_STATE_KEY) || '{}');
-    return new Map(Object.entries(parsed).filter(([id, current]) => /^[1-9]\d*$/.test(id) && Number.isFinite(current) && Math.abs(current) <= 1_000_000));
-  } catch { return new Map(); }
-})();
-function randomAdInterval() { return 4 + Math.floor(Math.random() * 4); }
+function randomAdInterval() { return 5 + Math.floor(Math.random() * 3); }
 
 const state = {
   config: null,
@@ -308,6 +302,23 @@ async function getJson(url, options = {}) {
 }
 
 let advertisementsRequest = 0;
+function weightedAdvertisementOrder(items) {
+  const remaining = [...items];
+  const ordered = [];
+  const weightOf = (item) => Math.min(1000, Math.max(1, Math.floor(Number(item.weight) || 1)));
+  while (remaining.length) {
+    const totalWeight = remaining.reduce((sum, item) => sum + weightOf(item), 0);
+    let pick = Math.random() * totalWeight;
+    let index = remaining.length - 1;
+    for (let candidate = 0; candidate < remaining.length; candidate += 1) {
+      pick -= weightOf(remaining[candidate]);
+      if (pick < 0) { index = candidate; break; }
+    }
+    ordered.push(remaining.splice(index, 1)[0]);
+  }
+  return ordered;
+}
+
 async function ensureAdvertisementsForCity(cityId, { force = false } = {}) {
   const id = Number(cityId);
   if (!Number.isSafeInteger(id) || id < 1) return [];
@@ -323,7 +334,7 @@ async function ensureAdvertisementsForCity(cityId, { force = false } = {}) {
   state.advertisementsPromise = getJson(`/api/public/ads?${params}`).then((data) => {
     const items = Array.isArray(data.items) ? data.items.filter((item) => Number.isSafeInteger(Number(item.id)) && Number(item.id) > 0) : [];
     if (ticket === advertisementsRequest && state.advertisementsCityId === id) {
-      state.advertisements = items;
+      state.advertisements = weightedAdvertisementOrder(items.filter((item) => !advertisementShownIds.has(Number(item.id))));
       state.advertisementsLoadedAt = Date.now();
       state.advertisementsPromise = null;
       return state.advertisements;
@@ -340,32 +351,15 @@ async function ensureAdvertisementsForCity(cityId, { force = false } = {}) {
   return state.advertisementsPromise;
 }
 
-function takeWeightedAdvertisement(items) {
-  const eligible = items.filter((item) => {
+function takeNextAdvertisement(items) {
+  while (items.length) {
+    const item = items.shift();
     const end = Date.parse(item.ends_at);
-    return Number.isFinite(end) && end > Date.now();
-  });
-  if (!eligible.length) return null;
-  const activeIds = new Set(eligible.map((item) => String(Number(item.id))));
-  for (const id of advertisementWeightState.keys()) if (!activeIds.has(id)) advertisementWeightState.delete(id);
-  let totalWeight = 0;
-  let selected = null;
-  let highestCurrentWeight = -Infinity;
-  for (const item of eligible) {
-    const id = String(Number(item.id));
-    const weight = Math.min(1000, Math.max(1, Math.floor(Number(item.weight) || 1)));
-    totalWeight += weight;
-    const currentWeight = (advertisementWeightState.get(id) ?? 0) + weight;
-    advertisementWeightState.set(id, currentWeight);
-    if (currentWeight > highestCurrentWeight) {
-      selected = item;
-      highestCurrentWeight = currentWeight;
-    }
+    if (advertisementShownIds.has(Number(item.id)) || !Number.isFinite(end) || end <= Date.now()) continue;
+    advertisementShownIds.add(Number(item.id));
+    return item;
   }
-  const selectedId = String(Number(selected.id));
-  advertisementWeightState.set(selectedId, advertisementWeightState.get(selectedId) - totalWeight);
-  try { sessionStorage.setItem(AD_WEIGHT_STATE_KEY, JSON.stringify(Object.fromEntries(advertisementWeightState))); } catch {}
-  return selected;
+  return null;
 }
 
 function advertisementMarkup(item) {
@@ -426,7 +420,7 @@ function insertAdvertisementAfter(newsNode) {
   if (!isFirstCard && state.organicCardsSinceAd < state.nextAdAfter) return null;
   state.organicCardsSinceAd = 0;
   state.nextAdAfter = randomAdInterval();
-  const item = takeWeightedAdvertisement(state.advertisements);
+  const item = takeNextAdvertisement(state.advertisements);
   if (!item) return null;
   const node = createAdvertisementNode(item);
   newsNode.after(node);
@@ -1311,7 +1305,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v1.0.12.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v1.0.13.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -2044,7 +2038,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v1.0.12.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v1.0.13.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -2170,7 +2164,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v1.0.12.js');
+  accountModule ??= import('/shared/reader-account.v1.0.13.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2281,7 +2275,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import('/shared/push.v1.0.12.js').then((module) => { pushModule = module; return module; });
+  return import('/shared/push.v1.0.13.js').then((module) => { pushModule = module; return module; });
 }
 
 // The settings rows have no descriptions; this one line exists only while the push row has something to say (connecting, a refusal,
@@ -2506,7 +2500,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v1.0.12.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v1.0.13.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -3193,7 +3187,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.12.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.13.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {
