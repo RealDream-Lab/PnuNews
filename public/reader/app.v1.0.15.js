@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v1.0.14.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.14.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.14.js';
-import { fetchOrExplain } from '/shared/network-error.v1.0.14.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.14.js';
+import { initDock } from '/shared/dock.v1.0.15.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.15.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.15.js';
+import { fetchOrExplain } from '/shared/network-error.v1.0.15.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.15.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -1320,7 +1320,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v1.0.14.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v1.0.15.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -2053,7 +2053,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v1.0.14.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v1.0.15.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -2179,7 +2179,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v1.0.14.js');
+  accountModule ??= import('/shared/reader-account.v1.0.15.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2290,7 +2290,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import('/shared/push.v1.0.14.js').then((module) => { pushModule = module; return module; });
+  return import('/shared/push.v1.0.15.js').then((module) => { pushModule = module; return module; });
 }
 
 // The settings rows have no descriptions; this one line exists only while the push row has something to say (connecting, a refusal,
@@ -2515,7 +2515,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v1.0.14.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v1.0.15.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -3202,7 +3202,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.14.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.15.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {
@@ -3217,6 +3217,34 @@ refreshViewer();
 // Signing in or out in the panel's tab: look again when this tab comes back to the front.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - inlineCheckedAt > 60_000) refreshViewer(); });
 addEventListener('pageshow', (event) => { if (event.persisted) refreshViewer(); });
+
+const GEO_WARNING_SESSION_KEY = 'pnu.geo-warning-shown';
+
+async function checkGeoStatus() {
+  try {
+    if (sessionStorage.getItem(GEO_WARNING_SESSION_KEY) === '1') return;
+  } catch {}
+  try {
+    const response = await fetch('/api/public/geo-status', { cache: 'no-store', headers: { accept: 'application/json' } });
+    if (!response.ok) return;
+    const { country_code: countryCode } = await response.json();
+    if (!/^[A-Z]{2}$/.test(countryCode ?? '') || countryCode === 'IR' || typeof HTMLDialogElement === 'undefined') return;
+
+    const dialog = document.createElement('dialog');
+    dialog.className = 'info-dialog geo-warning-dialog';
+    dialog.setAttribute('aria-labelledby', 'geo-warning-title');
+    dialog.innerHTML = '<div class="info-panel"><div class="info-header"><div><h2 id="geo-warning-title" class="info-title">هشدار دربارهٔ موقعیت اتصال</h2></div><button class="icon-button info-close" type="button" aria-label="بستن" data-geo-warning-close><svg class="icon"><use href="#icon-close"/></svg></button></div><p>نشانی IP شما خارج از ایران شناسایی شده است. ممکن است سرویس‌دهی به نشانی‌های IP خارج از ایران با اختلال روبه‌رو شود. اگر از VPN استفاده می‌کنید، خاموش‌کردن آن را امتحان کنید.</p><div class="geo-warning-actions"><button class="button-primary" type="button" data-geo-warning-close>متوجه شدم</button></div></div>';
+    document.body.append(dialog);
+    dialog.querySelectorAll('[data-geo-warning-close]').forEach((button) => button.addEventListener('click', () => dialog.close()));
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    dialog.showModal();
+    try { sessionStorage.setItem(GEO_WARNING_SESSION_KEY, '1'); } catch {}
+  } catch {
+    // GeoIP is an optional heads-up. A lookup or browser-storage failure must not affect the reader.
+  }
+}
+
+void checkGeoStatus();
 
 const initialNewsMatch = /^\/n\/(\d+)$/.exec(location.pathname);
 if (initialNewsMatch) {

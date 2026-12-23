@@ -310,17 +310,17 @@ function makeHtmlShell({ title, summary, image, canonical, siteTitle }) {
 ${imageMeta}
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(summary)}">
-<link rel="stylesheet" href="/reader/styles.v1.0.14.css">
-<script src="/shared/theme.v1.0.14.js"></script>
+<link rel="stylesheet" href="/reader/styles.v1.0.15.css">
+<script src="/shared/theme.v1.0.15.js"></script>
 </head>
 <body>
 <main id="app" class="reader-app"><header class="site-header"><a href="/">${escapeHtml(siteTitle)}</a></header><article class="news-page"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(summary)}</p><p>برای مشاهدهٔ کامل خبر، برنامهٔ مرورگر خود را به‌روز کنید.</p></article></main>
-<script type="module" src="/reader/app.v1.0.14.js"></script>
+<script type="module" src="/reader/app.v1.0.15.js"></script>
 </body>
 </html>`;
 }
 
-export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl = fetch, events = appEvents, staticAssets }) {
+export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl = fetch, events = appEvents, staticAssets, geoCountryLookup = async () => null }) {
   const router = express.Router();
   const cache = createMicroCache({ ttlMs: 15_000, maxEntries: 1000, clock });
   const rateLimit = createRateLimiter({ limit: 120, windowMs: 60_000, clock });
@@ -417,6 +417,17 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
   router.get('/api/public/time', feedRateLimit, (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.json({ now: clock() });
+  });
+
+  // Informational only: missing data, an unknown IP, or a lookup error must never affect reader access.
+  router.get('/api/public/geo-status', feedRateLimit, async (request, response) => {
+    response.setHeader('Cache-Control', 'no-store');
+    try {
+      const countryCode = await geoCountryLookup(request.ip);
+      return response.json({ country_code: typeof countryCode === 'string' && /^[A-Z]{2}$/.test(countryCode) ? countryCode : null });
+    } catch {
+      return response.json({ country_code: null });
+    }
   });
 
   router.get('/api/public/config', async (request, response, next) => {

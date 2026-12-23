@@ -325,6 +325,8 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 /* ---------- Footer buttons (settings, about) ---------- */
 
 /* ---------- Settings and about dialogs ---------- */
+.geo-warning-actions{display:flex;justify-content:flex-start;margin-top:1rem}
+.geo-warning-dialog .info-panel>p{margin:0;color:var(--muted)}
 .info-dialog{position:fixed;inset:0;margin:auto;width:min(calc(100% - 1.5rem),520px);max-width:none;max-height:calc(100dvh - 2rem);padding:0;border:0;background:transparent;color:var(--text);overflow:visible}
 .info-dialog::backdrop{background:rgba(7,16,31,.55);backdrop-filter:blur(3px)}
 /* While any dialog (saved news, settings, search, centers...) is open the page behind it must not move: not by touch on the

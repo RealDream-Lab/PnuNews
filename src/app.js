@@ -13,6 +13,7 @@ import { createIppanelClient } from './lib/ippanel.js';
 import { createSmsBudget } from './lib/sms-budget.js';
 import { redactForLog } from './lib/log-redact.js';
 import { createStaticMiddleware } from './lib/static.js';
+import { createGeoCountryLookup } from './lib/geoip.js';
 
 // connectOrigins: the radio server, so the player can read "now playing" straight from the visitor's browser
 // when this server cannot reach it.
@@ -104,7 +105,7 @@ export function createApp({ pool, config, clock = Date.now, fetchImpl = fetch, s
   app.use('/api/admin', createAdminRouter({ pool, config, clock, uploadRoot: config.uploadDir, portalImporter, fetchImpl, smsBudget }));
   app.use('/api/reader', createReaderRouter({ pool, config, clock, ippanel, smsBudget }));
   app.use('/api/public/push', createPushRouter({ pool, config, clock }));
-  app.use(createPublicRouter({ pool, config, clock, fetchImpl, staticAssets }));
+  app.use(createPublicRouter({ pool, config, clock, fetchImpl, staticAssets, geoCountryLookup: createGeoCountryLookup(config.geoIpDbPath) }));
   app.use(createMediaRouter({ pool, uploadRoot: config.uploadDir, config, clock }));
   if (staticAssets) app.use(createStaticMiddleware(staticAssets));
   app.use('/api', (request, response) => response.status(404).json({ error: 'مسیر پیدا نشد.' }));
