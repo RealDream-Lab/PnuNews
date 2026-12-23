@@ -1,17 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 export const SESSION_TTL_SECONDS = 24 * 60 * 60;
-// «به یاد سپاری» (فقط موبایل): ده سال از آخرین استفاده؛ مرورگرها خودشان عمر کوکی را حدود ۴۰۰ روز محدود می‌کنند،
+// «به یاد سپاری»: ده سال از آخرین استفاده؛ مرورگرها خودشان عمر کوکی را حدود ۴۰۰ روز محدود می‌کنند،
 // برای همین هر بار که نشست استفاده شود (حداکثر روزی یک‌بار) کوکی و تاریخ انقضای پایگاه داده دوباره تمدید می‌شود.
 export const REMEMBER_TTL_SECONDS = 10 * 365 * 24 * 60 * 60;
 export const REMEMBER_RENEW_AFTER_SECONDS = 24 * 60 * 60;
 export const PENDING_TTL_SECONDS = 10 * 60;
 
-// Android and mobile user agents may omit the Mobile token (notably some WebViews); the server is authoritative for the persistent-session option.
-// An iPad that identifies itself as Macintosh is still treated as desktop.
-export function isMobileUserAgent(userAgent = '') {
-  return /Android|iPhone|iPod|Windows Phone|IEMobile|Opera Mini|BlackBerry|\bMobile\b/i.test(String(userAgent));
-}
 
 export function cookieName(kind, nodeEnv = process.env.NODE_ENV) {
   if (kind === 'session') return nodeEnv === 'production' ? '__Host-pnu_session' : 'pnu_session';

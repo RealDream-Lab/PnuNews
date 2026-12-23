@@ -21,7 +21,6 @@ import {
   createPendingStore,
   createSession,
   hashToken,
-  isMobileUserAgent,
   readCookie,
   replaceDeviceSessions,
   setOpaqueCookie,
@@ -179,10 +178,10 @@ export function createAuthRouter({ pool, config, clock = Date.now }) {
     if (context.pending.failures >= MAX_PENDING_CODE_FAILURES) pendingStore.delete(context.token);
   }
 
-  // `remember` فقط برای موبایل است؛ نسخهٔ دسکتاپ همیشه نشست ۲۴ ساعته می‌گیرد، حتی اگر کلاینت «remember» بفرستد.
+  // انتخاب صریح کاربر روی هر دستگاه، نشست ماندگار می‌سازد؛ بدون انتخاب، نشست ۲۴ ساعته است.
   async function finishLogin(request, response, user, { remember = false, extra = {} } = {}) {
     const now = clock();
-    const persistent = Boolean(remember) && isMobileUserAgent(request.get?.('user-agent'));
+    const persistent = Boolean(remember);
     await resetFailures(request, user.username);
     await replaceDeviceSessions(pool, user.id, request, readCookie(request, 'session', config.nodeEnv));
     const session = await createSession(pool, user.id, request, now, { remember: persistent });
@@ -265,7 +264,7 @@ export function createAuthRouter({ pool, config, clock = Date.now }) {
       }
 
       // رمز دومرحله‌ای تنظیم هر کاربر است (صفحهٔ حساب کاربری)؛ اگر روشن نباشد، گذرواژه کافی است.
-      const remember = request.body?.remember === true && isMobileUserAgent(request.get?.('user-agent'));
+      const remember = request.body?.remember === true;
       if (!user.totp_enabled) return finishLogin(request, response, user, { remember });
 
       const pendingToken = pendingStore.issue(user.id, clock(), { remember });
@@ -470,9 +469,9 @@ export function createAuthRouter({ pool, config, clock = Date.now }) {
           domain_name: rows[0]?.domain_name ?? null,
           must_change_password: Boolean(request.user.must_change_password),
           totp_enabled: Boolean(rows[0]?.totp_enabled),
-          // آیا نشست فعلی «به یاد سپاری» است، و آیا این دستگاه اجازهٔ آن را دارد (فقط موبایل).
+          // وضعیت نشست به‌یادسپاری‌شدهٔ همین دستگاه.
           session_remembered: Boolean(request.user.remember),
-          can_remember: isMobileUserAgent(request.get?.('user-agent')),
+          can_remember: true,
         },
       });
     } catch (error) {

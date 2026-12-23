@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import express from 'express';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-
-const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+import { createAuthRouter } from '../src/routes/auth.js';
+import { hashPassword } from '../src/auth/crypto.js';
 import {
   REMEMBER_TTL_SECONDS,
   SESSION_TTL_SECONDS,
@@ -10,18 +11,10 @@ import {
   cookieOptions,
   createPendingStore,
   createSession,
-  isMobileUserAgent,
 } from '../src/auth/sessions.js';
 
-test('mobile detection: phones yes, desktop browsers no', () => {
-  assert.equal(isMobileUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'), true);
-  assert.equal(isMobileUserAgent('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36'), true);
-  assert.equal(isMobileUserAgent('Mozilla/5.0 (Linux; Android 15; Pixel 9 Build/AP3A.241005.015) AppleWebKit/537.36 Version/4.0 Chrome/130.0.0.0 Safari/537.36'), true, 'Android WebViews without the Mobile token still get the device option');
-  assert.equal(isMobileUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15'), false);
-  assert.equal(isMobileUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120 Safari/537.36'), false);
-  assert.equal(isMobileUserAgent(''), false);
-  assert.equal(isMobileUserAgent(undefined), false);
-});
+const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
 
 test('session cookie lasts 24 hours, or ten years only when remembered; the device cookie is gone', () => {
   const now = Date.UTC(2026, 10, 14);
@@ -49,14 +42,62 @@ test('new sessions store a 24-hour expiry by default and a long renewable expiry
   assert.equal(inserted[1].values[3], 1);
 });
 
-test('the mobile login checkbox is opt-in, sends its selection, and says device', () => {
+test('the remember checkbox is available on every device, opt-in, and sends its selection', () => {
   const html = readFileSync(new URL('../public/dashboard/index.html', import.meta.url), 'utf8');
   const dashboard = readFileSync(new URL(`../public/dashboard/dashboard.v${version}.js`, import.meta.url), 'utf8');
-  assert.match(html, /<input type="checkbox" name="remember"\s*\/>/);
+  assert.match(html, /<label class="check-row"\s*><input type="checkbox" name="remember"\s*\/>/);
   assert.ok(!/<input type="checkbox" name="remember"[^>]*checked/.test(html), 'remember is off by default');
   assert.match(html, /مرا به خاطر بسپار \(فقط روی\s*این دستگاه\)/);
-  assert.match(dashboard, /remember: isMobileDevice\(\) && form\.elements\.remember\.checked/);
-  assert.match(dashboard, /\/Android\|iPhone\|iPod/);
+  assert.match(dashboard, /remember: form\.elements\.remember\.checked/);
+  assert.doesNotMatch(dashboard, /isMobileDevice/);
+});
+
+test('login honors remember on desktop too: checked is renewable, unchecked expires after 24 hours', async () => {
+  const password = 'correct-horse-battery';
+  const user = {
+    id: 7, username: 'admin', full_name: 'مدیر', role: 'super_admin', region_id: 1,
+    password_hash: await hashPassword(password), is_active: 1, must_change_password: 0, totp_enabled: 0,
+  };
+  const insertedSessions = [];
+  const pool = {
+    async execute(sql, params = []) {
+      if (sql.includes('COUNT(*) AS locked')) return [[{ locked: 0 }], []];
+      if (sql.includes('FROM users WHERE username = ?')) return [[user], []];
+      if (sql.includes('INSERT INTO sessions')) insertedSessions.push(params);
+      return [{ affectedRows: 1 }, []];
+    },
+  };
+  const app = express();
+  app.use(express.json());
+  app.use('/api/auth', createAuthRouter({ pool, config: { nodeEnv: 'production', appSecret: 'x'.repeat(64) } }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  try {
+    const login = (remember) => fetch(`http://127.0.0.1:${server.address().port}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: `http://127.0.0.1:${server.address().port}`,
+        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0 Safari/537.36',
+      },
+      body: JSON.stringify({ username: user.username, password, remember }),
+    });
+
+    const remembered = await login(true);
+    assert.equal(remembered.status, 200);
+    assert.equal((await remembered.json()).remembered, true);
+    assert.match(remembered.headers.get('set-cookie'), new RegExp(`Max-Age=${REMEMBER_TTL_SECONDS}`));
+    assert.equal(insertedSessions[0][3], 1);
+
+    const regular = await login(false);
+    assert.equal(regular.status, 200);
+    assert.equal((await regular.json()).remembered, false);
+    assert.match(regular.headers.get('set-cookie'), new RegExp(`Max-Age=${SESSION_TTL_SECONDS}`));
+    assert.equal(insertedSessions[1][3], 0);
+  } finally {
+    server.close();
+    server.closeAllConnections?.();
+  }
 });
 
 test('pending login carries the remember choice to the second step', () => {

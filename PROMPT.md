@@ -147,7 +147,7 @@ Both: `HttpOnly; Secure; SameSite=Lax; Path=/`, random 256-bit opaque tokens, **
 2. Password OK:
    - 2FA off → create the session immediately.
    - 2FA on → short-lived (10 min) HttpOnly "pending" cookie, ask for the code on **every** login: `POST /api/auth/totp {code}` (or a backup code), then create the session.
-   - `remember` (login checkbox, shown on phones only, server re-checks the User-Agent) → persistent session; desktop always gets 24 h.
+   - `remember` (login checkbox, available on all devices) → persistent session with a rolling expiry; when unchecked the session expires after 24 h.
    - Enrolment/disable live in the account page: `POST /api/auth/totp/setup` (secret + QR as inline SVG) → `POST /api/auth/totp/enable {code}` → backup codes shown **once**; `POST /api/auth/totp/disable {password, code}`.
 3. After 24 h a non-remembered session expires and the user logs in again.
 4. If `must_change_password=1`, force a password change before anything else.
@@ -367,7 +367,7 @@ In Nginx Proxy Manager → Proxy Hosts → Add:
 
 - All tests green locally (`npm test`, Node's built-in runner against the dev DB).
 - A province admin created by the super admin can create a city admin; that city appears in the public picker; a news item targeted at the province shows for readers of its cities; a city admin sees other cities' news read-only and cannot edit them; a second active city admin for the same city is rejected while `max_city_admins=1`; the radio bar disappears when `radio_enabled=0`; all verified by tests.
-- 2FA flow verified: optional per-user enrolment/disable from the account page; code asked on every login when on; 24 h session on desktop; remember-me session only on phones (test with injected clock).
+- 2FA flow verified: optional per-user enrolment/disable from the account page; code asked on every login when on; unchecked sessions expire after 24 h and checked remember-me sessions renew on use (test with injected clock).
 - Uploads: oversize/forbidden/spoofed-extension files rejected; images come out as WebP in three sizes with no EXIF/GPS.
 - Reader page meets the performance budget and works in light and dark on a 360 px-wide viewport and on desktop.
 - Every news item permanently shows and stores its publisher.

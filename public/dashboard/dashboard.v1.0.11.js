@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.10.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.11.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -4621,11 +4621,6 @@ function auditAction(action) {
   return labels[action] || "رویداد دیگر";
 }
 
-// نسخهٔ دسکتاپ همیشه نشست ۲۴ ساعته دارد؛ «به یاد سپاری» فقط روی دستگاه موبایل است (سرور هم همین را از User-Agent بررسی می‌کند).
-const isMobileDevice = () =>
-  /Android|iPhone|iPod|Windows Phone|IEMobile|Opera Mini|BlackBerry|\bMobile\b/i.test(
-    navigator.userAgent,
-  );
 
 function resetTotpPanel() {
   document.getElementById("profile-totp-enroll").hidden = true;
@@ -4822,7 +4817,7 @@ async function onLogin(event) {
       body: {
         username: form.elements.username.value,
         password: form.elements.password.value,
-        remember: isMobileDevice() && form.elements.remember.checked,
+        remember: form.elements.remember.checked,
       },
     });
     if (result.next === "totp") {
@@ -5041,7 +5036,7 @@ function bindEvents() {
   document
     .getElementById("profile-password-form")
     .addEventListener("submit", submitProfilePasswordChange);
-  document.getElementById("login-remember-label").hidden = !isMobileDevice();
+
   document
     .getElementById("profile-totp-start")
     .addEventListener("click", startTotpEnrollment);
