@@ -141,6 +141,23 @@ test('admin create uses strict ISO UTC fields, direct activation, scoped regions
   });
 });
 
+test('advertisement rate limiting does not include media or other root-level requests', async () => {
+  const app = express();
+  app.use(express.json());
+  app.use(createAdvertisementPublicRouter({ pool: {}, config: CONFIG }));
+  app.get('/media/test-image.webp', (request, response) => response.type('image/webp').send('image'));
+
+  await serve(app, async (base) => {
+    const image = await fetch(`${base}/media/test-image.webp`);
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get('ratelimit-limit'), null);
+
+    const advertisement = await fetch(`${base}/api/public/ads`);
+    assert.equal(advertisement.status, 400);
+    assert.equal(advertisement.headers.get('ratelimit-limit'), '120');
+  });
+});
+
 test('public ads return every active campaign for repeatable client-side weighted placement', async () => {
   const queries = [];
   const pool = {

@@ -321,7 +321,7 @@ async function cityScope(pool, cityId) {
 export function createAdvertisementPublicRouter({ pool, config, clock = Date.now }) {
   const router = express.Router();
   const rateLimit = createRateLimiter({ limit: 120, windowMs: 60_000, clock });
-  router.use(rateLimit);
+  router.use('/api/public/ads', rateLimit);
 
   router.get('/api/public/ads', async (request, response, next) => {
     const cityId = idValue(request.query.city);
