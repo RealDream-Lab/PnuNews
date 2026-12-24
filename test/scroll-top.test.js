@@ -25,7 +25,11 @@ test('the button shows only on the home feed after scrolling, and glides back to
   assert.match(script, /button\.addEventListener\('click', async \(\) => \{/);
   assert.match(script, /if \(returning\) return;/, 'repeated taps must not start another glide while returning');
   assert.match(script, /transition\.classList\.add\('is-visible'\)/);
-  assert.match(script, /window\.scrollY <= Math\.max\(2, window\.innerHeight \* 0\.1\)/, 'the page is revealed upon reaching the top 10% of the viewport');
+  const scrollTop = script.slice(script.indexOf('function initScrollTop'), script.indexOf('initScrollTop();'));
+  assert.match(scrollTop, /await glideToTop\(\);\s+if \(window\.scrollY <= 2\) await waitForTopContent\(\);/);
+  assert.doesNotMatch(scrollTop, /checkTopProgress/, 'the spinner must not disappear while the page is still moving toward the top');
+  assert.match(scrollTop, /\.news-card img, \.pinned-card img, \.news-page img/);
+  assert.match(scrollTop, /requestAnimationFrame\(\(\) => requestAnimationFrame\(resolve\)\)/, 'allow top-of-page content to paint before hiding the spinner');
 });
 
 test('the button floats above the radio dock on the reader\'s end side', () => {
