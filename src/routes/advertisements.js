@@ -63,7 +63,10 @@ function serializeDate(value) {
 }
 
 function imagePaths(root, storedName) {
-  return IMAGE_WIDTHS.map((width) => path.join(root, `${storedName}-${width}.webp`));
+  return [
+    ...IMAGE_WIDTHS.map((width) => path.join(root, `${storedName}-${width}.webp`)),
+    path.join(root, `${storedName}.watermark-v1`),
+  ];
 }
 
 function coverView(storedName, width, height, dominantColor) {
@@ -273,7 +276,7 @@ export function createAdvertisementAdminRouter({ pool, config, clock = Date.now,
       let image;
       try { image = await processImage(file.temporaryPath, root, { kind: 'cover', now: new Date(clock()) }); }
       catch { throw validationError('پردازش تصویر ناموفق بود؛ فرمت و ابعاد تصویر را بررسی کنید.', 415); }
-      createdPaths.push(...image.variants.map((variant) => variant.path));
+      createdPaths.push(...image.variants.map((variant) => variant.path), path.join(root, `${image.storedName}.watermark-v1`));
       await removeTemporaryFiles(multipart.files);
       connection = await pool.getConnection();
       await connection.beginTransaction();
