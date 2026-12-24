@@ -12,7 +12,8 @@ const styles = readFileSync(`${root}public/reader/styles.v${version}.css`, 'utf8
 test('the home page has a hidden scroll-to-top button and transition layer', () => {
   assert.match(html, /<button[^>]*id="scroll-top"[^>]*class="scroll-top"[^>]*aria-label="[^"]+"[^>]*hidden>/);
   assert.match(html, /id="scroll-top-transition" class="scroll-top-transition"[^>]*hidden>/);
-  assert.match(html, /id="scroll-top-transition"[\s\S]*?class="loader-spiral"/);
+  assert.match(html, /id="scroll-top-transition"[\s\S]*?class="startup-spinner"[\s\S]*?class="startup-loader-text"/);
+  assert.doesNotMatch(html, /class="loader-spiral"/);
   assert.match(html, /<symbol id="icon-arrow-up"/);
   assert.ok(html.includes('href="#icon-arrow-up"'));
 });
@@ -30,6 +31,8 @@ test('the button shows only on the home feed after scrolling, and glides back to
 test('the button floats above the radio dock on the reader\'s end side', () => {
   assert.match(styles, /\.scroll-top\{position:fixed;[^}]*inset-inline-end:[^}]*bottom:calc\(max\(var\(--dock-height,0px\),var\(--safe-bottom,0px\)\) \+ \.75rem\)/);
   assert.match(styles, /\.scroll-top-transition\.is-visible\{opacity:1;visibility:visible/);
+  assert.match(styles, /\.startup-spinner\{position:relative;width:58px;height:58px/);
+  assert.match(styles, /\.scroll-top-transition\{[^}]*background:#0c1224/);
 });
 
 test('the glide survives cards being rebuilt above the reader and trackpad momentum', () => {
