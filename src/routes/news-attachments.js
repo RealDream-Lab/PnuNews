@@ -42,7 +42,10 @@ function auditAttachment(connection, userId, newsId, attachmentId, action, reque
 }
 
 function imagePaths(uploadRoot, storedName) {
-  return [400, 800, 1280].map((width) => path.join(uploadRoot, `${storedName}-${width}.webp`));
+  return [
+    ...[400, 800, 1280].map((width) => path.join(uploadRoot, `${storedName}-${width}.webp`)),
+    path.join(uploadRoot, `${storedName}.watermark-v1`),
+  ];
 }
 
 function toAttachmentResponse(row) {
@@ -92,7 +95,7 @@ export function createNewsAttachmentRouter({ pool, uploadRoot }) {
           } catch {
             throw new UploadValidationError('پردازش تصویر ناموفق بود؛ فرمت و ابعاد تصویر را بررسی کنید.', 415);
           }
-          createdPaths.push(...image.variants.map((variant) => variant.path));
+          createdPaths.push(...image.variants.map((variant) => variant.path), path.join(root, `${image.storedName}.watermark-v1`));
           processed.push({
             kind: inspected.kind,
             originalName: file.originalName,
