@@ -274,9 +274,9 @@ export function createAdvertisementAdminRouter({ pool, config, clock = Date.now,
       const inspected = await inspectUpload(file);
       if (inspected.kind !== 'cover') throw validationError('فایل باید یک تصویر جلد معتبر باشد.', 415);
       let image;
-      try { image = await processImage(file.temporaryPath, root, { kind: 'cover', now: new Date(clock()) }); }
+      try { image = await processImage(file.temporaryPath, root, { kind: 'cover', now: new Date(clock()), watermark: false }); }
       catch { throw validationError('پردازش تصویر ناموفق بود؛ فرمت و ابعاد تصویر را بررسی کنید.', 415); }
-      createdPaths.push(...image.variants.map((variant) => variant.path), path.join(root, `${image.storedName}.watermark-v1`));
+      createdPaths.push(...image.variants.map((variant) => variant.path));
       await removeTemporaryFiles(multipart.files);
       connection = await pool.getConnection();
       await connection.beginTransaction();
