@@ -34,6 +34,20 @@ test('a cover is never enlarged beyond the uploaded picture, and a very tall one
   [400, 800, 1280].forEach((box, index) => assert.ok(tall[index].height <= box * 2, `${box}: ${tall[index].width}x${tall[index].height}`));
 });
 
+test('advertisement cover variants skip the watermark and marker when requested', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'pnu-ad-image-'));
+  try {
+    const input = path.join(dir, 'plain.png');
+    await sharp({ create: { width: 1280, height: 720, channels: 3, background: '#fff' } }).png().toFile(input);
+    const result = await processImage(input, dir, { kind: 'cover', watermark: false });
+    await assert.rejects(readFile(path.join(dir, `${result.storedName}.watermark-v1`)), { code: 'ENOENT' });
+    const stats = await sharp(result.variants[2].path).stats();
+    assert.ok(stats.channels.slice(0, 3).every((channel) => channel.min >= 250), 'a plain white advertisement cover stays free of watermark pixels');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('new image variants receive the watermark and a version marker', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'pnu-watermark-'));
   try {

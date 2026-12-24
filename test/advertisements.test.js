@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import express from 'express';
 import { hashToken } from '../src/auth/sessions.js';
@@ -61,6 +62,11 @@ async function serve(app, callback) {
   finally { server.close(); server.closeAllConnections?.(); }
 }
 
+
+test('advertisement cover uploads explicitly skip the watermark', () => {
+  const routerSource = readFileSync(new URL('../src/routes/advertisements.js', import.meta.url), 'utf8');
+  assert.match(routerSource, /processImage\(file\.temporaryPath, root, \{ kind: 'cover', now: new Date\(clock\(\)\), watermark: false \}\)/);
+});
 
 test('advertising role can target the country and provinces only; only super admin may create it', () => {
   const manager = { role: 'advertising_manager' };

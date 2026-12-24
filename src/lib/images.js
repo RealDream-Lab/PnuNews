@@ -62,12 +62,10 @@ async function watermarkOverlay(width, height) {
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><pattern id="watermark" width="${tileWidth}" height="${tileHeight}" patternUnits="userSpaceOnUse" patternTransform="rotate(-27)"><image href="data:image/png;base64,${logoData}" x="${(tileWidth - logoWidth) / 2}" y="${(tileHeight - logoHeight) / 2}" width="${logoWidth}" height="${logoHeight}" opacity="0.09"/></pattern></defs><rect width="100%" height="100%" fill="url(#watermark)"/></svg>`);
 }
 
-async function encodeWatermarkedPixels(data, info, quality) {
-  const overlay = await watermarkOverlay(info.width, info.height);
-  const output = await sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
-    .composite([{ input: overlay }])
-    .webp({ quality, effort: 4 })
-    .toBuffer({ resolveWithObject: true });
+async function encodePixels(data, info, quality, { watermark = true } = {}) {
+  let pipeline = sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } });
+  if (watermark) pipeline = pipeline.composite([{ input: await watermarkOverlay(info.width, info.height) }]);
+  const output = await pipeline.webp({ quality, effort: 4 }).toBuffer({ resolveWithObject: true });
   return { buffer: output.data, width: output.info.width, height: output.info.height, sizeBytes: output.info.size };
 }
 
@@ -76,10 +74,10 @@ export async function watermarkImageBuffer(inputBuffer, { quality = 90 } = {}) {
     .rotate()
     .raw()
     .toBuffer({ resolveWithObject: true });
-  return encodeWatermarkedPixels(data, info, quality);
+  return encodePixels(data, info, quality);
 }
 
-export async function processImage(inputPath, uploadRoot, { kind = 'image', now = new Date() } = {}) {
+export async function processImage(inputPath, uploadRoot, { kind = 'image', now = new Date(), watermark = true } = {}) {
   return withImageSlot(async () => {
     const source = sharp(inputPath, { limitInputPixels: MAX_PIXELS, failOn: 'error' });
     const metadata = await source.metadata();
@@ -98,7 +96,7 @@ export async function processImage(inputPath, uploadRoot, { kind = 'image', now 
     await mkdir(directory, { recursive: true });
     const variants = [];
     const generatedPaths = [];
-    const watermarkMarker = path.join(directory, `${baseName}.watermark-${WATERMARK_VERSION}`);
+    const watermarkMarker = watermark ? path.join(directory, `${baseName}.watermark-${WATERMARK_VERSION}`) : null;
     let markerCreated = false;
 
     try {
@@ -114,7 +112,7 @@ export async function processImage(inputPath, uploadRoot, { kind = 'image', now 
           pipeline.resize({ width, fit: 'inside' });
         }
         const { data, info: pixelInfo } = await pipeline.raw().toBuffer({ resolveWithObject: true });
-        const output = await encodeWatermarkedPixels(data, pixelInfo, 75);
+        const output = await encodePixels(data, pixelInfo, 75, { watermark });
         generatedPaths.push(outputPath);
         await writeFile(outputPath, output.buffer);
         variants.push({
@@ -125,8 +123,10 @@ export async function processImage(inputPath, uploadRoot, { kind = 'image', now 
           path: outputPath,
         });
       }
-      await writeFile(watermarkMarker, `${WATERMARK_VERSION}\n`, { flag: 'wx' });
-      markerCreated = true;
+      if (watermark) {
+        await writeFile(watermarkMarker, `${WATERMARK_VERSION}\n`, { flag: 'wx' });
+        markerCreated = true;
+      }
     } catch (error) {
       await Promise.all(generatedPaths.map((filePath) => rm(filePath, { force: true })));
       if (markerCreated) await rm(watermarkMarker, { force: true });
