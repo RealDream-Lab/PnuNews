@@ -26,9 +26,11 @@ test('the button shows only on the home feed after scrolling, and glides back to
   assert.match(script, /if \(returning\) return;/, 'repeated taps must not start another glide while returning');
   assert.match(script, /transition\.classList\.add\('is-visible'\)/);
   const scrollTop = script.slice(script.indexOf('function initScrollTop'), script.indexOf('initScrollTop();'));
-  assert.match(scrollTop, /await glideToTop\(\);\s+if \(window\.scrollY <= 2\) await waitForTopContent\(\);/);
+  assert.match(scrollTop, /await glideToTop\(\{ interruptible: false \}\);\s+if \(window\.scrollY <= 2\) await waitForTopContent\(\);/);
   assert.doesNotMatch(scrollTop, /checkTopProgress/, 'the spinner must not disappear while the page is still moving toward the top');
   assert.match(scrollTop, /\.news-card img, \.pinned-card img, \.news-page img/);
+  assert.match(scrollTop, /await Promise\.all\(\[document\.fonts\?\.ready, \.\.\.pictures\.map\(settle\)\]\)/, 'wait for all visible top images and fonts to settle');
+  assert.doesNotMatch(scrollTop, /setTimeout\(resolve, 1800\)/, 'do not hide the spinner on a fixed timeout while top content is still loading');
   assert.match(scrollTop, /requestAnimationFrame\(\(\) => requestAnimationFrame\(resolve\)\)/, 'allow top-of-page content to paint before hiding the spinner');
 });
 
@@ -48,4 +50,6 @@ test('the glide survives cards being rebuilt above the reader and trackpad momen
   assert.match(glide, /addEventListener\('wheel', onWheel, \{ passive: false \}\)/);
   assert.doesNotMatch(glide, /Math\.abs\(window\.scrollY - lastY\)/, 'a position difference is never read as the reader grabbing the page');
   assert.match(glide, /SETTLE_MS/, 'the top is held for a moment after arriving');
+  assert.match(glide, /function glideToTop\(\{ interruptible = true \} = \{\}\)/);
+  assert.match(script, /await glideToTop\(\{ interruptible: false \}\)/, 'scroll-to-top keeps running until it reaches the top');
 });
