@@ -704,8 +704,8 @@ html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 :root[data-theme="dark"]{--lift-shadow:0 14px 26px -12px rgba(0,0,0,.75),0 3px 8px -3px rgba(0,0,0,.45)}
 @media(prefers-color-scheme:dark){:root[data-theme="auto"]{--lift-shadow:0 14px 26px -12px rgba(0,0,0,.75),0 3px 8px -3px rgba(0,0,0,.45)}}
 @media(hover:hover) and (pointer:fine){
-.news-card,.pinned-card,.account-card{transition:transform .15s ease,box-shadow .15s ease}
-.news-card:hover,.pinned-card:hover,.account-card:hover{z-index:1;transform:translateY(-4px);box-shadow:var(--lift-shadow)}
+.news-card,.pinned-card,.account-card,.ad-card{transition:transform .15s ease,box-shadow .15s ease,border-color .12s ease}
+.news-card:hover,.pinned-card:hover,.account-card:hover,.ad-card:hover{z-index:1;transform:translateY(-4px);box-shadow:var(--lift-shadow)}
 .pinned-strip{padding-top:.5rem;margin-top:-.4rem}
 }
 

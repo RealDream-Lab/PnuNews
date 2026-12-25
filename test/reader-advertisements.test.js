@@ -106,7 +106,10 @@ test('recycled news cards retain their associated ad without adding it to feed n
   assert.match(restore, /node\.after\(adNode\)/);
   assert.match(script, /function scheduleAdvertisementExpiry\(node, item\)/);
   assert.match(script, /Date\.parse\(advertisement\.ends_at\) > Date\.now\(\)/);
-  assert.match(styles, /\.ad-card\{/);
+  assert.match(styles, /\.ad-card\{[^}]*border:1px solid var\(--border\)/);
   assert.match(styles, /\.ad-label\{/);
+  assert.match(styles, /\.news-card,\.pinned-card,\.account-card,\.ad-card\{transition:transform \.15s ease,box-shadow \.15s ease,border-color \.12s ease\}/);
+  assert.match(styles, /\.news-card:hover,\.pinned-card:hover,\.account-card:hover,\.ad-card:hover\{z-index:1;transform:translateY\(-4px\);box-shadow:var\(--lift-shadow\)\}/);
+  assert.match(styles, /@media\(hover:hover\)\{\.ad-card:hover\{border-color:var\(--amber\)\}\}/);
   assert.match(styles, /\.card-cover-frame \.card-views\{position:absolute;inset-block-start:\.5rem;inset-inline-start:\.5rem/);
 });
