@@ -31,8 +31,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="مدیریت خبرها" />
     <meta name="application-name" content="مدیریت خبرها" />
-    <link rel="stylesheet" href="/dashboard/styles.v1.0.21.css" />
-    <script src="/shared/theme.v1.0.21.js"></script>
+    <link rel="stylesheet" href="/dashboard/styles.v1.0.22.css" />
+    <script src="/shared/theme.v1.0.22.js"></script>
     <title>مدیریت خبرها — اخبار پیام‌نور</title>
   </head>
   <body>
@@ -1280,6 +1280,15 @@
                 </div>
               </aside>
             </div>
+            <section class="panel settings-card cleanup-card" aria-labelledby="cleanup-heading">
+              <h2 id="cleanup-heading">پاکسازی</h2>
+              <p class="card-hint">خبرهایی که قبلاً حذف شده‌اند و پیوست‌هایشان را برای همیشه از پایگاه داده و فضای ذخیره‌سازی حذف می‌کند. ابتدا پیش‌نمایش را ببینید؛ این کار برگشت‌پذیر نیست.</p>
+              <div class="settings-inline">
+                <button id="cleanup-preview" class="button outline" type="button">پیش‌نمایش موارد قابل حذف</button>
+                <button id="cleanup-apply" class="button danger" type="button" hidden>حذف دائمی موارد پیش‌نمایش‌شده</button>
+              </div>
+              <p id="cleanup-result" class="portal-status" role="status" aria-live="polite" hidden></p>
+            </section>
           </section>
           <section id="colleagues-view" class="admin-view" data-panel="colleagues" hidden>
             <div class="view-heading">
@@ -2017,6 +2026,6 @@
       <div id="update-root"></div>
       <div id="install-root"></div>
     </div>
-    <script type="module" src="/dashboard/dashboard.v1.0.21.js"></script>
+    <script type="module" src="/dashboard/dashboard.v1.0.22.js"></script>
   </body>
 </html>
