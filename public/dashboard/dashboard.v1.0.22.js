@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.21.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.22.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -32,6 +32,7 @@ const state = {
   categoryAdmin: { items: [], editing: null },
   domainAdmin: { items: [], editing: null },
   advertisements: { items: [], editing: null, regions: [], coverFile: null, coverUrl: null },
+  cleanupPreview: null,
   adDates: { ad_starts_at: null, ad_ends_at: null },
   uploads: { cover: [], images: [], files: [] },
   uploadSeq: 0,
@@ -1041,7 +1042,7 @@ function renderAdvertisements() {
     const cover = item.cover?.src ? `<img src="${escapeHtml(item.cover.src)}" alt="" class="ad-list-cover">` : '<span class="ad-list-cover ad-cover-placeholder">▣</span>';
     const title = item.title ? `<h2>${escapeHtml(item.title)}</h2>` : "";
     const summary = item.summary ? `<p>${escapeHtml(item.summary)}</p>` : "";
-    return `<article class="ad-card">${cover}<div class="ad-card-content"><div class="ad-card-heading">${title}<span class="status-badge">${escapeHtml(advertisementStatus(item))}</span></div>${summary}<div class="ad-card-meta"><span>تبلیغ‌دهنده: ${escapeHtml(item.advertiser_name || "—")}</span><span>برچسب: ${escapeHtml(item.public_label || "—")}</span><span>وزن: ${faDigits.format(item.weight)}</span><span>نمایش: ${faDigits.format(item.impressions)}</span><span>کلیک: ${faDigits.format(item.clicks)}</span></div><div class="ad-card-actions"><button class="button outline" type="button" data-ad-edit="${Number(item.id)}">ویرایش</button><label class="check-row"><input type="checkbox" data-ad-toggle="${Number(item.id)}" ${item.active ? "checked" : ""}>فعال</label></div></div></article>`;
+    return `<article class="ad-card">${cover}<div class="ad-card-content"><div class="ad-card-heading">${title}<span class="status-badge">${escapeHtml(advertisementStatus(item))}</span></div>${summary}<div class="ad-card-meta"><span>تبلیغ‌دهنده: ${escapeHtml(item.advertiser_name || "—")}</span><span>برچسب: ${escapeHtml(item.public_label || "—")}</span><span>وزن: ${faDigits.format(item.weight)}</span><span>نمایش: ${faDigits.format(item.impressions)}</span><span>کلیک: ${faDigits.format(item.clicks)}</span></div><div class="ad-card-actions"><button class="button outline" type="button" data-ad-edit="${Number(item.id)}">ویرایش</button><label class="check-row"><input type="checkbox" data-ad-toggle="${Number(item.id)}" ${item.active ? "checked" : ""}>فعال</label><button class="button danger" type="button" data-ad-delete="${Number(item.id)}">حذف تبلیغ</button></div></div></article>`;
   }).join("") : '<p class="empty-panel">هنوز تبلیغی ثبت نشده است.</p>';
 }
 
@@ -1135,6 +1136,30 @@ async function saveAdvertisement(event) {
     errorNode.textContent = error.message;
   } finally {
     submit.disabled = false;
+  }
+}
+
+async function deleteAdvertisement(button) {
+  const id = Number(button.dataset.adDelete);
+  const item = state.advertisements.items.find((entry) => Number(entry.id) === id);
+  if (!item) return;
+  const confirmed = await confirmDialog({
+    title: "حذف دائمی تبلیغ؟",
+    text: `«${item.title}» و جلد آن برای همیشه حذف می‌شوند؛ آمار و مناطق هدف این تبلیغ هم پاک خواهد شد.`,
+    tone: "danger",
+    confirmText: "حذف دائمی",
+    cancelText: "انصراف",
+  });
+  if (!confirmed) return;
+  button.disabled = true;
+  try {
+    const report = await api(`/api/admin/advertisements/${id}`, { method: "DELETE" });
+    state.advertisements.items = state.advertisements.items.filter((entry) => Number(entry.id) !== id);
+    renderAdvertisements();
+    showToast(report.cover_files_failed ? "تبلیغ حذف شد، اما حذف بعضی فایل‌های جلد ناموفق بود." : "تبلیغ حذف شد.");
+  } catch (error) {
+    showToast(error.message);
+    button.disabled = false;
   }
 }
 
@@ -3876,6 +3901,64 @@ async function testNowPlaying(event) {
   }
 }
 
+async function previewDeletedNewsCleanup() {
+  const button = document.getElementById("cleanup-preview");
+  const apply = document.getElementById("cleanup-apply");
+  const result = document.getElementById("cleanup-result");
+  button.disabled = true;
+  apply.hidden = true;
+  result.hidden = false;
+  result.textContent = "در حال بررسی خبرها و فایل‌های موجود…";
+  try {
+    const preview = await api("/api/admin/cleanup/deleted-news");
+    state.cleanupPreview = preview;
+    result.textContent = `پیش‌نمایش: ${faDigits.format(preview.news_count)} خبر حذف‌شده، ${faDigits.format(preview.attachments_count)} پیوست و ${faDigits.format(preview.files_count)} فایل فیزیکی برای حذف پیدا شد.`;
+    apply.hidden = preview.news_count < 1;
+    if (!preview.news_count) result.textContent += " موردی برای پاکسازی وجود ندارد.";
+  } catch (error) {
+    state.cleanupPreview = null;
+    result.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function applyDeletedNewsCleanup() {
+  const preview = state.cleanupPreview;
+  if (!preview?.news_count) return;
+  const confirmed = await confirmDialog({
+    title: "پاکسازی برگشت‌ناپذیر خبرها؟",
+    text: `پیش‌نمایش شامل ${faDigits.format(preview.news_count)} خبر، ${faDigits.format(preview.attachments_count)} پیوست و ${faDigits.format(preview.files_count)} فایل است. خبرها و فایل‌های مرتبط به‌طور دائمی حذف می‌شوند.`,
+    tone: "danger",
+    confirmText: "بله، برای همیشه حذف کن",
+    cancelText: "انصراف",
+  });
+  if (!confirmed) return;
+  const button = document.getElementById("cleanup-apply");
+  const result = document.getElementById("cleanup-result");
+  button.disabled = true;
+  result.textContent = "در حال پاکسازی…";
+  try {
+    const report = await api("/api/admin/cleanup/deleted-news", {
+          method: "POST",
+          body: {
+            confirm: true,
+            news_count: preview.news_count,
+            attachments_count: preview.attachments_count,
+            files_count: preview.files_count,
+          },
+        });
+    state.cleanupPreview = null;
+    result.textContent = `پاکسازی انجام شد: ${faDigits.format(report.news_deleted)} خبر، ${faDigits.format(report.attachments_deleted)} پیوست و ${faDigits.format(report.files_deleted)} فایل حذف شد.`
+      + (report.files_failed ? ` حذف ${faDigits.format(report.files_failed)} فایل ناموفق بود؛ فضای ذخیره‌سازی را بررسی کنید.` : "");
+    button.hidden = true;
+  } catch (error) {
+    result.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function loadSettings() {
   loadPortalStatus();
   try {
@@ -4949,6 +5032,8 @@ function bindEvents() {
   document.getElementById("advertisement-list").addEventListener("click", (event) => {
     const edit = event.target.closest("[data-ad-edit]");
     if (edit) editAdvertisement(Number(edit.dataset.adEdit));
+    const remove = event.target.closest("[data-ad-delete]");
+    if (remove) deleteAdvertisement(remove);
   });
   document.getElementById("advertisement-list").addEventListener("change", (event) => {
     const toggle = event.target.closest("[data-ad-toggle]");
@@ -5116,6 +5201,8 @@ function bindEvents() {
   document
     .getElementById("settings-form")
     .addEventListener("submit", saveSettings);
+  document.getElementById("cleanup-preview").addEventListener("click", previewDeletedNewsCleanup);
+  document.getElementById("cleanup-apply").addEventListener("click", applyDeletedNewsCleanup);
   document
     .getElementById("settings-form")
     .elements.strip_hint_seconds.addEventListener("input", (event) => showStripHintSeconds(event.target.form));

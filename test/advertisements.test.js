@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { access, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import express from 'express';
@@ -29,6 +32,7 @@ function authenticatedPool(role = 'super_admin') {
     execute: async (sql, params = []) => {
       log.push({ sql: sql.replace(/\s+/g, ' ').trim(), params });
       if (sql.includes('INSERT INTO advertisements')) return [{ insertId: 5 }];
+      if (sql.includes('SELECT id, cover_stored_name FROM advertisements WHERE id = ?')) return [[{ id: 5, cover_stored_name: null }]];
       if (sql.includes('SELECT * FROM advertisements WHERE id = ?')) return [[CAMPAIGN]];
       if (sql.includes('SELECT region_id FROM advertisement_targets')) return [[{ region_id: 1 }]];
       return [{ affectedRows: 1 }];
@@ -145,6 +149,92 @@ test('admin create uses strict ISO UTC fields, direct activation, scoped regions
     const missingTitle = await fetch(`${base}/api/admin/advertisements`, { method: 'POST', headers: { cookie: 'pnu_session=test-token', 'content-type': 'application/json' }, body: JSON.stringify({ ...body, title: '  ' }) });
     assert.equal(missingTitle.status, 400);
   });
+});
+
+test('advertisements can be permanently deleted with cascade audit and cover cleanup', async () => {
+  const pool = authenticatedPool();
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin/advertisements', createAdvertisementAdminRouter({ pool, config: CONFIG, uploadRoot: '/tmp/pnunews-ad-test' }));
+  await serve(app, async (base) => {
+    const response = await fetch(`${base}/api/admin/advertisements/5`, { method: 'DELETE', headers: { cookie: 'pnu_session=test-token' } });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).ok, true);
+    assert.ok(pool.log.some((entry) => entry.sql?.includes('DELETE FROM advertisements WHERE id = ?')));
+    assert.ok(pool.log.some((entry) => entry.sql?.includes('INSERT INTO audit_log') && entry.params?.[1] === 'advertisement.delete'));
+    assert.ok(pool.log.includes('COMMIT'));
+  });
+});
+
+test('deleted-news cleanup previews real attachment files, deletes rows transactionally, and reports physical removals', async () => {
+  const uploadRoot = await mkdtemp(path.join(os.tmpdir(), 'pnunews-cleanup-'));
+  const attachments = [
+    { stored_name: 'files/old-document', kind: 'file' },
+    { stored_name: 'img/2026/12/old-image', kind: 'cover' },
+  ];
+  const paths = [
+    'files/old-document',
+    'img/2026/12/old-image-400.webp',
+    'img/2026/12/old-image-800.webp',
+    'img/2026/12/old-image-1280.webp',
+    'img/2026/12/old-image.watermark-v1',
+  ];
+  for (const relative of paths) {
+    const absolute = path.join(uploadRoot, relative);
+    await mkdir(path.dirname(absolute), { recursive: true });
+    await writeFile(absolute, 'test');
+  }
+  const log = [];
+  const user = { id: 7, role: 'super_admin', region_id: 1, is_active: 1, must_change_password: 0, remember: 0 };
+  const connection = {
+    beginTransaction: async () => log.push('BEGIN'), commit: async () => log.push('COMMIT'), rollback: async () => log.push('ROLLBACK'), release() {},
+    execute: async (sql, params = []) => {
+      const normalized = sql.replace(/\s+/g, ' ').trim();
+      log.push({ sql: normalized, params });
+      if (normalized.includes('SELECT id FROM news WHERE deleted_at')) return [[{ id: 91 }]];
+      if (normalized.includes('SELECT a.stored_name')) return [attachments];
+      if (normalized.startsWith('DELETE FROM news')) return [{ affectedRows: 1 }];
+      return [{ affectedRows: 1 }];
+    },
+  };
+  const pool = {
+    execute: async (sql, params = []) => {
+      log.push({ sql: sql.replace(/\s+/g, ' ').trim(), params });
+      if (sql.includes('FROM sessions s JOIN users u')) return [[user]];
+      return [{ affectedRows: 1 }];
+    },
+    query: async (sql) => {
+      if (sql.includes('COUNT(*) AS total FROM news')) return [[{ total: 1 }]];
+      if (sql.includes('SELECT a.stored_name')) return [attachments];
+      return [[]];
+    },
+    getConnection: async () => connection,
+  };
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter({ pool, config: CONFIG, uploadRoot }));
+  try {
+    await serve(app, async (base) => {
+      const headers = { cookie: 'pnu_session=test-token' };
+      const preview = await fetch(`${base}/api/admin/cleanup/deleted-news`, { headers });
+      assert.equal(preview.status, 200);
+      assert.deepEqual(await preview.json(), { news_count: 1, attachments_count: 2, files_count: 5 });
+      const response = await fetch(`${base}/api/admin/cleanup/deleted-news`, {
+        method: 'POST',
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ confirm: true, news_count: 1, attachments_count: 2, files_count: 5 }),
+      });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { ok: true, news_deleted: 1, attachments_deleted: 2, files_deleted: 5, files_failed: 0 });
+      assert.ok(log.includes('BEGIN'));
+      assert.ok(log.includes('COMMIT'));
+      assert.ok(log.some((entry) => entry.sql?.startsWith('DELETE FROM news')));
+      assert.ok(log.some((entry) => entry.sql?.includes('INSERT INTO audit_log') && entry.params?.[1] === 'news.cleanup_deleted'));
+      for (const relative of paths) await assert.rejects(access(path.join(uploadRoot, relative)));
+    });
+  } finally {
+    await rm(uploadRoot, { recursive: true, force: true });
+  }
 });
 
 test('advertisement rate limiting does not include media or other root-level requests', async () => {

@@ -73,7 +73,7 @@ test('advertisement form requires its title, supports optional copy, defaults to
   assert.match(html, /type="submit">ذخیره</);
 });
 
-test('advertisement UI wires create, edit, activation, cover upload, and impression/click reporting', () => {
+test('advertisement UI wires create, edit, activation, deletion confirmation, cover upload, and impression/click reporting', () => {
   assert.match(script, /api\("\/api\/admin\/advertisements"\)/);
   assert.match(script, /api\(`\/api\/admin\/advertisements\/\$\{id\}`\)/);
   assert.match(script, /method: id \? "PATCH" : "POST", body: payload/);
@@ -81,11 +81,27 @@ test('advertisement UI wires create, edit, activation, cover upload, and impress
   assert.match(script, /api\(`\/api\/admin\/advertisements\/\$\{savedId\}\/cover`/);
   assert.match(script, /upload\.append\("cover", state\.advertisements\.coverFile\)/);
   assert.match(script, /function toggleAdvertisement\(input\)/);
+  assert.match(script, /data-ad-delete="\$\{Number\(item\.id\)\}"/);
+  assert.match(script, /async function deleteAdvertisement\(button\)/);
+  assert.match(script, /method: "DELETE"/);
+  assert.match(script, /حذف دائمی تبلیغ/);
   assert.match(script, /totals\.impressions/);
   assert.match(script, /totals\.clicks/);
   assert.match(script, /پایان‌یافته · قابل ویرایش و فعال‌سازی دوباره/);
   assert.match(script, /function prepareQuickCover\(original\)/);
   assert.match(script, /coverDrop\.addEventListener\("drop"[\s\S]*?prepareAdvertisementCover\(event\.dataTransfer\.files\?\.\[0\]\)/);
+});
+
+test('settings exposes a two-step deleted-news cleanup preview and report', () => {
+  assert.match(html, /id="cleanup-preview"/);
+  assert.match(html, /id="cleanup-apply"[^>]+hidden/);
+  assert.match(html, /id="cleanup-result"[^>]+role="status"/);
+  assert.match(script, /api\("\/api\/admin\/cleanup\/deleted-news"\)/);
+  assert.match(script, /method: "POST",[\s\S]*?confirm: true,[\s\S]*?news_count: preview\.news_count/);
+  assert.match(script, /async function previewDeletedNewsCleanup\(\)/);
+  assert.match(script, /async function applyDeletedNewsCleanup\(\)/);
+  assert.match(script, /پیش‌نمایش/);
+  assert.match(script, /files_deleted/);
 });
 
 test('only super admin can grant and manage the persisted advertising_manager role in country scope', () => {

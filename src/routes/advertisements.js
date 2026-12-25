@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import express from 'express';
-import { mkdir, rm } from 'node:fs/promises';
+import { lstat, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { createAuthMiddleware, requirePasswordChanged } from './auth.js';
 import { canManageAdvertisements, canTargetAdvertisementRegion } from '../auth/policy.js';
@@ -63,10 +63,32 @@ function serializeDate(value) {
 }
 
 function imagePaths(root, storedName) {
+  if (typeof storedName !== 'string' || !storedName || storedName.includes('\\') || storedName.includes('\0')) return [];
+  const segments = storedName.split('/');
+  if (segments.some((segment) => !segment || segment === '.' || segment === '..')) return [];
+  const basePath = path.resolve(root, ...segments);
+  const relative = path.relative(root, basePath);
+  if (!relative || relative.startsWith(`..${path.sep}`) || relative === '..' || path.isAbsolute(relative)) return [];
   return [
-    ...IMAGE_WIDTHS.map((width) => path.join(root, `${storedName}-${width}.webp`)),
-    path.join(root, `${storedName}.watermark-v1`),
+    ...IMAGE_WIDTHS.map((width) => `${basePath}-${width}.webp`),
+    `${basePath}.watermark-v1`,
   ];
+}
+
+async function removeImageFiles(paths) {
+  const results = await Promise.all(paths.map(async (filePath) => {
+    try {
+      await lstat(filePath);
+      await rm(filePath);
+      return 'deleted';
+    } catch (error) {
+      return error.code === 'ENOENT' ? 'missing' : 'failed';
+    }
+  }));
+  return {
+    deleted: results.filter((result) => result === 'deleted').length,
+    failed: results.filter((result) => result === 'failed').length,
+  };
 }
 
 function coverView(storedName, width, height, dominantColor) {
@@ -254,6 +276,35 @@ export function createAdvertisementAdminRouter({ pool, config, clock = Date.now,
     } catch (error) {
       if (connection) await connection.rollback().catch(() => {});
       if (error.status) return response.status(error.status).json({ error: error.message });
+      return next(error);
+    } finally { connection?.release(); }
+  });
+
+  router.delete('/:id', async (request, response, next) => {
+    const id = idValue(request.params.id);
+    if (!id) return response.status(400).json({ error: 'شناسهٔ تبلیغ معتبر نیست.' });
+    let connection;
+    try {
+      connection = await pool.getConnection();
+      await connection.beginTransaction();
+      const [rows] = await connection.execute('SELECT id, cover_stored_name FROM advertisements WHERE id = ? FOR UPDATE', [id]);
+      if (!rows.length) {
+        await connection.rollback();
+        return response.status(404).json({ error: 'تبلیغ پیدا نشد.' });
+      }
+      const [targets] = await connection.execute('SELECT region_id FROM advertisement_targets WHERE advertisement_id = ? ORDER BY region_id', [id]);
+      const targetIds = targets.map((target) => Number(target.region_id));
+      if (request.user.role === 'advertising_manager' && !await validTargets(pool, request.user, targetIds)) {
+        await connection.rollback();
+        return response.status(404).json({ error: 'تبلیغ پیدا نشد.' });
+      }
+      await audit(connection, request, 'advertisement.delete', id, { target_region_ids: targetIds });
+      await connection.execute('DELETE FROM advertisements WHERE id = ?', [id]);
+      await connection.commit();
+      const files = await removeImageFiles(imagePaths(root, rows[0].cover_stored_name));
+      return response.json({ ok: true, cover_files_deleted: files.deleted, cover_files_failed: files.failed });
+    } catch (error) {
+      if (connection) await connection.rollback().catch(() => {});
       return next(error);
     } finally { connection?.release(); }
   });

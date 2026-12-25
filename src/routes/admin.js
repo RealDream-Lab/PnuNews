@@ -1,6 +1,6 @@
 import { describeNowPlayingError, fetchNowPlaying, makeRadioResolver, resolveNowPlayingUrl } from '../lib/nowplaying.js';
 import { randomBytes } from 'node:crypto';
-import { rm } from 'node:fs/promises';
+import { lstat, rm } from 'node:fs/promises';
 import path from 'node:path';
 import express from 'express';
 import { hashPassword } from '../auth/crypto.js';
@@ -106,12 +106,33 @@ async function activeConflict(connection, target) {
 }
 
 // Files on disk that belong to one attachment row: images are stored as three webp sizes, other files as one blob.
+function safeStoredPath(root, storedName) {
+  if (typeof storedName !== 'string' || !storedName || storedName.includes('\\') || storedName.includes('\0')) return null;
+  const segments = storedName.split('/');
+  if (segments.some((segment) => !segment || segment === '.' || segment === '..')) return null;
+  const resolved = path.resolve(root, ...segments);
+  const relative = path.relative(root, resolved);
+  if (!relative || relative.startsWith(`..${path.sep}`) || relative === '..' || path.isAbsolute(relative)) return null;
+  return resolved;
+}
+
 function attachmentFilePaths(root, row) {
-  const name = path.basename(String(row.stored_name ?? ''));
-  if (!name) return [];
-  return row.kind === 'file'
-    ? [path.join(root, name)]
-    : [400, 800, 1280].map((width) => path.join(root, `${name}-${width}.webp`));
+  const storedPath = safeStoredPath(root, row.stored_name);
+  if (!storedPath) return [];
+  if (row.kind === 'file') return [storedPath];
+  if (!['cover', 'image'].includes(row.kind)) return [];
+  return [
+    ...[400, 800, 1280].map((width) => `${storedPath}-${width}.webp`),
+    `${storedPath}.watermark-v1`,
+  ];
+}
+
+async function existingPaths(paths) {
+  const checks = await Promise.all(paths.map(async (filePath) => {
+    try { await lstat(filePath); return filePath; }
+    catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+  }));
+  return checks.filter(Boolean);
 }
 
 // Usernames are unique across the whole country (every province, centre and role). The database key catches exact
@@ -207,6 +228,81 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
     } catch (error) {
       return next(error);
     }
+  });
+
+  router.get('/cleanup/deleted-news', async (request, response, next) => {
+    if (!canManageRegion(request.user)) return response.status(403).json({ error: 'فقط مدیر ارشد می‌تواند پاکسازی انجام دهد.' });
+    try {
+      const [[count]] = await pool.query('SELECT COUNT(*) AS total FROM news WHERE deleted_at IS NOT NULL');
+      const [attachments] = await pool.query(
+        `SELECT a.stored_name, a.kind FROM attachments a JOIN news n ON n.id = a.news_id
+         WHERE n.deleted_at IS NOT NULL`,
+      );
+      const root = uploadRoot ? path.resolve(uploadRoot) : null;
+      const paths = root ? attachments.flatMap((row) => attachmentFilePaths(root, row)) : [];
+      const present = await existingPaths(paths);
+      return response.json({
+        news_count: Number(count.total),
+        attachments_count: attachments.length,
+        files_count: present.length,
+      });
+    } catch (error) { return next(error); }
+  });
+
+  router.post('/cleanup/deleted-news', async (request, response, next) => {
+    if (!canManageRegion(request.user)) return response.status(403).json({ error: 'فقط مدیر ارشد می‌تواند پاکسازی انجام دهد.' });
+    const expected = request.body ?? {};
+    if (expected.confirm !== true || !Number.isSafeInteger(expected.news_count) || expected.news_count < 1
+      || !Number.isSafeInteger(expected.attachments_count) || expected.attachments_count < 0
+      || !Number.isSafeInteger(expected.files_count) || expected.files_count < 0) {
+      return response.status(400).json({ error: 'ابتدا پیش‌نمایش بگیرید و حذف دائمی را تأیید کنید.' });
+    }
+    let connection;
+    try {
+      connection = await pool.getConnection();
+      let newsDeleted = 0;
+      let attachmentsDeleted = 0;
+      let files = [];
+      await connection.beginTransaction();
+      try {
+        const [newsRows] = await connection.execute('SELECT id FROM news WHERE deleted_at IS NOT NULL FOR UPDATE');
+        const [attachmentRows] = await connection.execute(
+          `SELECT a.stored_name, a.kind FROM attachments a JOIN news n ON n.id = a.news_id
+           WHERE n.deleted_at IS NOT NULL FOR UPDATE`,
+        );
+        attachmentsDeleted = attachmentRows.length;
+        const root = uploadRoot ? path.resolve(uploadRoot) : null;
+        const paths = root ? attachmentRows.flatMap((row) => attachmentFilePaths(root, row)) : [];
+        files = await existingPaths(paths);
+        if (newsRows.length !== expected.news_count || attachmentsDeleted !== expected.attachments_count || files.length !== expected.files_count) {
+          await connection.rollback();
+          return response.status(409).json({ error: 'موارد قابل حذف از زمان پیش‌نمایش تغییر کرده‌اند؛ دوباره پیش‌نمایش بگیرید.' });
+        }
+        const [deleted] = await connection.execute('DELETE FROM news WHERE deleted_at IS NOT NULL');
+        newsDeleted = Number(deleted.affectedRows);
+        await writeAudit(connection, request.user.id, 'news.cleanup_deleted', 'news', null, request, {
+          news_deleted: newsDeleted,
+          attachments_deleted: attachmentsDeleted,
+          files_pending: files.length,
+        });
+        await connection.commit();
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      }
+      const removals = await Promise.allSettled(files.map((filePath) => rm(filePath)));
+      const filesDeleted = removals.filter((result) => result.status === 'fulfilled').length;
+      const filesFailed = removals.length - filesDeleted;
+      appEvents.emit('news.changed', { id: null });
+      return response.json({
+        ok: true,
+        news_deleted: newsDeleted,
+        attachments_deleted: attachmentsDeleted,
+        files_deleted: filesDeleted,
+        files_failed: filesFailed,
+      });
+    } catch (error) { return next(error); }
+    finally { connection?.release(); }
   });
 
   router.put('/settings', async (request, response, next) => {
