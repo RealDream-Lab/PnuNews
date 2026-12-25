@@ -10,12 +10,12 @@ const [html, script] = await Promise.all([
   readFile(new URL(`dashboard.v${version}.js`, dashboardRoot), 'utf8'),
 ]);
 
-test('advertising manager navigation and views are restricted to dashboard and advertisements', () => {
+test('advertising manager navigation is limited to dashboard, advertisements, and their own profile', () => {
   assert.match(html, /data-view="advertisements" data-show-roles="super_admin,advertising_manager"/);
   assert.match(html, /data-view="dashboard" data-show-roles="advertising_manager"/);
-  assert.match(html, /data-manager-hidden/);
-  assert.match(script, /state\.user\?\.role === "advertising_manager" && !\["dashboard", "advertisements"\]\.includes\(view\)/);
-  assert.match(script, /if \(state\.user\.role === "advertising_manager"\)[\s\S]*?goToView\("dashboard"\);[\s\S]*?return;/);
+  assert.match(html, /data-view="profile"(?![^>]*data-manager-hidden)/);
+  assert.match(script, /state\.user\?\.role === "advertising_manager" && !\["dashboard", "advertisements", "profile"\]\.includes\(view\)/);
+  assert.match(script, /if \(state\.user\.role === "advertising_manager"\)[\s\S]*?\[data-super-only\][\s\S]*?element\.hidden = true;[\s\S]*?goToView\("dashboard"\);[\s\S]*?return;/);
   assert.match(script, /if \(state\.user\?\.role === "advertising_manager"\) loadAdvertisementDashboard\(\)/);
   const managerBranch = script.slice(script.indexOf('if (state.user.role === "advertising_manager") {'), script.indexOf('  document.querySelectorAll("[data-manager-only]").forEach((element) => { element.hidden = true; });'));
   assert.doesNotMatch(managerBranch, /api\("\/api\/admin\/(?:regions|categories|stats)"\)/);

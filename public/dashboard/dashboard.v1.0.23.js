@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.22.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.23.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -1198,7 +1198,7 @@ async function loadAdvertisementDashboard() {
 }
 
 function goToView(view) {
-  if (state.user?.role === "advertising_manager" && !["dashboard", "advertisements"].includes(view)) view = "dashboard";
+  if (state.user?.role === "advertising_manager" && !["dashboard", "advertisements", "profile"].includes(view)) view = "dashboard";
   if (view === "advertisements" && !advertisementAllowed()) view = "dashboard";
   // «مراکز و واحدها» and «مدیریت کاربران» are one page now.
   if (view === "regions") view = "users";
@@ -1284,6 +1284,7 @@ async function prepareWorkspace() {
   if (state.user.role === "advertising_manager") {
     document.querySelectorAll("[data-manager-only]").forEach((element) => { element.hidden = false; });
     document.querySelectorAll("[data-manager-hidden]").forEach((element) => { element.hidden = true; });
+    document.querySelectorAll("[data-super-only]").forEach((element) => { element.hidden = true; });
     setScopeBanner();
     document.querySelectorAll("[data-show-roles]").forEach((element) => {
       element.hidden = !element.dataset.showRoles.split(",").includes(state.user.role);
