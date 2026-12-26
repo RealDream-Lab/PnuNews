@@ -18,7 +18,7 @@ test('the home page has a hidden scroll-to-top button and transition layer', () 
   assert.ok(html.includes('href="#icon-arrow-up"'));
 });
 
-test('the button shows only on the home feed after scrolling, and glides back to the top', () => {
+test('the button shows only on the home feed and waits for top content plus recycled-card scroll corrections', () => {
   assert.match(script, /getElementById\('scroll-top'\)/);
   assert.match(script, /button\.hidden = app\.hidden \|\| window\.scrollY < SHOW_AFTER/);
   assert.match(script, /attributeFilter: \['hidden'\]/, 'it must hide when an article replaces the feed');
@@ -31,7 +31,9 @@ test('the button shows only on the home feed after scrolling, and glides back to
   assert.match(scrollTop, /\.news-card img, \.pinned-card img, \.news-page img/);
   assert.match(scrollTop, /await Promise\.all\(\[document\.fonts\?\.ready, \.\.\.pictures\.map\(settle\)\]\)/, 'wait for all visible top images and fonts to settle');
   assert.doesNotMatch(scrollTop, /setTimeout\(resolve, 1800\)/, 'do not hide the spinner on a fixed timeout while top content is still loading');
-  assert.match(scrollTop, /requestAnimationFrame\(\(\) => requestAnimationFrame\(resolve\)\)/, 'allow top-of-page content to paint before hiding the spinner');
+  assert.match(scrollTop, /while \(stableTopFrames < 3\)/, 'wait for multiple consecutive stable frames at the top');
+  assert.match(scrollTop, /if \(window\.scrollY > 0\) \{\s*window\.scrollTo\(\{ top: 0, left: 0, behavior: 'instant' \}\);\s*stableTopFrames = 0;/, 'correct any late scroll offset before removing the transition');
+  assert.match(scrollTop, /else if \(restoreFrame\) stableTopFrames = 0/, 'wait while recycled feed cards can still adjust the anchor');
 });
 
 test('the button floats above the radio dock on the reader\'s end side', () => {
