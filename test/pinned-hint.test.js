@@ -25,11 +25,11 @@ test('the top cards give one gentle hint when more of them are hidden: out, a sh
 
 test('it runs only when it makes sense: something is hidden, the reader has not moved it, the page is ready and the strip is on screen', () => {
   assert.match(hint, /document\.hidden \|\| pinnedStrip\.hidden/);
-  assert.match(hint, /document\.getElementById\('startup-loader'\) \|\| document\.querySelector\('\.news-page'\)/, 'not under the loading layer, not on an article');
+  assert.match(hint, /\(startupLoaderEl && !startupLoaderEl\.hidden\) \|\| document\.querySelector\('\.news-page'\)/, 'not under the visible loading layer, not on an article');
   assert.match(hint, /document\.querySelector\('dialog\[open\]'\)/);
   assert.match(hint, /if \(max < 24 \|\| position > 2\) return false;/, 'all the cards fit, or the reader already moved the strip');
   assert.match(hint, /box\.bottom > 0 && box\.top < innerHeight/);
-  assert.match(hint, /setTimeout\(\(\) => \{ if \(pinnedHintReady\(\)\) playPinnedHint\(\);[\s\S]*?\}, 1200\)/, 'it waits for the strip to stop changing');
+  assert.match(hint, /setTimeout\(\(\) => \{ if \(pinnedHintReady\(\)\) playPinnedHint\(\);[\s\S]*?startupLoaderEl && !startupLoaderEl\.hidden\) schedulePinnedHint\(\); \}, 1200\)/, 'it retries only while the startup loader is still visible');
   assert.match(hint, /new MutationObserver\(schedulePinnedHint\)\.observe\(pinnedStrip/);
 });
 
