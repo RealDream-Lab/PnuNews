@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.26.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.27.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -164,14 +164,14 @@ function showInstallBanner(mode) {
     mode === "ios"
       ? ""
       : '<button type="button" class="button primary" data-install-accept>نصب</button>';
-  installRoot.innerHTML = `<div class="install-banner" role="region" aria-label="نصب برنامه"><img src="/icons/pnu-logo.v3.png" width="40" height="40" alt="" aria-hidden="true"><div class="install-text"><strong>نصب مدیریت خبرها</strong><span>${text}</span></div>${action}<button type="button" class="icon-button" data-install-dismiss aria-label="بستن"><svg class="icon"><use href="#admin-icon-close"/></svg></button></div>`;
+  installRoot.innerHTML = `<div class="install-banner" role="region" aria-label="نصب برنامه"><img src="/icons/pnu-logo.v4.png" width="40" height="40" alt="" aria-hidden="true"><div class="install-text"><strong>نصب مدیریت خبرها</strong><span>${text}</span></div>${action}<button type="button" class="icon-button" data-install-dismiss aria-label="بستن"><svg class="icon"><use href="#admin-icon-close"/></svg></button></div>`;
 }
 
 function showUpdateBanner(worker) {
   waitingWorker = worker; // always track the newest waiting worker, even while the card is already open
   if (!updateRoot || updateRoot.childElementCount) return;
   updateRoot.innerHTML =
-    '<div class="install-banner" role="status"><img src="/icons/pnu-logo.v3.png" width="40" height="40" alt="" aria-hidden="true"><div class="install-text"><strong>نسخهٔ جدید آماده است</strong><span>برای دریافت آخرین تغییرات، برنامه را به‌روزرسانی کنید.</span></div><button type="button" class="button primary" data-update-accept>به‌روزرسانی</button><button type="button" class="icon-button" data-update-dismiss aria-label="بعداً"><svg class="icon"><use href="#admin-icon-close"/></svg></button></div>';
+    '<div class="install-banner" role="status"><img src="/icons/pnu-logo.v4.png" width="40" height="40" alt="" aria-hidden="true"><div class="install-text"><strong>نسخهٔ جدید آماده است</strong><span>برای دریافت آخرین تغییرات، برنامه را به‌روزرسانی کنید.</span></div><button type="button" class="button primary" data-update-accept>به‌روزرسانی</button><button type="button" class="icon-button" data-update-dismiss aria-label="بعداً"><svg class="icon"><use href="#admin-icon-close"/></svg></button></div>';
 }
 
 // Every open window of the app follows an update: the one that applies it tells the others, and they reload.

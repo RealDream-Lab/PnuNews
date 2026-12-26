@@ -189,7 +189,7 @@ test('images: a changed picture has a new address and is fetched on first sight'
 
 test('images: covers, placeholders and icons are kept the same way', async () => {
   const worker = createWorker();
-  const urls = [`${ORIGIN}/covers/default-news.v1.800.webp`, `${ORIGIN}/media/placeholder/a0a6ab.svg`, `${ORIGIN}/icons/pnu-logo.v3.png`];
+  const urls = [`${ORIGIN}/covers/default-news.v1.800.webp`, `${ORIGIN}/media/placeholder/a0a6ab.svg`, `${ORIGIN}/icons/pnu-logo.v4.png`];
   for (const url of urls) await worker.request(url);
   worker.setServerBody('changed-on-server');
   for (const url of urls) assert.equal((await worker.request(url)).body, 'server-v1');
@@ -216,7 +216,7 @@ test('images: internal (private), missing and partial answers are never kept', a
 test('images: the logo is stored once on install, and a new version of the app keeps every stored picture', async () => {
   const worker = createWorker();
   await worker.fire('install');
-  const logo = `${ORIGIN}/icons/pnu-logo.v3.png`;
+  const logo = `${ORIGIN}/icons/pnu-logo.v4.png`;
   assert.ok((await worker.imageKeys()).includes(logo));
   await worker.request(IMAGE);
 
@@ -245,12 +245,12 @@ test('push: a notification shows the news title and text, in Persian right-to-le
   assert.deepEqual(JSON.parse(JSON.stringify(options.data)), { newsId: 42, items: [{ id: 42, title: 'نشست شورای دانشگاه' }] });
 });
 
-test('push icons: a large icon with its own dark background, and a flat badge for the status bar', async () => {
+test('push icons: the new large icon and transparent status-bar badge are available', async () => {
   const worker = createWorker();
   await worker.fireEvent('push', pushEvent({ title: 'خبر', body: 'متن', newsId: 1 }));
   const { options } = worker.shown[0];
-  assert.equal(options.icon, '/icons/pnu-notification-icon.v3.png');
-  assert.equal(options.badge, '/icons/pnu-notification-badge.v3.png');
+  assert.equal(options.icon, '/icons/pnu-notification-icon.v4.png');
+  assert.equal(options.badge, '/icons/pnu-notification-badge.v4.png');
   const root = new URL('../public', import.meta.url).pathname;
   for (const path of [options.icon, options.badge]) assert.ok(readFileSync(`${root}${path}`).length > 500, path);
 });
