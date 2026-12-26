@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v1.0.25.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.25.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.25.js';
-import { fetchOrExplain } from '/shared/network-error.v1.0.25.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.25.js';
+import { initDock } from '/shared/dock.v1.0.26.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.26.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.26.js';
+import { fetchOrExplain } from '/shared/network-error.v1.0.26.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.26.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -30,6 +30,7 @@ const quickSearchCount = document.getElementById('quick-search-count');
 const quickSearchClose = document.getElementById('quick-search-close');
 const searchEmpty = document.getElementById('search-empty');
 const pinnedWrap = document.querySelector('.pinned-wrap');
+const calendarCompactBar = document.getElementById('calendar-compact');
 
 // The reader's account card: the first card of the strip (before the prayer card). It replaces the old header button, so the
 // node is made here and put into the strip by syncPrayerCard(); the account dialog opens when it is tapped.
@@ -1248,6 +1249,7 @@ function syncPrayerCard() {
   });
   pinnedStrip.hidden = !(cards.length || pinnedStrip.querySelector('[data-news-id]'));
   updatePinnedNav();
+  scheduleCalendarCompactUpdate();
 }
 
 // ---------- Calendar card: weekday, Jalali date and the current time in Iran, from the SERVER's clock ----------
@@ -1264,6 +1266,46 @@ const CLOCK_FORMAT = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran',
 let serverOffset = null; // server time minus this phone's time, in ms; null until the server has answered
 let calendarTimer = 0;
 const serverNow = () => Date.now() + (serverOffset ?? 0);
+let calendarWasVisible = false;
+let calendarCompactFrame = 0;
+const siteHeader = document.querySelector('.site-header');
+function scheduleCalendarCompactUpdate() {
+  if (calendarCompactFrame || !calendarCompactBar) return;
+  calendarCompactFrame = requestAnimationFrame(() => {
+    calendarCompactFrame = 0;
+    const hasLayout = calendarNode.isConnected && calendarNode.getClientRects().length > 0;
+    const rect = calendarNode.getBoundingClientRect();
+    const headerHeight = siteHeader?.getBoundingClientRect().height ?? 0;
+    const horizontal = rect.right > 0 && rect.left < window.innerWidth;
+    if (hasLayout && !app.hidden && horizontal && rect.bottom > headerHeight && rect.top < window.innerHeight) calendarWasVisible = true;
+    const visible = calendarWasVisible && hasLayout && !app.hidden && window.scrollY > 0 && rect.bottom <= headerHeight;
+    calendarCompactBar.classList.toggle('is-visible', visible);
+    calendarCompactBar.setAttribute('aria-hidden', String(!visible));
+  });
+}
+function initCalendarCompactBar() {
+  const syncHeaderHeight = () => {
+    document.documentElement.style.setProperty('--calendar-compact-top', `${siteHeader?.offsetHeight ?? 0}px`);
+    scheduleCalendarCompactUpdate();
+  };
+  syncHeaderHeight();
+  if ('ResizeObserver' in window) {
+    const observer = new ResizeObserver(() => { syncHeaderHeight(); scheduleCalendarCompactUpdate(); });
+    if (siteHeader) observer.observe(siteHeader);
+    observer.observe(calendarNode);
+  } else window.addEventListener('resize', syncHeaderHeight);
+  window.addEventListener('scroll', scheduleCalendarCompactUpdate, { passive: true });
+  pinnedStrip.addEventListener('scroll', scheduleCalendarCompactUpdate, { passive: true });
+  scheduleCalendarCompactUpdate();
+}
+initCalendarCompactBar();
+
+function paintCompactCalendar(now) {
+  if (!calendarCompactBar) return;
+  calendarCompactBar.querySelector('.calendar-compact-weekday').textContent = WEEKDAY_FORMAT.format(now);
+  calendarCompactBar.querySelector('.calendar-compact-time bdi').textContent = CLOCK_FORMAT.format(now);
+  calendarCompactBar.querySelector('.calendar-compact-date').textContent = JALALI_FORMAT.format(now);
+}
 
 // Draws the card and schedules a lightweight, server-aligned clock tick. False until server time is known.
 function paintCalendar() {
@@ -1273,12 +1315,15 @@ function paintCalendar() {
   calendarNode.innerHTML = `<div class="calendar-line">${escapeHtml(WEEKDAY_FORMAT.format(now))}</div>`
     + `<div class="calendar-date">${escapeHtml(JALALI_FORMAT.format(now))}</div>`
     + `<div class="calendar-time"><bdi dir="ltr">${escapeHtml(CLOCK_FORMAT.format(now))}</bdi></div>`;
+  paintCompactCalendar(now);
+  scheduleCalendarCompactUpdate();
   const scheduleTick = () => {
     calendarTimer = setTimeout(() => {
       if (document.hidden) return;
       const tickNow = new Date(serverNow());
       const clock = calendarNode.querySelector('.calendar-time bdi');
       if (clock) clock.textContent = CLOCK_FORMAT.format(tickNow);
+      paintCompactCalendar(tickNow);
       if (tickNow.getSeconds() === 0) {
         refreshPrayerCountdown();
         syncPrayerCard();
@@ -1320,7 +1365,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v1.0.25.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v1.0.26.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -2053,7 +2098,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v1.0.25.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v1.0.26.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -2179,7 +2224,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v1.0.25.js');
+  accountModule ??= import('/shared/reader-account.v1.0.26.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2290,7 +2335,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import('/shared/push.v1.0.25.js').then((module) => { pushModule = module; return module; });
+  return import('/shared/push.v1.0.26.js').then((module) => { pushModule = module; return module; });
 }
 
 // The settings rows have no descriptions; this one line exists only while the push row has something to say (connecting, a refusal,
@@ -2515,7 +2560,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v1.0.25.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v1.0.26.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -3223,7 +3268,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.25.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.26.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

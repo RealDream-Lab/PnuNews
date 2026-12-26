@@ -74,6 +74,22 @@ test('the card looks like its neighbours: three lines, as wide as the longest on
   assert.match(calendar, /<bdi dir="ltr">\$\{escapeHtml\(CLOCK_FORMAT\.format\(now\)\)\}<\/bdi>/);
 });
 
+test('the compact calendar follows the main card and keeps weekday right, live time centered, and Jalali date left', () => {
+  const html = readFileSync(`${root}public/index.html`, 'utf8');
+  assert.match(html, /id="calendar-compact" class="calendar-compact" dir="rtl"[^>]*aria-hidden="true"/);
+  for (const cls of ['calendar-compact-weekday', 'calendar-compact-time', 'calendar-compact-date']) assert.ok(html.includes(`class="${cls}"`), cls);
+  assert.match(html, /calendar-compact-time"><bdi dir="ltr"><\/bdi>/);
+  assert.match(calendar, /paintCompactCalendar\(now\);/);
+  assert.match(calendar, /paintCompactCalendar\(tickNow\);/, 'the compact time uses the exact same server-aligned second tick');
+  assert.match(calendar, /if \(hasLayout && !app\.hidden && horizontal && rect\.bottom > headerHeight && rect\.top < window\.innerHeight\) calendarWasVisible = true;/, 'it must first have actually been in view');
+  assert.match(calendar, /calendarWasVisible && hasLayout && !app\.hidden && window\.scrollY > 0 && rect\.bottom <= headerHeight/, 'it appears only after the original card has scrolled above the sticky header');
+  assert.match(calendar, /if \(siteHeader\) observer\.observe\(siteHeader\);/, 'it tracks the responsive sticky header height');
+  assert.match(calendar, /observer\.observe\(calendarNode\);/, 'it recalculates when the main card changes size');
+  assert.match(css, /\.calendar-compact\{[^}]*position:fixed;inset-block-start:var\(--calendar-compact-top,64px\)/);
+  assert.match(css, /\.calendar-compact\.is-visible\{[^}]*opacity:1;visibility:visible/);
+  assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\.calendar-compact\{transition:none\}\}/);
+});
+
 test('the calendar card is part of the first screen: the loading layer and the first strip wait for the server time, so nothing pops in after the loader', () => {
   // the gate is defined at the very top, before the startup loader can hide
   assert.ok(app.indexOf('const serverTimeReady = new Promise') > 0 && app.indexOf('const serverTimeReady = new Promise') < app.indexOf('async function maybeHideStartupLoader('));
