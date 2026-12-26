@@ -35,6 +35,13 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 
 /* ---------- Header ---------- */
 .site-header{position:sticky;top:0;z-index:15;background:var(--bg);border-bottom:1px solid var(--border);padding-top:env(safe-area-inset-top,0px)}
+.calendar-compact{position:fixed;inset-block-start:var(--calendar-compact-top,64px);inset-inline:0;z-index:14;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:.5rem;padding:.45rem max(var(--pad),env(safe-area-inset-right,0px)) .45rem max(var(--pad),env(safe-area-inset-left,0px));border-bottom:1px solid var(--border);background:var(--surface);box-shadow:0 5px 16px rgba(0,0,0,.08);opacity:0;visibility:hidden;transform:translateY(-8px);pointer-events:none;transition:opacity .22s ease,transform .22s ease,visibility .22s ease}
+.calendar-compact.is-visible{opacity:1;visibility:visible;transform:translateY(0)}
+.calendar-compact-weekday,.calendar-compact-time,.calendar-compact-date{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.82rem;line-height:1.5;font-variant-numeric:tabular-nums}
+.calendar-compact-weekday{justify-self:start;color:var(--muted);font-weight:700}
+.calendar-compact-time{justify-self:center;font-weight:700}
+.calendar-compact-date{justify-self:end;color:var(--muted)}
+@media(prefers-reduced-motion:reduce){.calendar-compact{transition:none}}
 .header-inner{max-width:1120px;margin-inline:auto;min-height:64px;padding-inline:max(var(--pad),env(safe-area-inset-right,0px)) max(var(--pad),env(safe-area-inset-left,0px));display:flex;align-items:center;gap:.75rem}
 .brand{display:inline-flex;align-items:center;gap:.65rem;font-weight:700;font-size:1.1rem;white-space:nowrap;flex:none}
 .brand-mark{width:38px;height:38px;border-radius:13px;background:none;display:grid;place-items:center;line-height:1;overflow:hidden}.brand-mark img{width:100%;height:100%;display:block;object-fit:contain}

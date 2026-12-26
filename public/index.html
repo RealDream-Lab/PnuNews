@@ -14,8 +14,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="اخبار پیام‌نور">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="/reader/styles.v1.0.25.css">
-  <script src="/shared/theme.v1.0.25.js"></script>
+  <link rel="stylesheet" href="/reader/styles.v1.0.26.css">
+  <script src="/shared/theme.v1.0.26.js"></script>
   <title>اخبار پیام‌نور</title>
 </head>
 <body>
@@ -78,6 +78,11 @@
       </div>
     </div>
   </header>
+  <div id="calendar-compact" class="calendar-compact" dir="rtl" role="group" aria-label="تقویم و ساعت" aria-hidden="true">
+    <span class="calendar-compact-weekday"></span>
+    <span class="calendar-compact-time"><bdi dir="ltr"></bdi></span>
+    <span class="calendar-compact-date"></span>
+  </div>
   <div class="page-shell">
     <main id="app" class="reader-main">
       <section class="feed-intro" aria-labelledby="feed-heading">
@@ -155,6 +160,6 @@
     <figure class="lightbox-figure"><img id="lightbox-image" class="lightbox-image" alt="" referrerpolicy="no-referrer"><figcaption id="lightbox-caption" class="lightbox-caption"></figcaption></figure>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/reader/app.v1.0.25.js"></script>
+  <script type="module" src="/reader/app.v1.0.26.js"></script>
 </body>
 </html>
