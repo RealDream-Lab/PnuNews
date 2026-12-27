@@ -1,24 +1,24 @@
-const CACHE_NAME = 'pnunews-shell-v1.0.29';
+const CACHE_NAME = 'pnunews-shell-v1.0.30';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/offline.html',
-  '/reader/styles.v1.0.29.css',
-  '/reader/app.v1.0.29.js',
-  '/shared/theme.v1.0.29.js',
-  '/shared/dock.v1.0.29.js',
-  '/shared/live-plan.v1.0.29.js',
-  '/shared/quick-search.v1.0.29.js',
-  '/shared/bookmarks.v1.0.29.js',
-  '/shared/network-error.v1.0.29.js',
-  '/shared/prayer-card.v1.0.29.js',
+  '/reader/styles.v1.0.30.css',
+  '/reader/app.v1.0.30.js',
+  '/shared/theme.v1.0.30.js',
+  '/shared/dock.v1.0.30.js',
+  '/shared/live-plan.v1.0.30.js',
+  '/shared/quick-search.v1.0.30.js',
+  '/shared/bookmarks.v1.0.30.js',
+  '/shared/network-error.v1.0.30.js',
+  '/shared/prayer-card.v1.0.30.js',
   '/shared/praytime.v3.2.js',
   '/fonts/Vazirmatn-Regular.v1.woff2',
   '/fonts/Vazirmatn-Bold.v1.woff2',
 ];
 // Pictures are kept in a cache of their own that is never emptied by a new version of the app (see IMAGE_CACHE below).
 // The logo is the only picture the shell needs offline; it goes there once and stays.
-const IMAGE_PRECACHE = ['/icons/pnu-logo.v4.png?rev=appstore'];
+const IMAGE_PRECACHE = ['/icons/pnu-logo.v5.png?rev=appstore'];
 const CONFIG_CACHE = 'pnunews-config-v1';
 const FEED_CACHE = 'pnunews-last-feed-v2';
 const IMAGE_CACHE = 'pnunews-images-v1';
@@ -181,8 +181,8 @@ self.addEventListener('fetch', (event) => {
 // empty message shows a generic one. Text is shown as plain text (a notification cannot hold markup) and kept short.
 // The large icon is the logo on the dark brand colour (the golden logo alone fades on a light notification card); the badge is the
 // small status-bar icon: one flat colour on transparent, because Android uses only its alpha and tints it to suit the bar.
-const NOTIFICATION_ICON = '/icons/pnu-notification-icon.v4.png?rev=appstore';
-const NOTIFICATION_BADGE = '/icons/pnu-notification-badge.v4.png?rev=appstore';
+const NOTIFICATION_ICON = '/icons/pnu-notification-icon.v5.png?rev=appstore';
+const NOTIFICATION_BADGE = '/icons/pnu-notification-badge.v5.png?rev=appstore';
 const DIGEST_TAG = 'pnu-digest';
 const MAX_DIGEST_ITEMS = 10;
 const DIGEST_LINES = 3;
