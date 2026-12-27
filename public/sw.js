@@ -252,21 +252,24 @@ async function showPush(event) {
 
 self.addEventListener('push', (event) => event.waitUntil(showPush(event)));
 
-// A tap opens the news: in the window that is already open (the page navigates itself, no reload), otherwise in a new one.
-async function openNews(newsId) {
+// A tap always opens the feed, even when a news-specific notification was grouped with others.
+async function openFeed() {
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
   if (open) {
-    try { await open.focus(); } catch { /* the browser may refuse to focus; the message still reaches the page */ }
-    if (newsId) open.postMessage({ type: 'pnu-open-news', id: newsId });
-    return;
+    let target = open;
+    try { target = await open.navigate('/') ?? open; } catch { target = null; }
+    if (target) {
+      try { await target.focus(); } catch { /* the browser may refuse to focus */ }
+      return;
+    }
   }
-  await self.clients.openWindow(newsId ? `/n/${newsId}` : '/');
+  await self.clients.openWindow('/');
 }
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  event.waitUntil(openNews(validNewsId(event.notification.data?.newsId)));
+  event.waitUntil(openFeed());
 });
 
 function base64UrlToBytes(value) {
