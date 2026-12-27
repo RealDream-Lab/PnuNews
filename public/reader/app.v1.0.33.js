@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v1.0.32.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.32.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.32.js';
-import { fetchOrExplain } from '/shared/network-error.v1.0.32.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.32.js';
+import { initDock } from '/shared/dock.v1.0.33.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.33.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.33.js';
+import { fetchOrExplain } from '/shared/network-error.v1.0.33.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.33.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -1045,6 +1045,8 @@ async function loadMore() {
 // While a query is active the feed keeps loading pages by itself as long as the screen is not full of matches, so a
 // match further back in time is found without scrolling through hidden cards.
 let searchOpen = false;
+let openSearchAfterArticleReturn = false;
+const OPEN_SEARCH_ON_FEED_KEY = 'pnu.openSearchOnFeed';
 let searchTimer = 0;
 let searchFrame = 0;
 
@@ -1119,7 +1121,7 @@ function commitSearch() {
 }
 
 function syncSearchVisibility() {
-  searchButton.hidden = app.hidden; // no search inside an article
+  searchButton.hidden = false;
   quickSearch.hidden = app.hidden || !searchOpen;
 }
 
@@ -1132,7 +1134,33 @@ function setSearchOpen(open) {
   else commitSearch();
 }
 
-searchButton.addEventListener('click', () => setSearchOpen(!searchOpen));
+function openSearchFromArticle() {
+  if (state.newsOnly) {
+    try { sessionStorage.setItem(OPEN_SEARCH_ON_FEED_KEY, '1'); } catch {}
+    location.assign('/');
+    return;
+  }
+  if (history.state?.readerEntry) {
+    openSearchAfterArticleReturn = true;
+    history.back();
+    return;
+  }
+  returnToFeed();
+  setSearchOpen(true);
+}
+
+function openSearchFromFeedIntent() {
+  try {
+    if (sessionStorage.getItem(OPEN_SEARCH_ON_FEED_KEY) !== '1') return;
+    sessionStorage.removeItem(OPEN_SEARCH_ON_FEED_KEY);
+  } catch { return; }
+  setSearchOpen(true);
+}
+
+searchButton.addEventListener('click', () => {
+  if (state.newsId || state.newsOnly) openSearchFromArticle();
+  else setSearchOpen(!searchOpen);
+});
 quickSearchClose.addEventListener('click', () => {
   setSearchOpen(false);
   searchButton.focus({ preventScroll: true });
@@ -1365,7 +1393,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v1.0.32.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v1.0.33.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1759,7 +1787,10 @@ async function initializeReader({ newsOnly = false } = {}) {
       }
     }
     dock.renderRadio(config.radio);
-    if (!newsOnly) maybeAutoplayRadio();
+    if (!newsOnly) {
+      maybeAutoplayRadio();
+      openSearchFromFeedIntent();
+    }
   } catch {
     settleAccountCheck();
     feedMessage.textContent = 'ارتباط با سرور برقرار نشد. صفحه را دوباره بارگذاری کنید.';
@@ -2098,7 +2129,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v1.0.32.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v1.0.33.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -2224,7 +2255,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v1.0.32.js');
+  accountModule ??= import('/shared/reader-account.v1.0.33.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2335,7 +2366,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import('/shared/push.v1.0.32.js').then((module) => { pushModule = module; return module; });
+  return import('/shared/push.v1.0.33.js').then((module) => { pushModule = module; return module; });
 }
 
 // The settings rows have no descriptions; this one line exists only while the push row has something to say (connecting, a refusal,
@@ -2560,7 +2591,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v1.0.32.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v1.0.33.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -3150,7 +3181,13 @@ newsView.addEventListener('click', (event) => {
 window.addEventListener('popstate', () => {
   const match = /^\/n\/(\d+)$/.exec(location.pathname);
   if (match) loadNewsPage(match[1]);
-  else if (state.newsId) returnToFeed();
+  else if (state.newsId) {
+    returnToFeed();
+    if (openSearchAfterArticleReturn) {
+      openSearchAfterArticleReturn = false;
+      setSearchOpen(true);
+    }
+  }
 });
 
 // Page title bar: big and centred at the top, small and pinned to the start once the page scrolls.
@@ -3268,7 +3305,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.32.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.33.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

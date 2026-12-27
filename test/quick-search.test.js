@@ -66,8 +66,13 @@ test('the filter hides cards without touching the feed data, and keeps working w
   assert.match(load, /scheduleSearchFilter\(\)/, 'a loaded page is filtered and the count updated');
 });
 
-test('the search is hidden inside an article and the shared module is cached by the service worker', () => {
-  assert.match(script, /searchButton\.hidden = app\.hidden/);
+test('search stays visible on article pages and returns to the feed before opening', () => {
+  assert.match(script, /function syncSearchVisibility\(\) \{\s*searchButton\.hidden = false;/);
+  assert.match(script, /function openSearchFromArticle\(\)[\s\S]*?if \(state\.newsOnly\)[\s\S]*?sessionStorage\.setItem\(OPEN_SEARCH_ON_FEED_KEY, '1'\)[\s\S]*?location\.assign\('\/'\)/);
+  assert.match(script, /if \(history\.state\?\.readerEntry\)[\s\S]*?openSearchAfterArticleReturn = true;\s*history\.back\(\)/);
+  assert.match(script, /if \(openSearchAfterArticleReturn\)[\s\S]*?setSearchOpen\(true\)/);
+  assert.match(script, /function openSearchFromFeedIntent\(\)[\s\S]*?sessionStorage\.removeItem\(OPEN_SEARCH_ON_FEED_KEY\)[\s\S]*?setSearchOpen\(true\)/);
+  assert.match(script, /searchButton\.addEventListener\('click', \(\) => \{\s*if \(state\.newsId \|\| state\.newsOnly\) openSearchFromArticle\(\)/);
   assert.match(script, /observe\(app, \{ attributes: true, attributeFilter: \['hidden'\] \}\)/);
   assert.ok(worker.includes(`'/shared/quick-search.v${version}.js'`));
 });
