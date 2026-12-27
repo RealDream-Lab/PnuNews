@@ -193,6 +193,14 @@ function plainText(value, max) {
 
 const validNewsId = (value) => (Number.isSafeInteger(value) && value > 0 ? value : null);
 
+function notificationBadge(count) {
+  if (count < 1) return NOTIFICATION_BADGE;
+  const label = count > 9 ? '۹+' : count.toLocaleString('fa-IR');
+  const fontSize = count > 9 ? 44 : 72;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><text x="48" y="68" text-anchor="middle" font-family="sans-serif" font-size="${fontSize}" font-weight="700" fill="#fff" direction="ltr" unicode-bidi="bidi-override">${label}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 // Web notifications have no grouping of their own, so this worker does it: when a news arrives while earlier ones are still on the
 // screen, they are folded into ONE notification («۳ خبر تازه») listing the latest titles, instead of piling up one by one. A single
 // news stays a normal notification that opens that news. Each notification carries its news ({ id, title }) so a later one can merge them.
@@ -218,7 +226,7 @@ async function showPush(event) {
   const newsId = validNewsId(data.newsId);
   const title = plainText(data.title, 120) || 'اخبار پیام‌نور';
   const body = plainText(data.body, 200) || 'خبر تازه‌ای منتشر شده است.';
-  const common = { icon: NOTIFICATION_ICON, badge: NOTIFICATION_BADGE, lang: 'fa', dir: 'rtl' };
+  const common = { icon: NOTIFICATION_ICON, lang: 'fa', dir: 'rtl' };
 
   let earlier = [];
   try {
@@ -234,6 +242,7 @@ async function showPush(event) {
     if (items.length > DIGEST_LINES) lines.push(`و ${(items.length - DIGEST_LINES).toLocaleString('fa-IR')} خبر دیگر`);
     await self.registration.showNotification(`${items.length.toLocaleString('fa-IR')} خبر تازه در اخبار پیام‌نور`, {
       ...common,
+      badge: notificationBadge(items.length),
       body: lines.join('\n'),
       tag: DIGEST_TAG,
       renotify: true,
@@ -243,6 +252,7 @@ async function showPush(event) {
   }
   await self.registration.showNotification(title, {
     ...common,
+    badge: notificationBadge(items.length),
     body,
     // the same news never stacks twice; a new one is a new notification
     tag: newsId ? `news-${newsId}` : 'pnu-news',
