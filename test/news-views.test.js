@@ -119,3 +119,13 @@ test('the portal-feed card is laid out like every other: the label on the first 
   assert.match(app, /<div class="card-meta">\$\{kicker\}<\/div><h2>[\s\S]*?<div class="card-foot">\$\{time\}\$\{cardViewsMarkup\(item\)\}/, 'without a cover: the label above the title, the date in the footer');
   assert.ok(!app.includes('${line}'), 'no single mixed line any more');
 });
+
+test('the article view stays within the viewport when titles, attachment names or action labels are long', () => {
+  const css = read(`public/reader/styles.v${version}.css`);
+  assert.match(css, /\.reader-main\{min-width:0;max-width:100%\}/);
+  assert.match(css, /#news-view\{width:100%;overflow-x:clip\}/);
+  assert.match(css, /\.news-page\{width:100%;max-width:790px;min-width:0/);
+  assert.match(css, /\.news-page h1\{[^}]*overflow-wrap:anywhere/);
+  assert.match(css, /\.attachment-link span:first-child\{min-width:0;overflow-wrap:anywhere\}/);
+  assert.match(css, /\.news-actions\{min-width:0;display:flex;flex-wrap:wrap/);
+});
