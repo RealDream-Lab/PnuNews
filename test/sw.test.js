@@ -189,7 +189,7 @@ test('images: a changed picture has a new address and is fetched on first sight'
 
 test('images: covers, placeholders and icons are kept the same way', async () => {
   const worker = createWorker();
-  const urls = [`${ORIGIN}/covers/default-news.v1.800.webp`, `${ORIGIN}/media/placeholder/a0a6ab.svg`, `${ORIGIN}/icons/pnu-logo.v5.png?rev=appstore`];
+  const urls = [`${ORIGIN}/covers/default-news.v1.800.webp`, `${ORIGIN}/media/placeholder/a0a6ab.svg`, `${ORIGIN}/icons/pnu-logo.v6.png?rev=appstore`];
   for (const url of urls) await worker.request(url);
   worker.setServerBody('changed-on-server');
   for (const url of urls) assert.equal((await worker.request(url)).body, 'server-v1');
@@ -216,7 +216,7 @@ test('images: internal (private), missing and partial answers are never kept', a
 test('images: the logo is stored once on install, and a new version of the app keeps every stored picture', async () => {
   const worker = createWorker();
   await worker.fire('install');
-  const logo = `${ORIGIN}/icons/pnu-logo.v5.png?rev=appstore`;
+  const logo = `${ORIGIN}/icons/pnu-logo.v6.png?rev=appstore`;
   assert.ok((await worker.imageKeys()).includes(logo));
   await worker.request(IMAGE);
 
@@ -249,7 +249,7 @@ test('push icons: the large icon stays branded and the status badge shows a Pers
   const worker = createWorker();
   await worker.fireEvent('push', pushEvent({ title: 'خبر', body: 'متن', newsId: 1 }));
   const { options } = worker.shown[0];
-  assert.equal(options.icon, '/icons/pnu-notification-icon.v5.png?rev=appstore');
+  assert.equal(options.icon, '/icons/pnu-notification-icon.v6.png?rev=appstore');
   assert.match(options.badge, /^data:image\/svg\+xml,/);
   const badge = decodeURIComponent(options.badge.slice('data:image/svg+xml,'.length));
   assert.match(badge, /<text[^>]*>۱<\/text>/);
@@ -331,7 +331,7 @@ test('push: a broken, empty or hostile message still shows one safe, plain notif
     assert.equal(options.body, 'خبر تازه‌ای منتشر شده است.');
     assert.equal(options.tag, 'pnu-news');
     assert.equal(options.data.newsId, null);
-    assert.equal(options.badge, '/icons/pnu-notification-badge.v5.png?rev=appstore');
+    assert.equal(options.badge, '/icons/pnu-notification-badge.v6.png?rev=appstore');
   }
   await worker.fireEvent('push', pushEvent({ title: `خبر\u0000\n${'ب'.repeat(300)}`, body: 'c'.repeat(500), newsId: -3 }));
   const long = worker.shown.at(-1);

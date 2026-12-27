@@ -5,11 +5,11 @@ import sharp from 'sharp';
 
 const iconRoot = new URL('../public/icons/', import.meta.url);
 const transparentPngs = [
-  'pnu-logo.v5.png', 'pnu-icon-192.v5.png', 'pnu-icon-512.v5.png',
-  'apple-touch-icon.v5.png', 'favicon-16.v5.png', 'favicon-32.v5.png',
-  'favicon-48.v5.png', 'favicon-96.v5.png', 'pnu-maskable-192.v5.png',
-  'pnu-maskable-512.v5.png', 'pnu-notification-badge.v5.png',
-  'pnu-notification-icon.v5.png',
+  'pnu-logo.v6.png', 'pnu-icon-192.v6.png', 'pnu-icon-512.v6.png',
+  'apple-touch-icon.v6.png', 'favicon-16.v6.png', 'favicon-32.v6.png',
+  'favicon-48.v6.png', 'favicon-96.v6.png', 'pnu-maskable-192.v6.png',
+  'pnu-maskable-512.v6.png', 'pnu-notification-badge.v6.png',
+  'pnu-notification-icon.v6.png', 'pnu-monochrome-512.v6.png',
 ];
 
 async function assertTransparentCorner(bytes, name) {
@@ -23,8 +23,26 @@ test('PWA, favicon, brand, and notification PNG icons have transparent outer bac
   for (const name of transparentPngs) await assertTransparentCorner(await readFile(new URL(name, iconRoot)), name);
 });
 
+test('the monochrome PWA icon has a single brand color and is declared in each manifest', async () => {
+  const { data } = await sharp(await readFile(new URL('pnu-monochrome-512.v6.png', iconRoot))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  for (let index = 0; index < data.length; index += 4) {
+    if (data[index + 3] === 0) continue;
+    assert.deepEqual([...data.subarray(index, index + 3)], [11, 18, 32]);
+  }
+  const manifests = [
+    '../manifest.webmanifest', '../manifest-dark.webmanifest', '../manifest-mobile.webmanifest',
+    '../manifest-mobile-dark.webmanifest', '../manifest-phone.webmanifest', '../manifest-phone-dark.webmanifest',
+    '../dashboard/manifest.webmanifest', '../dashboard/manifest-dark.webmanifest',
+    '../dashboard/manifest-mobile.webmanifest', '../dashboard/manifest-mobile-dark.webmanifest',
+  ];
+  for (const path of manifests) {
+    const manifest = JSON.parse(await readFile(new URL(path, iconRoot), 'utf8'));
+    assert.ok(manifest.icons.some((icon) => icon.purpose === 'monochrome' && icon.src === '/icons/pnu-monochrome-512.v6.png?rev=appstore'), path);
+  }
+});
+
 test('both ICO files contain transparent PNG variants at every size', async () => {
-  for (const name of ['favicon.v5.ico', '../favicon.ico']) {
+  for (const name of ['favicon.v6.ico', '../favicon.ico']) {
     const bytes = await readFile(new URL(name, iconRoot));
     assert.equal(bytes.readUInt16LE(0), 0);
     assert.equal(bytes.readUInt16LE(2), 1);
