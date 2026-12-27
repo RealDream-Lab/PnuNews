@@ -305,7 +305,7 @@ test('push grouping: a failing getNotifications or a message without a news stil
   assert.equal(worker.live.length, 1, 'the same generic tag replaces itself, nothing piles up');
 });
 
-test('push click: the folded notification opens the feed; a single one opens its news', async () => {
+test('push click: a grouped notification opens the feed', async () => {
   const worker = createWorker();
   await worker.fireEvent('push', pushEvent({ title: 'الف', body: 'x', newsId: 1 }));
   await worker.fireEvent('push', pushEvent({ title: 'ب', body: 'x', newsId: 2 }));
@@ -333,35 +333,38 @@ test('push: a broken, empty or hostile message still shows one safe, plain notif
   assert.equal(long.options.data.newsId, null);
 });
 
-test('push click: no open window opens the news in a new one, an open window is focused and told to open it', async () => {
+test('push click: no open window opens the feed; an open window navigates to the feed and is focused', async () => {
   const worker = createWorker();
   const click = (newsId) => ({ notification: { close() { this.closed = true; }, data: { newsId }, closed: false } });
   const first = click(42);
   await worker.fireEvent('notificationclick', first);
   assert.equal(first.notification.closed, true);
-  assert.deepEqual(worker.opened, ['/n/42']);
+  assert.deepEqual(worker.opened, ['/']);
 
-  const messages = [];
   let focused = 0;
-  worker.windows.push({ url: `${ORIGIN}/`, focus: async () => { focused += 1; }, postMessage: (message) => messages.push(message) });
+  const window = {
+    url: `${ORIGIN}/n/7`,
+    async navigate(url) { worker.opened.push(`navigate:${url}`); return this; },
+    async focus() { focused += 1; },
+  };
+  worker.windows.push(window);
   await worker.fireEvent('notificationclick', click(7));
   assert.equal(focused, 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(messages)), [{ type: 'pnu-open-news', id: 7 }]); // objects made inside the worker sandbox have another prototype
-  assert.deepEqual(worker.opened, ['/n/42'], 'no second window');
+  assert.deepEqual(worker.opened, ['/', 'navigate:/']);
 
   await worker.fireEvent('notificationclick', click(null));
   assert.equal(focused, 2);
-  assert.equal(messages.length, 1, 'no news, nothing to open');
+  assert.deepEqual(worker.opened, ['/', 'navigate:/', 'navigate:/']);
 });
 
-test('push click: a bad id never reaches a URL, and a window of another origin is ignored', async () => {
+test('push click: every payload opens only the feed and a window of another origin is ignored', async () => {
   const worker = createWorker();
   await worker.fireEvent('notificationclick', { notification: { close() {}, data: { newsId: '42/../../x' } } });
   await worker.fireEvent('notificationclick', { notification: { close() {}, data: null } });
   assert.deepEqual(worker.opened, ['/', '/']);
-  worker.windows.push({ url: 'https://other.example/', focus: async () => assert.fail('must not touch it'), postMessage: () => assert.fail('must not message it') });
+  worker.windows.push({ url: 'https://other.example/', navigate: async () => assert.fail('must not navigate it'), focus: async () => assert.fail('must not touch it') });
   await worker.fireEvent('notificationclick', { notification: { close() {}, data: { newsId: 5 } } });
-  assert.deepEqual(worker.opened, ['/', '/', '/n/5']);
+  assert.deepEqual(worker.opened, ['/', '/', '/']);
 });
 
 test('push subscription change: a new subscription is registered with the stored center and kind of news', async () => {
