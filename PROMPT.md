@@ -63,7 +63,7 @@ A news web app that looks and feels like the news feed in the Google app (Discov
 
 ### 2.3 Allowed dependencies (pinned in `package.json`)
 
-`express`, `mysql2`, `busboy`, `sharp`, `sanitize-html`, `qrcode`. Nothing else for production. Implement yourself with built-ins: password hashing (`crypto.scrypt`), TOTP (RFC 6238, HMAC-SHA1, 6 digits, 30 s, ±1 step window, own Base32), session/device tokens (`crypto.randomBytes(32)`, only SHA-256 hashes stored), AES-256-GCM encryption of TOTP secrets, rate limiting, security headers, gzip/brotli static serving, Jalali date conversion. Test with `node:test`.
+`express`, `mysql2`, `busboy`, `sharp`, `sanitize-html`, `qrcode`, `@maxmind/geoip2-node`, `htmlparser2`, `web-push`. Nothing else for production. Implement yourself with built-ins: password hashing (`crypto.scrypt`), TOTP (RFC 6238, HMAC-SHA1, 6 digits, 30 s, ±1 step window, own Base32), session/device tokens (`crypto.randomBytes(32)`, only SHA-256 hashes stored), AES-256-GCM encryption of TOTP secrets, rate limiting, security headers, gzip/brotli static serving, Jalali date conversion. Test with `node:test`.
 
 ---
 
@@ -73,9 +73,11 @@ Hierarchy tree: **Country (root, 1 node) → Province (31) → City (county/شه
 
 | Role | Bound to | Notes |
 |---|---|---|
-| `super_admin` | country root | Central organization PR. Created only by CLI script (and by other super admins is **not** allowed). |
+| `super_admin` | country root | Main administrator. Created only by CLI script (and by other super admins is **not** allowed). |
+| `country_admin` | country root | Central-organization PR role with unit-admin permissions. |
 | `province_admin` | one province | Created by `super_admin`. |
 | `city_admin` | one city | Created by a `province_admin` of the parent province (or by `super_admin`). **Exactly one active `city_admin` per city** (see User management). |
+| `domain_user` | one unit | Publishes only within the assigned work domain and is supervised by the unit administrator. |
 
 Terms: a user's *subtree* = their region and all descendants. `origin_region` of a news item = the publisher's region (country root for super_admin). `targets` = the regions that should see the news.
 
@@ -132,7 +134,7 @@ Create versioned, idempotent migrations (`migrations/001_init.sql`, …) tracked
 
 ---
 
-## 5. Authentication (admins only; readers never log in)
+## 5. Authentication (admins and optional reader accounts)
 
 **Two-factor is a per-user setting (off by default), switched on/off on the user's account page.** Use TOTP (authenticator app) + 10 one-time backup codes. One session cookie:
 
@@ -156,9 +158,13 @@ Both: `HttpOnly; Secure; SameSite=Lax; Path=/`, random 256-bit opaque tokens, **
 
 `scripts/create-super-admin.js`: interactive prompt for username/full name/password (no defaults, never printed). The first login enrolls 2FA like everyone else. Also provide `scripts/reset-2fa.js <username>` for the case where a super admin loses their phone.
 
+Reader accounts are also implemented as an optional, separate SMS-authenticated flow (`/api/reader/auth/*`); it is independent of admin sessions. See `docs/OPERATIONS.md` and `docs/QA-READER-ACCOUNTS.md` for current behavior.
+
 ---
 
 ## 6. API (JSON, prefix `/api`)
+
+This endpoint list is from the initial build brief and is not exhaustive for the current application. Routes have since expanded for reader accounts, colleagues and Web Push; use `server.js`, `src/routes/`, and the linked files in `docs/` as the source of truth.
 
 **Public (no auth, rate-limited, short in-memory micro-cache ≤15 s, invalidated on publish):**
 - `GET /api/public/config` → site title, a `radio` object (`{enabled:false}` when switched off, otherwise title + stream URL), and the provinces that have at least one visible city, each with its list of **visible cities** (id, name).
@@ -358,10 +364,9 @@ In Nginx Proxy Manager → Proxy Hosts → Add:
 - **M7** Admin UI (mobile quick-compose + desktop management), Jalali picker.
 - **M8** Polish: accessibility pass, performance budget check, README (Persian) + OPERATIONS (backups: `docker exec mariadb mariadb-dump …` and copying `uploads/`; restore; adding a province admin; resetting 2FA), final end-to-end checklist; `make-deploy-branch.sh` and `restart.sh` tested; then walk the owner through the STOP checkpoints for GitHub (15.5), production DB (16.2), first deployment (15.3/15.4) and reverse proxy (17).
 
-## 19. Out of scope for v1 (leave clean extension points)
+## 19. Out of scope for the original v1 brief
 
-- **Push notifications** (not built). Emit an internal `news.published` event from one place so a later notifier (Web Push, and/or posting to messenger channels such as Telegram/Eitaa/Bale via bots) can subscribe without touching core code.
-- Approval workflow, comments, user accounts for readers, multi-language.
+This document began as the initial build brief; the implementation has since evolved. Reader SMS accounts and Web Push are implemented. Messenger-bot delivery (Telegram/Eitaa/Bale), news approval workflow, comments, and multi-language support remain outside the current scope. For the current project state, prefer `README.md` and `docs/` over this historical brief.
 
 ## 20. Definition of done
 
