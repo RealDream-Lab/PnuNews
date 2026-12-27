@@ -1,0 +1,26 @@
+# Production template only. Copy to .autostart on the server and replace every CHANGE_ME value.
+PORT=3010
+NODE_ENV=production
+TZ=UTC
+PUBLIC_URL=https://CHANGE_ME.example
+TRUST_PROXY=1
+DB_HOST=mariadb
+DB_PORT=3306
+DB_NAME=CHANGE_ME
+DB_USER=CHANGE_ME
+DB_PASSWORD=CHANGE_ME
+APP_SECRET=CHANGE_ME_GENERATE_WITH_openssl_rand_-hex_32
+UPLOAD_DIR=/workspace/PnuNews/uploads
+
+# Optional reader SMS login. Keep credentials only in the server's untracked .autostart.
+# IPPANEL_API_KEY=CHANGE_ME
+# IPPANEL_PATTERN_CODE=CHANGE_ME
+# IPPANEL_PATTERN_VARIABLE=OPT
+# IPPANEL_FROM_NUMBER=+983000000000
+# IPPANEL_DRY_RUN=0
+
+# Optional Web Push. Set both keys or neither; generate with scripts/generate-vapid-keys.js.
+# VAPID_PUBLIC_KEY=CHANGE_ME
+# VAPID_PRIVATE_KEY=CHANGE_ME
+# VAPID_SUBJECT=mailto:webmaster@pnu.ac.ir
+# PUSH_PROXY=http://127.0.0.1:8118
