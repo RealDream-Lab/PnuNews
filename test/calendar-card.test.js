@@ -81,8 +81,9 @@ test('the compact calendar follows the main card and keeps weekday right, live t
   assert.match(html, /calendar-compact-time"><bdi dir="ltr"><\/bdi>/);
   assert.match(calendar, /paintCompactCalendar\(now\);/);
   assert.match(calendar, /paintCompactCalendar\(tickNow\);/, 'the compact time uses the exact same server-aligned second tick');
-  assert.match(calendar, /if \(hasLayout && !app\.hidden && horizontal && rect\.bottom > headerHeight && rect\.top < window\.innerHeight\) calendarWasVisible = true;/, 'it must first have actually been in view');
-  assert.match(calendar, /calendarWasVisible && hasLayout && !app\.hidden && window\.scrollY > 0 && rect\.bottom <= headerHeight/, 'it appears only after the original card has scrolled above the sticky header');
+  assert.match(calendar, /if \(hasLayout && !app\.hidden && horizontal && rect\.bottom > headerBottom && rect\.top < window\.innerHeight\) calendarWasVisible = true;/, 'it must first have actually been in view');
+  assert.match(calendar, /calendarWasVisible && hasLayout && !app\.hidden && window\.scrollY > 0 && rect\.bottom <= headerBottom/, 'it appears only after the original card has scrolled above the sticky header');
+  assert.match(calendar, /const headerBottom = siteHeader\?\.getBoundingClientRect\(\)\.bottom \?\? 0;/, 'it measures the current lower edge of the sticky header before positioning the compact bar');
   assert.match(calendar, /if \(siteHeader\) observer\.observe\(siteHeader\);/, 'it tracks the responsive sticky header height');
   assert.match(calendar, /observer\.observe\(calendarNode\);/, 'it recalculates when the main card changes size');
   assert.match(css, /\.header-inner\{[^}]*min-height:42px/);
