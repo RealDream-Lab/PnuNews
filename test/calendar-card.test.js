@@ -274,11 +274,11 @@ test('the reader dock places the accessible daily ticker above the radio and ada
 });
 
 test('the daily ticker moves right continuously and fills the viewport with seamless event copies', () => {
-  assert.match(app, /ornament\.textContent = '❖';/);
-  assert.match(app, /loopGap\.className = 'events-ticker-loop-gap';/);
+  assert.match(app, /if \(index\) copy\.append\(separator\('❖'\)\);/);
+  assert.match(app, /copy\.append\(separator\('♾️'\)\);/);
   assert.match(app, /Math\.ceil\(viewportWidth \/ copyWidth\) \+ 1/);
   assert.match(app, /--ticker-distance', `\$\{copyWidth\}px`/);
   assert.match(css, /@keyframes events-ticker-scroll\{from\{transform:translateX\(0\)\}to\{transform:translateX\(var\(--ticker-distance,0px\)\)\}\}/);
-  assert.match(css, /\.events-ticker-loop-gap\{display:flex;flex:0 0 20vw;align-items:center;justify-content:center\}/);
   assert.match(css, /\.events-ticker-separator\{[^}]*padding-inline:1\.25rem/);
+  assert.ok(!css.includes('20vw'), 'the loop boundary has no viewport-sized gap');
 });
