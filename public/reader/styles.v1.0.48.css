@@ -204,7 +204,10 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 .events-ticker-viewport{min-width:0;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent)}
 .events-ticker-track{display:flex;width:max-content;animation:events-ticker-scroll var(--ticker-duration,32s) linear infinite}
 .events-ticker:hover .events-ticker-track{animation-play-state:paused}
-.events-ticker-copy{display:flex;flex:none;align-items:center;gap:.35rem;white-space:nowrap}
+.events-ticker-copy{display:flex;flex:none;align-items:center;white-space:nowrap}
+.events-ticker-separator{display:inline-flex;flex:none;align-items:center;justify-content:center;padding-inline:1.25rem;color:var(--primary)}
+.events-ticker-loop-gap{display:flex;flex:0 0 20vw;align-items:center;justify-content:center}
+.events-ticker-loop-gap .events-ticker-separator{padding-inline:0}
 .events-ticker-item.is-holiday{color:var(--danger);font-weight:700}
 @keyframes events-ticker-scroll{from{transform:translateX(0)}to{transform:translateX(var(--ticker-distance,0px))}}
 @media(prefers-reduced-motion:reduce){.events-ticker-track{animation:none;width:100%}.events-ticker-copy[aria-hidden="true"]{display:none}.events-ticker-viewport{overflow-x:auto;mask-image:none}}
