@@ -272,7 +272,7 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
          ON DUPLICATE KEY UPDATE starts_on = VALUES(starts_on), updated_by = VALUES(updated_by)`,
         [hijriYear, hijriMonth, startsOn, request.user.id],
       );
-      await writeAudit(connection, request.user.id, 'calendar.hijri_month_start', 'hijri_month_starts', `${hijriYear}-${hijriMonth}`, request, {
+      await writeAudit(connection, request.user.id, 'calendar.hijri_month_start', 'hijri_month_starts', null, request, {
         hijri_year: hijriYear,
         hijri_month: hijriMonth,
         starts_on: startsOn,

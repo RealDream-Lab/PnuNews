@@ -251,6 +251,8 @@ test('only the senior admin can confirm a Hijri month start, and the saved day m
     });
     assert.equal(saved.status, 200);
     assert.ok(log.includes('COMMIT'));
+    const auditEntry = log.find((entry) => entry && typeof entry === 'object' && entry.sql.includes('INSERT INTO audit_log'));
+    assert.equal(auditEntry?.params[3], null, 'the audit entity has no numeric row id; its Hijri year and month are stored in metadata');
 
     user.role = 'province_admin';
     const forbidden = await fetch(base, { headers: { cookie: 'pnu_session=test-token' } });
