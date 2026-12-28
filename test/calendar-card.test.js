@@ -76,6 +76,7 @@ test('the card looks like its neighbours: three lines, as wide as the longest on
 
 test('the compact calendar follows the main card and keeps weekday right, live time centered, and Jalali date left', () => {
   const html = readFileSync(`${root}public/index.html`, 'utf8');
+  assert.match(html, /<header class="site-header">[\s\S]*id="calendar-compact"[\s\S]*<\/header>/, 'the compact bar is anchored inside the sticky header');
   assert.match(html, /id="calendar-compact" class="calendar-compact" dir="rtl"[^>]*aria-hidden="true"/);
   for (const cls of ['calendar-compact-weekday', 'calendar-compact-time', 'calendar-compact-date']) assert.ok(html.includes(`class="${cls}"`), cls);
   assert.match(html, /calendar-compact-time"><bdi dir="ltr"><\/bdi>/);
@@ -87,9 +88,9 @@ test('the compact calendar follows the main card and keeps weekday right, live t
   assert.match(calendar, /if \(siteHeader\) observer\.observe\(siteHeader\);/, 'it tracks the responsive sticky header height');
   assert.match(calendar, /observer\.observe\(calendarNode\);/, 'it recalculates when the main card changes size');
   assert.match(css, /\.header-inner\{[^}]*min-height:42px/);
-  assert.match(css, /\.calendar-compact\{[^}]*position:fixed;inset-block-start:var\(--calendar-compact-top,64px\)/);
+  assert.match(css, /\.calendar-compact\{[^}]*position:absolute;inset-block-start:100%/);
   assert.match(css, /\.calendar-compact\.is-visible\{[^}]*opacity:1;visibility:visible/);
-  assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\.calendar-compact\{transition:none\}\}/);
+  assert.doesNotMatch(css.match(/\.calendar-compact\{[^}]*\}/)?.[0] ?? '', /transition|transform/, 'the bar appears immediately without revealing content underneath during an entrance animation');
 });
 
 test('the calendar card is part of the first screen: the loading layer and the first strip wait for the server time, so nothing pops in after the loader', () => {
