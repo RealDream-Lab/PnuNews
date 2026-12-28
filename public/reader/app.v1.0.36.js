@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v1.0.35.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.35.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.35.js';
-import { fetchOrExplain } from '/shared/network-error.v1.0.35.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.35.js';
+import { initDock } from '/shared/dock.v1.0.36.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.36.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.36.js';
+import { fetchOrExplain } from '/shared/network-error.v1.0.36.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.36.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -109,19 +109,42 @@ addEventListener('pageshow', (event) => { if (event.persisted) startupLoaderEl?.
 
 const AD_SESSION_TOKEN_KEY = 'pnu.ad-session-token';
 const advertisementShownIds = new Set();
+const advertisementImpressionsSent = new Set();
+const AD_SESSION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 function randomAdToken() {
   const bytes = new Uint8Array(16);
   try { crypto.getRandomValues(bytes); }
   catch { for (let index = 0; index < bytes.length; index += 1) bytes[index] = Math.floor(Math.random() * 256); }
   return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
+function readAdvertisementSessionCookie() {
+  const prefix = `${AD_SESSION_TOKEN_KEY}=`;
+  const value = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith(prefix))?.slice(prefix.length);
+  return value && AD_SESSION_TOKEN_PATTERN.test(value) ? value : null;
+}
+function persistAdvertisementSessionCookie(token) {
+  try {
+    const secure = location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${AD_SESSION_TOKEN_KEY}=${token}; Path=/; SameSite=Lax${secure}`;
+    return readAdvertisementSessionCookie() ?? token;
+  } catch { return token; }
+}
 const advertisementSessionToken = (() => {
   try {
+    const savedCookie = readAdvertisementSessionCookie();
+    if (savedCookie) return savedCookie;
+  } catch {}
+  try {
     const saved = sessionStorage.getItem(AD_SESSION_TOKEN_KEY);
-    if (saved && /^[A-Za-z0-9_-]{16,128}$/.test(saved)) return saved;
+    if (saved && AD_SESSION_TOKEN_PATTERN.test(saved)) return persistAdvertisementSessionCookie(saved);
     const token = randomAdToken();
     sessionStorage.setItem(AD_SESSION_TOKEN_KEY, token);
-    return token;
+    return persistAdvertisementSessionCookie(token);
+  } catch {}
+  try {
+    const savedCookie = readAdvertisementSessionCookie();
+    if (savedCookie) return savedCookie;
+    return persistAdvertisementSessionCookie(randomAdToken());
   } catch { return randomAdToken(); }
 })();
 function randomAdInterval() { return 5 + Math.floor(Math.random() * 3); }
@@ -1393,7 +1416,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v1.0.35.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v1.0.36.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -1742,14 +1765,16 @@ async function initializeReader({ newsOnly = false } = {}) {
       const node = entry.target;
       clearTimeout(advertisementImpressionTimers.get(node));
       advertisementImpressionTimers.delete(node);
-      if (!entry.isIntersecting || entry.intersectionRatio < 0.5 || node.dataset.impressionSent === 'true') continue;
+      const adId = Number(node.dataset.adId);
+      if (!entry.isIntersecting || entry.intersectionRatio < 0.5 || node.dataset.impressionSent === 'true' || advertisementImpressionsSent.has(adId)) continue;
       const timer = setTimeout(() => {
-        if (!node.isConnected || node.dataset.impressionSent === 'true') return;
+        if (!node.isConnected || node.dataset.impressionSent === 'true' || advertisementImpressionsSent.has(adId)) return;
         node.dataset.impressionSent = 'true';
-        fetch(`/api/public/ads/${Number(node.dataset.adId)}/impression`, {
+        advertisementImpressionsSent.add(adId);
+        fetch(`/api/public/ads/${adId}/impression`, {
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ session_token: advertisementSessionToken }), keepalive: true,
-        }).catch(() => {});
+        }).then((response) => { if (!response.ok) advertisementImpressionsSent.delete(adId); }).catch(() => advertisementImpressionsSent.delete(adId));
       }, 1000);
       advertisementImpressionTimers.set(node, timer);
     }
@@ -2129,7 +2154,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v1.0.35.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v1.0.36.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -2255,7 +2280,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v1.0.35.js');
+  accountModule ??= import('/shared/reader-account.v1.0.36.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2366,7 +2391,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import('/shared/push.v1.0.35.js').then((module) => { pushModule = module; return module; });
+  return import('/shared/push.v1.0.36.js').then((module) => { pushModule = module; return module; });
 }
 
 // The settings rows have no descriptions; this one line exists only while the push row has something to say (connecting, a refusal,
@@ -2591,7 +2616,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v1.0.35.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v1.0.36.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -3305,7 +3330,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.35.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.36.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {

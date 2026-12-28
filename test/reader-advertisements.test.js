@@ -88,13 +88,40 @@ test('ad cards show editable public labels in the optional cover strip, keep tit
   assert.doesNotMatch(markup, /advertiser_name/);
 });
 
-test('impressions require at least 50% visibility for one second and are deduplicated by tab token', () => {
+test('impressions require at least 50% visibility for one second and are deduplicated by session token', () => {
   assert.match(script, /\}, \{ threshold: \[0\.5\] \}\)/);
   assert.match(script, /entry\.intersectionRatio < 0\.5/);
   assert.match(script, /\}, 1000\)/);
-  assert.match(script, /\/api\/public\/ads\/\$\{Number\(node\.dataset\.adId\)\}\/impression/);
+  assert.match(script, /\/api\/public\/ads\/\$\{adId\}\/impression/);
   assert.match(script, /session_token: advertisementSessionToken/);
+  assert.match(script, /readAdvertisementSessionCookie/);
+  assert.match(script, /SameSite=Lax/);
+  assert.match(script, /advertisementImpressionsSent\.has\(adId\)/);
   assert.match(script, /keepalive: true/);
+});
+
+test('advertisement session cookie stays stable across page loads when sessionStorage is blocked', () => {
+  let cookie = '';
+  const readToken = () => runInNewContext(`${between('const AD_SESSION_TOKEN_KEY', 'function randomAdInterval()')}; advertisementSessionToken`, {
+    sessionStorage: { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } },
+    document: { get cookie() { return cookie; }, set cookie(value) { cookie = value.split(';')[0]; } },
+    location: { protocol: 'https:' },
+    crypto: { getRandomValues(bytes) { bytes.fill(7); return bytes; } },
+  });
+  const first = readToken();
+  const second = readToken();
+  assert.match(first, /^[a-f0-9]{32}$/);
+  assert.equal(second, first);
+});
+
+test('advertisement session cookie takes precedence over per-tab storage', () => {
+  let cookie = 'pnu.ad-session-token=1234567890abcdef1234567890abcdef';
+  const token = runInNewContext(`${between('const AD_SESSION_TOKEN_KEY', 'function randomAdInterval()')}; advertisementSessionToken`, {
+    sessionStorage: { getItem() { return 'fedcba0987654321fedcba0987654321'; }, setItem() {} },
+    document: { get cookie() { return cookie; }, set cookie(value) { cookie = value.split(';')[0]; } },
+    location: { protocol: 'https:' },
+  });
+  assert.equal(token, '1234567890abcdef1234567890abcdef');
 });
 
 test('recycled news cards retain their associated ad without adding it to feed news data', () => {
