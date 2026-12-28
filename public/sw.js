@@ -1,17 +1,17 @@
-const CACHE_NAME = 'pnunews-shell-v1.0.44';
+const CACHE_NAME = 'pnunews-shell-v1.0.45';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/offline.html',
-  '/reader/styles.v1.0.44.css',
-  '/reader/app.v1.0.44.js',
-  '/shared/theme.v1.0.44.js',
-  '/shared/dock.v1.0.44.js',
-  '/shared/live-plan.v1.0.44.js',
-  '/shared/quick-search.v1.0.44.js',
-  '/shared/bookmarks.v1.0.44.js',
-  '/shared/network-error.v1.0.44.js',
-  '/shared/prayer-card.v1.0.44.js',
+  '/reader/styles.v1.0.45.css',
+  '/reader/app.v1.0.45.js',
+  '/shared/theme.v1.0.45.js',
+  '/shared/dock.v1.0.45.js',
+  '/shared/live-plan.v1.0.45.js',
+  '/shared/quick-search.v1.0.45.js',
+  '/shared/bookmarks.v1.0.45.js',
+  '/shared/network-error.v1.0.45.js',
+  '/shared/prayer-card.v1.0.45.js',
   '/shared/praytime.v3.2.js',
   '/fonts/Vazirmatn-Regular.v1.woff2',
   '/fonts/Vazirmatn-Bold.v1.woff2',
@@ -179,9 +179,9 @@ self.addEventListener('fetch', (event) => {
 // ---------- Push notifications ----------
 // The server sends a small JSON: { title, body, newsId }. A browser demands a visible notification for every push, so even a broken or
 // empty message shows a generic one. Text is shown as plain text (a notification cannot hold markup) and kept short.
-// The large icon has an opaque light surface so transparent pixels are never rendered as a black tile by the OS; the badge is the
-// small status-bar icon: one flat colour on transparent, because Android uses only its alpha and tints it to suit the bar.
-const NOTIFICATION_ICON = '/icons/pnu-notification-icon.v7.png?rev=appstore';
+// The large icon is the transparent brand mark composited directly on an opaque light surface; avoid the dark circular logo backdrop,
+// which looked like a black tile in light notifications. The badge stays transparent so Android can tint its shape for the status bar.
+const NOTIFICATION_ICON = '/icons/pnu-notification-icon.v8.png?rev=appstore';
 const NOTIFICATION_BADGE = '/icons/pnu-notification-badge.v6.png?rev=appstore';
 const DIGEST_TAG = 'pnu-digest';
 const MAX_DIGEST_ITEMS = 10;

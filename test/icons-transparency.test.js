@@ -38,13 +38,22 @@ test('the push badge count PNGs use white Vazirmatn glyphs on transparent backgr
   }
 });
 
-test('the large push icon has an opaque light background so transparent pixels do not turn black in notifications', async () => {
-  const { data, info } = await sharp(await readFile(new URL('pnu-notification-icon.v7.png', iconRoot))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+test('the large push icon has a uniform light field around the brand mark, not a dark circular backdrop', async () => {
+  const { data, info } = await sharp(await readFile(new URL('pnu-notification-icon.v8.png', iconRoot))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   assert.equal(info.width, 256);
   assert.equal(info.height, 256);
   for (let offset = 3; offset < data.length; offset += 4) assert.equal(data[offset], 255, 'every pixel should be opaque');
-  for (const index of [0, info.width - 1, (info.height - 1) * info.width, info.width * info.height - 1])
-    assert.deepEqual([...data.subarray(index * 4, index * 4 + 3)], [244, 247, 251], 'transparent corners are composited onto the light surface color');
+  const light = [244, 247, 251];
+  const backgroundSamples = [
+    0,
+    info.width - 1,
+    (info.height - 1) * info.width,
+    info.height * info.width - 1,
+    8 * info.width + 128,
+    247 * info.width + 128,
+  ];
+  for (const index of backgroundSamples)
+    assert.deepEqual([...data.subarray(index * 4, index * 4 + 3)], light, `pixel ${index} stays on the light background`);
 });
 
 test('the monochrome PWA icon has a single brand color and is declared in each manifest', async () => {

@@ -249,7 +249,7 @@ test('push icons: the large icon stays branded and the status badge shows a Pers
   const worker = createWorker();
   await worker.fireEvent('push', pushEvent({ title: 'خبر', body: 'متن', newsId: 1 }));
   const { options } = worker.shown[0];
-  assert.equal(options.icon, '/icons/pnu-notification-icon.v7.png?rev=appstore');
+  assert.equal(options.icon, '/icons/pnu-notification-icon.v8.png?rev=appstore');
   assert.equal(options.badge, '/icons/pnu-notification-count-1.v1.png?rev=appstore');
   const root = new URL('../public', import.meta.url).pathname;
   assert.ok(readFileSync(`${root}${options.icon.split('?')[0]}`).length > 500);
