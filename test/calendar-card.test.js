@@ -272,3 +272,11 @@ test('the reader dock places the accessible daily ticker above the radio and ada
   assert.match(css, /\.site-dock\{position:fixed;inset-inline:0;bottom:0/);
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\.events-ticker-track\{animation:none/);
 });
+
+test('the daily ticker moves right continuously and fills the viewport with seamless event copies', () => {
+  assert.match(app, /copy\.append\(document\.createTextNode\('  •  '\)\);/);
+  assert.match(app, /Math\.ceil\(viewportWidth \/ copyWidth\) \+ 1/);
+  assert.match(app, /--ticker-distance', `\$\{copyWidth\}px`/);
+  assert.match(css, /@keyframes events-ticker-scroll\{from\{transform:translateX\(0\)\}to\{transform:translateX\(var\(--ticker-distance,0px\)\)\}\}/);
+  assert.ok(!css.includes('padding-inline-end:3rem'), 'the repeated event sequence has no blank gap at its loop boundary');
+});

@@ -1,8 +1,8 @@
-import { initDock } from '/shared/dock.v1.0.46.js';
-import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.46.js';
-import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.46.js';
-import { fetchOrExplain } from '/shared/network-error.v1.0.46.js';
-import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.46.js';
+import { initDock } from '/shared/dock.v1.0.47.js';
+import { itemSignature, planLiveUpdate, pinnedSignature } from '/shared/live-plan.v1.0.47.js';
+import { matchesQuery, parseQuery, searchKey } from '/shared/quick-search.v1.0.47.js';
+import { fetchOrExplain } from '/shared/network-error.v1.0.47.js';
+import { createBookmarkStore, MAX_BOOKMARKS, snapFromItem, BOOKMARKS_KEY } from '/shared/bookmarks.v1.0.47.js';
 
 const app = document.getElementById('app');
 const newsView = document.getElementById('news-view');
@@ -32,6 +32,7 @@ const searchEmpty = document.getElementById('search-empty');
 const pinnedWrap = document.querySelector('.pinned-wrap');
 const calendarCompactBar = document.getElementById('calendar-compact');
 const eventsTicker = document.getElementById('events-ticker');
+const eventsTickerViewport = eventsTicker?.querySelector('.events-ticker-viewport');
 const eventsTickerTrack = eventsTicker?.querySelector('.events-ticker-track');
 const EVENTS_DATE_FORMAT = new Intl.DateTimeFormat('en-CA-u-ca-gregory-nu-latn', {
   timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -39,6 +40,7 @@ const EVENTS_DATE_FORMAT = new Intl.DateTimeFormat('en-CA-u-ca-gregory-nu-latn',
 let eventsTickerDate = null;
 let eventsTickerLoading = false;
 let eventsTickerRetry = 0;
+let eventsTickerResizeObserver = null;
 
 // The reader's account card: the first card of the strip (before the prayer card). It replaces the old header button, so the
 // node is made here and put into the strip by syncPrayerCard(); the account dialog opens when it is tapped.
@@ -349,7 +351,9 @@ function tehranDateKey(date) {
 
 function renderEventsTicker(items, message = '') {
   if (!eventsTickerTrack) return;
+  eventsTickerResizeObserver?.disconnect();
   eventsTickerTrack.replaceChildren();
+  eventsTickerTrack.style.setProperty('--ticker-distance', '0px');
   if (message) {
     const status = document.createElement('span');
     status.className = 'events-ticker-copy';
@@ -373,10 +377,35 @@ function renderEventsTicker(items, message = '') {
       title.textContent = item.title;
       copy.append(title);
     });
+    copy.append(document.createTextNode('  •  '));
     return copy;
   };
-  eventsTickerTrack.append(makeCopy(), makeCopy(true));
+  eventsTickerTrack.append(makeCopy());
+  if (typeof ResizeObserver === 'function' && eventsTickerViewport) {
+    eventsTickerResizeObserver = new ResizeObserver(fillEventsTicker);
+    eventsTickerResizeObserver.observe(eventsTickerViewport);
+    eventsTickerResizeObserver.observe(eventsTickerTrack.firstElementChild);
+  } else {
+    requestAnimationFrame(fillEventsTicker);
+  }
   dock.setEventsTickerVisible(true);
+}
+
+function fillEventsTicker() {
+  const firstCopy = eventsTickerTrack?.firstElementChild;
+  const viewportWidth = eventsTickerViewport?.clientWidth ?? 0;
+  const copyWidth = firstCopy?.getBoundingClientRect().width ?? 0;
+  if (!firstCopy || !viewportWidth || !copyWidth) return;
+
+  const copyCount = Math.max(2, Math.ceil(viewportWidth / copyWidth) + 1);
+  while (eventsTickerTrack.children.length > copyCount) eventsTickerTrack.lastElementChild.remove();
+  while (eventsTickerTrack.children.length < copyCount) {
+    const copy = firstCopy.cloneNode(true);
+    copy.setAttribute('aria-hidden', 'true');
+    eventsTickerTrack.append(copy);
+  }
+  eventsTickerTrack.style.setProperty('--ticker-distance', `${copyWidth}px`);
+  eventsTickerTrack.style.setProperty('--ticker-duration', `${Math.max(8, copyWidth / 40)}s`);
 }
 
 async function syncTodayEvents() {
@@ -1487,7 +1516,7 @@ function refreshPrayerCountdown() {
 let prayerLocationRequested = false;
 try { prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === '1'; } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import('/shared/prayer-card.v1.0.46.js').then((module) => {
+  prayerCard ??= import('/shared/prayer-card.v1.0.47.js').then((module) => {
     prayerModule = module;
     return module.createPrayerCard({ now: serverNow, onChange: (view) => { prayerView = view; syncPrayerCard(); } });
   });
@@ -2225,7 +2254,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import('/shared/bookmark-sync.v1.0.46.js').then(({ createBookmarkSync }) => {
+  bookmarkSync = import('/shared/bookmark-sync.v1.0.47.js').then(({ createBookmarkSync }) => {
     const controller = createBookmarkSync({
       store: bookmarks,
       isActive: () => Boolean(readerUser), // switching signup off stops new logins only, not a signed-in reader's sync
@@ -2351,7 +2380,7 @@ setInterval(recheckAccount, 90_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastAccountCheck > 15_000) recheckAccount(); });
 
 accountButton.addEventListener('click', async () => {
-  accountModule ??= import('/shared/reader-account.v1.0.46.js');
+  accountModule ??= import('/shared/reader-account.v1.0.47.js');
   try {
     const module = await accountModule;
     module.openAccount({
@@ -2462,7 +2491,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import('/shared/push.v1.0.46.js').then((module) => { pushModule = module; return module; });
+  return import('/shared/push.v1.0.47.js').then((module) => { pushModule = module; return module; });
 }
 
 // The settings rows have no descriptions; this one line exists only while the push row has something to say (connecting, a refusal,
@@ -2687,7 +2716,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline('');
 }, 1800);
 const buildDateReady = Promise.race([
-  import('/shared/build-date.v1.0.46.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
+  import('/shared/build-date.v1.0.47.js').then(({ loadBuildDate }) => loadBuildDate({ signal: buildDateController.signal })).catch(() => ''),
   buildDateDeadline,
 ]).finally(() => clearTimeout(buildDateTimeout));
 
@@ -3401,7 +3430,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.46.js');
+      const { initInlineEdit } = await import('/shared/inline-edit.v1.0.47.js');
       inlineEdit = initInlineEdit({ roots: [app, newsView], showToast, onSaved: afterInlineSave });
       inlineEdit.refresh();
     } else if (inlineViewerId !== user.id) {
