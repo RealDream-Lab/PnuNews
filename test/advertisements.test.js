@@ -293,14 +293,19 @@ test('public ads return every active campaign for repeatable client-side weighte
   });
 });
 
-test('impressions hash the tab token and deduplicate, while click endpoint counts and redirects safely', async () => {
-  let alreadyCounted = false;
+test('impressions hash the session token and deduplicate, while click endpoint counts and redirects safely', async () => {
+  const countedImpressions = new Set();
   const calls = [];
   const connection = {
     async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
     async execute(sql, params) {
       calls.push({ sql: sql.replace(/\s+/g, ' ').trim(), params });
-      if (sql.includes('INSERT IGNORE INTO advertisement_impressions')) return [{ affectedRows: alreadyCounted ? 0 : 1 }];
+      if (sql.includes('INSERT IGNORE INTO advertisement_impressions')) {
+        const key = `${params[1]}:${params[0].toString('hex')}`;
+        if (countedImpressions.has(key)) return [{ affectedRows: 0 }];
+        countedImpressions.add(key);
+        return [{ affectedRows: 1 }];
+      }
       return [{ affectedRows: 1 }];
     },
   };
@@ -322,7 +327,6 @@ test('impressions hash the tab token and deduplicate, while click endpoint count
     const insert = calls.find(({ sql }) => sql.includes('INSERT IGNORE INTO advertisement_impressions'));
     assert.deepEqual(insert.params[0], hashToken(token));
     assert.ok(calls.some(({ sql }) => sql.includes('impressions = impressions + 1')));
-    alreadyCounted = true;
     const before = calls.filter(({ sql }) => sql.includes('impressions = impressions + 1')).length;
     assert.equal((await post()).status, 200);
     assert.equal(calls.filter(({ sql }) => sql.includes('impressions = impressions + 1')).length, before);
