@@ -9,6 +9,7 @@ PnuNews یک برنامهٔ ESM مبتنی بر Node.js 24، Express 5 و MariaD
 | `src/app.js` | ساخت برنامه: هدرها و CSP، محافظ CSRF، مسیرها، مدیریت خطا (بدون مقدار حساس در لاگ) |
 | `src/routes/` | `public` (خواننده)، `auth` و `admin` (مدیران)، `reader-auth` و `reader-bookmarks` (حساب خوانندگان)، `readers-admin` (بخش مدیر ارشد) |
 | `src/lib/` | منطق بدون وابستگی به HTTP: `ippanel`، `reader-auth`، `reader-session`، `sms-budget`، `bookmark-merge`، `reader-settings`، `log-redact` |
+| `src/lib/events-calendar.js` | تطبیق رویدادهای `events.json` با روز تهران، با پشتیبانی از قواعد تکرار، بازه‌های چندروزه و تاریخ شروع قمریِ تأییدشده توسط مدیر ارشد |
 | `public/reader` + `public/shared` | خواننده و ماژول‌های مشترک؛ نام فایل‌ها نسخه دارند و `npm run bump` همه را با هم عوض می‌کند |
 | `public/dashboard` | پنل مدیریت |
 | `test/` | آزمون‌های `node:test`؛ هر فایل تازه باید در اسکریپت `test` در `package.json` ثبت شود |
@@ -42,6 +43,8 @@ PnuNews یک برنامهٔ ESM مبتنی بر Node.js 24، Express 5 و MariaD
 ## خواننده در مرورگر
 
 شروع با `index.html` + `theme` + `app` + `styles`؛ از ماژول‌های مشترک فقط `dock`، `live-plan`، `quick-search`، `network-error` و `bookmarks` ایستا import می‌شوند. این‌ها **تنبل** بارگذاری می‌شوند: `reader-account` و `digits` (با اولین ضربه روی دکمهٔ حساب)، `bookmark-sync` (فقط برای وارد شده)، `inline-edit` (فقط برای مدیران)، `prayer-card`، `build-date`. CSP اجازهٔ `style=""` درون‌خطی نمی‌دهد، پس هیچ قالبی از آن استفاده نمی‌کند.
+
+مناسبت‌های امروز از `events.json` در `/api/public/events/today` محاسبه می‌شوند؛ رویدادهای افغانستان نمایش داده نمی‌شوند و تاریخ روز بر پایهٔ منطقهٔ زمانی تهران است. نوار مناسبت‌ها در داک ثابت پایین، بالای رادیو قرار می‌گیرد و رویدادهای چندروزه با `endDay` در تمام روزهای بازه نمایش داده می‌شوند. تاریخ قمری بر پایهٔ تقویم محاسباتی است؛ مدیر ارشد در تنظیمات، آغاز رسمی هر ماه را با انتخاب یکی از سه تاریخ میلادی نزدیک به برآورد تأیید می‌کند. این تأییدها در `hijri_month_starts` ذخیره می‌شوند و برای تطبیق رویدادهای قمری استفاده می‌شوند.
 
 ## امنیت در یک نگاه
 

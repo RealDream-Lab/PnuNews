@@ -300,6 +300,9 @@ html select:not([multiple]){padding-inline-start:.8rem}
 .field-grid .span-2{grid-column:1/-1}
 .narrow-field{max-width:340px}
 .settings-actions{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.hijri-start-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin-block:1rem}
+.hijri-start-option{min-width:0;min-height:52px;padding:.5rem;border:1px solid var(--border);border-radius:10px;background:var(--surface);font-size:.82rem}
+.hijri-start-option[aria-checked=true]{border-color:var(--primary);background:var(--primary-soft);color:var(--primary);font-weight:700}
 .settings-actions .button,.password-panel .button,.profile-panel #logout-everywhere{min-width:170px}
 .settings-actions .form-error{margin:0}
 .portal-panel{margin-top:0}

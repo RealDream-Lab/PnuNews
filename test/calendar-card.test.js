@@ -6,6 +6,9 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { createPublicRouter } from '../src/routes/public.js';
+import { createAdminRouter } from '../src/routes/admin.js';
+import { hashToken } from '../src/auth/sessions.js';
+import { eventsForDate, hijriMonthStartSetup, isAllowedHijriMonthStart, tehranDateKey } from '../src/lib/events-calendar.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const version = JSON.parse(readFileSync(`${root}package.json`, 'utf8')).version;
@@ -58,7 +61,7 @@ test('the card shows the server\'s time: hidden until the server has answered, r
   assert.match(calendar, /1000 - \(serverNow\(\) % 1000\) \+ 50/, 'the clock tick is aligned to the server second');
   assert.match(calendar, /fetch\('\/api\/public\/time', \{ cache: 'no-store' \}\)/);
   assert.match(calendar, /serverOffset = now \+ \(Date\.now\(\) - asked\) \/ 2 - Date\.now\(\);/);
-  assert.match(calendar, /document\.addEventListener\('visibilitychange', \(\) => \{ if \(!document\.hidden\) syncServerTime\(\); \}\);/);
+  assert.match(calendar, /document\.addEventListener\('visibilitychange', \(\) => \{\s*if \(!document\.hidden\) \{\s*syncServerTime\(\);\s*syncTodayEvents\(\);/);
 });
 
 test('the strip order: the account card, then the calendar, then the prayer card, then the news', () => {
@@ -100,7 +103,172 @@ test('the calendar card is part of the first screen: the loading layer and the f
   assert.ok(app.indexOf('const serverTimeReady = new Promise') > 0 && app.indexOf('const serverTimeReady = new Promise') < app.indexOf('async function maybeHideStartupLoader('));
   assert.match(app, /Promise\.all\(\[document\.fonts\?\.ready, serverTimeReady, accountReady, \.\.\.pictures\.map\(settle\)\]\),\s*new Promise\(\(resolve\) => setTimeout\(resolve, 1800\)\)/, 'the layer waits for server time and account state, but never longer than for fonts and pictures');
   assert.match(app, /await Promise\.race\(\[Promise\.all\(\[prayerReady, serverTimeReady, accountReady\]\), new Promise\(\(resolve\) => setTimeout\(resolve, 1500\)\)\]\);\s*pinnedStrip\.hidden = !pinned\.length;/, 'the first strip is built after the time and account check or bounded wait');
-  const sync = app.slice(app.indexOf('async function syncServerTime()'), app.indexOf('syncServerTime();\ndocument.addEventListener'));
+  const sync = app.slice(app.indexOf('async function syncServerTime()'), app.indexOf("document.addEventListener('visibilitychange'"));
   assert.match(sync, /\} catch \{[^}]*\}\s*resolveServerTime\(\);[^\n]*\n\s*refreshPrayerCountdown\(\);\n\s*syncPrayerCard\(\);/, 'an answer and a failure both open the gate and refresh the prayer time');
   assert.ok(!/return;/.test(sync), 'no early exit can skip the gate');
+});
+
+const testEvent = (calendar, rule, values = {}) => ({
+  calendar, rule, holiday: false, month: 1, day: 1, type: 'Iran', title: 'رویداد آزمایشی', ...values,
+});
+
+test('the events calendar matches inclusive ranges and recurring weekday rules, excluding Afghanistan', () => {
+  const actualRangeStart = eventsForDate('2026-03-27').find((item) => item.title.includes('پیر هریشت'));
+  const actualRangeEnd = eventsForDate('2026-03-31').find((item) => item.title.includes('پیر هریشت'));
+  assert.ok(actualRangeStart && actualRangeEnd);
+  assert.ok(!eventsForDate('2026-03-26').some((item) => item.title.includes('پیر هریشت')));
+  assert.ok(!eventsForDate('2026-04-01').some((item) => item.title.includes('پیر هریشت')));
+
+  const rangeEvents = eventsForDate('2026-03-02', [], [
+    testEvent('Gregorian', 'simple', { month: 3, day: 1, endDay: 3, title: 'بازه' }),
+    testEvent('Gregorian', 'simple', { month: 3, day: 1, endDay: 1, title: 'روز دیگر' }),
+    testEvent('Gregorian', 'simple', { month: 3, day: 1, endDay: 3, type: 'Afghanistan', title: 'افغانستان' }),
+  ]);
+  assert.deepEqual(rangeEvents.map((item) => item.title), ['بازه']);
+
+  const weekdayEvents = eventsForDate('2026-11-19', [], [
+    testEvent('Gregorian', 'nth weekday of month', { month: 11, nth: 3, weekday: 5, title: 'پنجشنبهٔ سوم' }),
+    testEvent('Gregorian', 'last weekday of month', { month: 11, weekday: 6, title: 'جمعهٔ آخر' }),
+  ]);
+  assert.deepEqual(weekdayEvents.map((item) => item.title), ['پنجشنبهٔ سوم']);
+  assert.equal(eventsForDate('2026-11-27', [], [
+    testEvent('Gregorian', 'last weekday of month', { month: 11, weekday: 6, title: 'جمعهٔ آخر' }),
+  ])[0].title, 'جمعهٔ آخر');
+});
+
+test('the events calendar supports ordinal dates and confirmed Hijri month boundaries', () => {
+  const eclipse = eventsForDate('2022-10-25').find((item) => item.rule === 'single event');
+  assert.equal(eclipse?.title, 'خورشیدگرفتگی جزئی قابل مشاهده در ایران');
+  assert.ok(!eventsForDate('2022-10-26').some((item) => item.rule === 'single event'));
+
+  assert.equal(eventsForDate('2026-09-13', [], [
+    testEvent('Gregorian', 'nth day from', { month: 1, day: 1, nth: 256, title: 'روز برنامه‌نویس' }),
+  ])[0].title, 'روز برنامه‌نویس');
+
+  const starts = [
+    { hijri_year: 1448, hijri_month: 1, starts_on: '2026-06-17' },
+    { hijri_year: 1448, hijri_month: 2, starts_on: '2026-07-17' },
+  ];
+  assert.equal(eventsForDate('2026-07-16', starts, [
+    testEvent('Hijri', 'end of month', { month: 1, title: 'پایان ماه' }),
+  ])[0].title, 'پایان ماه');
+});
+
+test('the Hijri start picker offers only the calculated day and its neighbours', () => {
+  const setup = hijriMonthStartSetup(Date.parse('2026-12-28T12:00:00+03:30'));
+  assert.equal(setup.candidate_dates.length, 3);
+  assert.deepEqual(setup.candidate_dates, [
+    new Date(Date.parse(`${setup.expected_start}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10),
+    setup.expected_start,
+    new Date(Date.parse(`${setup.expected_start}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10),
+  ]);
+  assert.ok(isAllowedHijriMonthStart(setup.expected_start, setup));
+  assert.ok(!isAllowedHijriMonthStart('1900-01-01', setup));
+});
+
+test('the public events endpoint returns today in Tehran and does not expose Afghanistan events', async () => {
+  const now = Date.parse('2026-12-28T08:30:00Z');
+  const site = express();
+  site.use(createPublicRouter({
+    pool: { query: async () => [[], []], execute: async () => [[], []] },
+    config: { publicUrl: 'https://news.example.ir' },
+    events: new EventEmitter(),
+    staticAssets: null,
+    clock: () => now,
+  }));
+  const server = http.createServer(site);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const answer = await new Promise((resolve, reject) => http.get({
+      host: '127.0.0.1', port: server.address().port, path: '/api/public/events/today',
+    }, (res) => {
+      let text = '';
+      res.on('data', (chunk) => { text += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, json: JSON.parse(text) }));
+    }).on('error', reject));
+    assert.equal(answer.status, 200);
+    assert.equal(answer.json.date, tehranDateKey(now));
+    assert.deepEqual(answer.json.events, eventsForDate(now).map(({ title, holiday, type }) => ({ title, holiday, type })));
+    assert.ok(answer.json.events.every((item) => item.type !== 'Afghanistan'));
+    assert.equal(answer.headers['cache-control'], 'no-store');
+  } finally {
+    server.close();
+    server.closeAllConnections?.();
+  }
+});
+
+test('only the senior admin can confirm a Hijri month start, and the saved day must be one of the three suggestions', async () => {
+  const log = [];
+  const user = { id: 7, username: 'admin', full_name: 'مدیر', role: 'super_admin', region_id: 1, is_active: 1, must_change_password: 0, remember: 0 };
+  const connection = {
+    beginTransaction: async () => log.push('BEGIN'),
+    commit: async () => log.push('COMMIT'),
+    rollback: async () => log.push('ROLLBACK'),
+    release() {},
+    execute: async (sql, params = []) => {
+      log.push({ sql, params });
+      return [{ affectedRows: 1 }];
+    },
+  };
+  const pool = {
+    query: async () => [[]],
+    execute: async (sql, params = []) => {
+      if (sql.includes('FROM sessions s JOIN users u')) {
+        const expectedHash = hashToken('test-token');
+        assert.deepEqual(params[1], expectedHash);
+        return [[user]];
+      }
+      return [{ affectedRows: 1 }];
+    },
+    getConnection: async () => connection,
+  };
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter({
+    pool,
+    config: { publicUrl: 'https://news.example.ir', nodeEnv: 'test', trustProxy: false, push: {} },
+    uploadRoot: '/tmp/pnunews-calendar-test',
+    clock: () => Date.parse('2026-12-28T08:30:00Z'),
+  }));
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/api/admin/calendar/hijri-month-start`;
+    const setupResponse = await fetch(base, { headers: { cookie: 'pnu_session=test-token' } });
+    const { setup } = await setupResponse.json();
+    assert.equal(setupResponse.status, 200);
+    const rejected = await fetch(base, {
+      method: 'PUT',
+      headers: { cookie: 'pnu_session=test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ hijri_year: setup.hijri_year, hijri_month: setup.hijri_month, starts_on: '1900-01-01' }),
+    });
+    assert.equal(rejected.status, 400);
+    assert.ok(!log.includes('BEGIN'), 'an invalid date never opens a database transaction');
+    const saved = await fetch(base, {
+      method: 'PUT',
+      headers: { cookie: 'pnu_session=test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ hijri_year: setup.hijri_year, hijri_month: setup.hijri_month, starts_on: setup.expected_start }),
+    });
+    assert.equal(saved.status, 200);
+    assert.ok(log.includes('COMMIT'));
+
+    user.role = 'province_admin';
+    const forbidden = await fetch(base, { headers: { cookie: 'pnu_session=test-token' } });
+    assert.equal(forbidden.status, 403);
+  } finally {
+    server.close();
+    server.closeAllConnections?.();
+  }
+});
+
+test('the reader dock places the accessible daily ticker above the radio and adapts the dock height', () => {
+  const html = readFileSync(`${root}public/index.html`, 'utf8');
+  const ticker = html.indexOf('id="events-ticker"');
+  const radio = html.indexOf('id="radio-root"');
+  assert.ok(ticker > 0 && ticker < radio);
+  assert.match(html, /id="events-ticker" class="events-ticker"[^>]*aria-label="مناسبت‌های امروز"/);
+  assert.match(app, /syncTodayEvents\(\);/);
+  assert.match(app, /eventsTickerDate !== tehranDateKey\(tickNow\)/);
+  assert.match(css, /\.site-dock\{position:fixed;inset-inline:0;bottom:0/);
+  assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\.events-ticker-track\{animation:none/);
 });

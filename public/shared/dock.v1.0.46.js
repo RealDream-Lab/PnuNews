@@ -3,6 +3,18 @@
 
 export function initDock({ showToast = () => {} } = {}) {
   const radioRoot = document.getElementById('radio-root');
+  const dockElement = radioRoot?.closest('.site-dock');
+  const eventsTicker = document.getElementById('events-ticker');
+
+  function updateDockVisibility() {
+    const radioVisible = !document.documentElement.classList.contains('radio-hidden') && radioRoot?.querySelector('.radio-bar');
+    if (dockElement) dockElement.hidden = !radioVisible && eventsTicker?.hidden !== false;
+  }
+
+  function setEventsTickerVisible(visible) {
+    if (eventsTicker) eventsTicker.hidden = !visible;
+    updateDockVisibility();
+  }
 
   let audio = null;
   let streamUrl = '';
@@ -189,8 +201,6 @@ export function initDock({ showToast = () => {} } = {}) {
     if (!radioRoot) return;
     const enabled = radio?.enabled && radio.stream_url;
     // The footer only exists for the radio: hide it with the attribute, not with :has() (older browsers ignore that).
-    const dockElement = radioRoot.closest('.site-dock');
-    if (dockElement) dockElement.hidden = !enabled;
     if (!enabled) {
       cancelAutoplayWait?.();
       cancelAutoplayWait = null;
@@ -208,6 +218,7 @@ export function initDock({ showToast = () => {} } = {}) {
       directMode = false;
       stationTitle = '';
       clearInterval(nowPlayingTimer);
+      updateDockVisibility();
       return;
     }
     if (streamUrl !== radio.stream_url && audio) stop();
@@ -248,6 +259,7 @@ export function initDock({ showToast = () => {} } = {}) {
     clearInterval(nowPlayingTimer);
     refreshNowPlaying();
     nowPlayingTimer = setInterval(refreshNowPlaying, 20_000);
+    updateDockVisibility();
   }
 
   radioRoot?.addEventListener('click', async (event) => {
@@ -279,5 +291,5 @@ export function initDock({ showToast = () => {} } = {}) {
     stop();
   }
 
-  return { renderRadio, loadRadio, setMediaMetadata, stopRadio, autoplayRadio };
+  return { renderRadio, loadRadio, setMediaMetadata, stopRadio, autoplayRadio, setEventsTickerVisible, refreshDockVisibility: updateDockVisibility };
 }
