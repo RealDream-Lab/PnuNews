@@ -85,6 +85,7 @@ test('the compact calendar follows the main card and keeps weekday right, live t
   assert.match(calendar, /calendarWasVisible && hasLayout && !app\.hidden && window\.scrollY > 0 && rect\.bottom <= headerHeight/, 'it appears only after the original card has scrolled above the sticky header');
   assert.match(calendar, /if \(siteHeader\) observer\.observe\(siteHeader\);/, 'it tracks the responsive sticky header height');
   assert.match(calendar, /observer\.observe\(calendarNode\);/, 'it recalculates when the main card changes size');
+  assert.match(css, /\.header-inner\{[^}]*min-height:42px/);
   assert.match(css, /\.calendar-compact\{[^}]*position:fixed;inset-block-start:var\(--calendar-compact-top,64px\)/);
   assert.match(css, /\.calendar-compact\.is-visible\{[^}]*opacity:1;visibility:visible/);
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\.calendar-compact\{transition:none\}\}/);
