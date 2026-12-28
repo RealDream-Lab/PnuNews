@@ -601,15 +601,17 @@ test("only the senior admin can confirm a Hijri month start, and the saved day m
   }
 });
 
-test("the reader dock places the accessible daily ticker above the radio and adapts the dock height", () => {
+test("the reader dock places the accessible events ticker above the radio and adapts the dock height", () => {
   const html = readFileSync(`${root}public/index.html`, "utf8");
   const ticker = html.indexOf('id="events-ticker"');
   const radio = html.indexOf('id="radio-root"');
   assert.ok(ticker > 0 && ticker < radio);
   assert.match(
     html,
-    /id="events-ticker" class="events-ticker"[^>]*aria-label="مناسبت‌های امروز"/,
+    /id="events-ticker" class="events-ticker"[^>]*aria-label="مناسبت‌ها"/,
   );
+  assert.doesNotMatch(html, /class="events-ticker-label"/);
+  assert.doesNotMatch(html, /<strong class="events-ticker-label">امروز<\/strong>/);
   assert.match(app, /syncTodayEvents\(\);/);
   assert.match(app, /eventsTickerDate !== tehranDateKey\(tickNow\)/);
   assert.match(css, /\.site-dock\{position:fixed;inset-inline:0;bottom:0/);
@@ -646,6 +648,23 @@ test("events refresh as soon as the Tehran date changes", () => {
   );
   const minuteCheck = compactCalendar.indexOf("if(tickNow.getSeconds()===0)");
   assert.ok(dateCheck >= 0 && dateCheck < minuteCheck);
+});
+
+test("new-day events lead the ticker while unmatched previous events remain for one minute", () => {
+  const compactApp = app.replace(/\s+/g, "");
+  assert.match(
+    compactApp,
+    /eventsTickerItemsDate!==null&&eventsTickerItemsDate!==result\.date/,
+  );
+  assert.match(
+    compactApp,
+    /consttransitionItems=\[\.\.\.items,\.\.\.previousItems\.filter\(\(item\)=>!currentTitles\.has\(item\.title\)\),?\];/,
+  );
+  assert.match(compactApp, /constEVENTS_TICKER_TRANSITION_MS=60_000;/);
+  assert.match(
+    compactApp,
+    /renderEventsTicker\(eventsTickerItems\);\},EVENTS_TICKER_TRANSITION_MS\);/,
+  );
 });
 
 test("the daily ticker moves right continuously and fills the viewport with seamless event copies", () => {
