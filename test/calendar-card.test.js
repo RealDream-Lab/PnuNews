@@ -631,7 +631,11 @@ test("the first ticker pause starts only after the startup loader is hidden", ()
   );
   assert.match(
     compactApp,
-    /startupLoaderHidden\.then\(\(\)=>\{requestAnimationFrame\(\(\)=>eventsTickerTrack\.style\.removeProperty\("animation"\)\);\}\)/,
+    /startupLoaderHidden\.then\(\(\)=>\{setTimeout\(\(\)=>\{requestAnimationFrame\(\(\)=>eventsTickerTrack\.style\.removeProperty\("animation"\)\);\},EVENTS_TICKER_START_DELAY_MS\);\}\)/,
+  );
+  assert.match(
+    compactApp,
+    /constEVENTS_TICKER_START_DELAY_MS=2000;/,
   );
 });
 
@@ -651,11 +655,11 @@ test("the daily ticker moves right continuously and fills the viewport with seam
   assert.match(app, /setProperty\("--ticker-distance", `\$\{copyWidth\}px`\)/);
   assert.match(
     app,
-    /eventsTickerTrack\.style\.animation = "none";\s*eventsTickerTrack\.style\.animationDelay = "2s";/,
+    /eventsTickerTrack\.style\.animation = "none";/,
   );
   assert.match(
     app,
-    /startupLoaderHidden\.then\(\(\) => \{\s*requestAnimationFrame\(\(\) =>\s*eventsTickerTrack\.style\.removeProperty\("animation"\),?\s*\);/,
+    /startupLoaderHidden\.then\(\(\) => \{\s*setTimeout\(\(\) => \{\s*requestAnimationFrame\(\(\) =>\s*eventsTickerTrack\.style\.removeProperty\("animation"\),?\s*\);\s*\}, EVENTS_TICKER_START_DELAY_MS\);/,
   );
   assert.match(
     css,
