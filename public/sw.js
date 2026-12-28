@@ -1,17 +1,17 @@
-const CACHE_NAME = 'pnunews-shell-v1.0.41';
+const CACHE_NAME = 'pnunews-shell-v1.0.42';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/offline.html',
-  '/reader/styles.v1.0.41.css',
-  '/reader/app.v1.0.41.js',
-  '/shared/theme.v1.0.41.js',
-  '/shared/dock.v1.0.41.js',
-  '/shared/live-plan.v1.0.41.js',
-  '/shared/quick-search.v1.0.41.js',
-  '/shared/bookmarks.v1.0.41.js',
-  '/shared/network-error.v1.0.41.js',
-  '/shared/prayer-card.v1.0.41.js',
+  '/reader/styles.v1.0.42.css',
+  '/reader/app.v1.0.42.js',
+  '/shared/theme.v1.0.42.js',
+  '/shared/dock.v1.0.42.js',
+  '/shared/live-plan.v1.0.42.js',
+  '/shared/quick-search.v1.0.42.js',
+  '/shared/bookmarks.v1.0.42.js',
+  '/shared/network-error.v1.0.42.js',
+  '/shared/prayer-card.v1.0.42.js',
   '/shared/praytime.v3.2.js',
   '/fonts/Vazirmatn-Regular.v1.woff2',
   '/fonts/Vazirmatn-Bold.v1.woff2',
@@ -179,9 +179,9 @@ self.addEventListener('fetch', (event) => {
 // ---------- Push notifications ----------
 // The server sends a small JSON: { title, body, newsId }. A browser demands a visible notification for every push, so even a broken or
 // empty message shows a generic one. Text is shown as plain text (a notification cannot hold markup) and kept short.
-// The large icon is the logo on the dark brand colour (the golden logo alone fades on a light notification card); the badge is the
+// The large icon has an opaque light surface so transparent pixels are never rendered as a black tile by the OS; the badge is the
 // small status-bar icon: one flat colour on transparent, because Android uses only its alpha and tints it to suit the bar.
-const NOTIFICATION_ICON = '/icons/pnu-notification-icon.v6.png?rev=appstore';
+const NOTIFICATION_ICON = '/icons/pnu-notification-icon.v7.png?rev=appstore';
 const NOTIFICATION_BADGE = '/icons/pnu-notification-badge.v6.png?rev=appstore';
 const DIGEST_TAG = 'pnu-digest';
 const MAX_DIGEST_ITEMS = 10;

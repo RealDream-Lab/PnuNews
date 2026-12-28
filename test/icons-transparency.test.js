@@ -23,6 +23,15 @@ test('PWA, favicon, brand, and notification PNG icons have transparent outer bac
   for (const name of transparentPngs) await assertTransparentCorner(await readFile(new URL(name, iconRoot)), name);
 });
 
+test('the large push icon has an opaque light background so transparent pixels do not turn black in notifications', async () => {
+  const { data, info } = await sharp(await readFile(new URL('pnu-notification-icon.v7.png', iconRoot))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  assert.equal(info.width, 256);
+  assert.equal(info.height, 256);
+  for (let offset = 3; offset < data.length; offset += 4) assert.equal(data[offset], 255, 'every pixel should be opaque');
+  for (const index of [0, info.width - 1, (info.height - 1) * info.width, info.width * info.height - 1])
+    assert.deepEqual([...data.subarray(index * 4, index * 4 + 3)], [244, 247, 251], 'transparent corners are composited onto the light surface color');
+});
+
 test('the monochrome PWA icon has a single brand color and is declared in each manifest', async () => {
   const { data } = await sharp(await readFile(new URL('pnu-monochrome-512.v6.png', iconRoot))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   for (let index = 0; index < data.length; index += 4) {
