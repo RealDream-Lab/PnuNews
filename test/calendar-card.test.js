@@ -177,7 +177,9 @@ test("the card looks like its neighbours: three lines, as wide as the longest on
 });
 
 test("the compact calendar follows the main card and keeps weekday right, live time centered, and Jalali date left", () => {
-  const compactCalendar = calendar.replace(/\s+/g, "").replace(/,(?=[)\]])/g, "");
+  const compactCalendar = calendar
+    .replace(/\s+/g, "")
+    .replace(/,(?=[)\]])/g, "");
   const html = readFileSync(`${root}public/index.html`, "utf8");
   assert.match(
     html,
@@ -619,7 +621,7 @@ test("the reader dock places the accessible daily ticker above the radio and ada
 
 test("the daily ticker moves right continuously and fills the viewport with seamless event copies", () => {
   assert.match(app, /if \(index\) copy\.append\(separator\("❖"\)\);/);
-  assert.match(app, /copy\.append\(separator\("◾️"\)\);/);
+  assert.match(app, /copy\.append\(separator\(""\)\);/);
   assert.match(app, /Math\.ceil\(viewportWidth \/ copyWidth\) \+ 1/);
   assert.match(app, /setProperty\("--ticker-distance", `\$\{copyWidth\}px`\)/);
   assert.match(

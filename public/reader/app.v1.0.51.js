@@ -530,7 +530,7 @@ function renderEventsTicker(items, message = "") {
       title.textContent = item.title;
       copy.append(title);
     });
-    copy.append(separator("◾️"));
+    copy.append(separator(""));
     return copy;
   };
   eventsTickerTrack.style.animation = "none";
