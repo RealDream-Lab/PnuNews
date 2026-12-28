@@ -20,6 +20,7 @@ import { createReaderAdminRouter } from './readers-admin.js';
 import { createPushAdminRouter } from './push-admin.js';
 import { createPushSender } from '../push/sender.js';
 import { createColleagueAdminRouter } from './colleagues-admin.js';
+import { hijriMonthStartSetup, isAllowedHijriMonthStart } from '../lib/events-calendar.js';
 
 const USERNAME_PATTERN = /^[\p{L}\p{N}_.-]{3,80}$/u;
 const VISIBILITY_VALUES = new Set(['auto', 'show', 'hide']);
@@ -227,6 +228,64 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
       return response.json({ settings: Object.fromEntries(rows.map((row) => [row.k, row.v])) });
     } catch (error) {
       return next(error);
+    }
+  });
+
+  router.get('/calendar/hijri-month-start', async (request, response, next) => {
+    if (!canManageRegion(request.user)) return response.status(403).json({ error: 'فقط مدیر ارشد می‌تواند آغاز ماه قمری را تأیید کند.' });
+    try {
+      const [starts] = await pool.query("SELECT hijri_year, hijri_month, DATE_FORMAT(starts_on, '%Y-%m-%d') AS starts_on FROM hijri_month_starts ORDER BY starts_on");
+      return response.json({ setup: hijriMonthStartSetup(clock(), starts) });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.put('/calendar/hijri-month-start', async (request, response, next) => {
+    if (!canManageRegion(request.user)) return response.status(403).json({ error: 'فقط مدیر ارشد می‌تواند آغاز ماه قمری را ثبت کند.' });
+    const hijriYear = Number(request.body?.hijri_year);
+    const hijriMonth = Number(request.body?.hijri_month);
+    const startsOn = request.body?.starts_on;
+    if (!Number.isInteger(hijriYear) || !Number.isInteger(hijriMonth) || typeof startsOn !== 'string') {
+      return response.status(400).json({ error: 'ماه قمری یا تاریخ شروع معتبر نیست.' });
+    }
+    let connection;
+    try {
+      const [starts] = await pool.query("SELECT hijri_year, hijri_month, DATE_FORMAT(starts_on, '%Y-%m-%d') AS starts_on FROM hijri_month_starts ORDER BY starts_on");
+      const setup = hijriMonthStartSetup(clock(), starts);
+      if (hijriYear !== setup.hijri_year || hijriMonth !== setup.hijri_month || !isAllowedHijriMonthStart(startsOn, setup)) {
+        return response.status(400).json({ error: 'برای این ماه فقط یکی از سه تاریخ پیشنهادی قابل ثبت است؛ تقویم را دوباره بارگذاری کنید.' });
+      }
+      connection = await pool.getConnection();
+      await connection.beginTransaction();
+      const [duplicate] = await connection.execute(
+        'SELECT hijri_year, hijri_month FROM hijri_month_starts WHERE starts_on = ? AND NOT (hijri_year = ? AND hijri_month = ?) LIMIT 1 FOR UPDATE',
+        [startsOn, hijriYear, hijriMonth],
+      );
+      if (duplicate.length) {
+        await connection.rollback();
+        return response.status(409).json({ error: 'این تاریخ قبلاً برای ماه قمری دیگری ثبت شده است.' });
+      }
+      await connection.execute(
+        `INSERT INTO hijri_month_starts (hijri_year, hijri_month, starts_on, updated_by)
+         VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE starts_on = VALUES(starts_on), updated_by = VALUES(updated_by)`,
+        [hijriYear, hijriMonth, startsOn, request.user.id],
+      );
+      await writeAudit(connection, request.user.id, 'calendar.hijri_month_start', 'hijri_month_starts', `${hijriYear}-${hijriMonth}`, request, {
+        hijri_year: hijriYear,
+        hijri_month: hijriMonth,
+        starts_on: startsOn,
+      });
+      await connection.commit();
+      appEvents.emit('settings.changed');
+      return response.json({ ok: true, hijri_year: hijriYear, hijri_month: hijriMonth, starts_on: startsOn });
+    } catch (error) {
+      await connection?.rollback().catch(() => {});
+      if (error.code === 'ER_DUP_ENTRY') return response.status(409).json({ error: 'این تاریخ قبلاً برای ماه قمری دیگری ثبت شده است.' });
+      return next(error);
+    } finally {
+      connection?.release();
     }
   });
 

@@ -85,3 +85,14 @@ test('the event log knows the new events, and the page works on a narrow screen'
   assert.match(styles, /\.notice-banner\[data-level=danger\]/);
   assert.match(styles, /\.readers-search label\{max-width:26rem\}/);
 });
+
+test('the senior admin confirms a Hijri month from three nearby Gregorian dates without typing or calendar navigation', () => {
+  const settings = html.slice(html.indexOf('id="settings-view"'), html.indexOf('id="colleagues-view"'));
+  assert.match(settings, /id="hijri-calendar-heading">تطبیق تقویم قمری/);
+  assert.match(settings, /id="hijri-month-start-options"[^>]*role="radiogroup"/);
+  assert.match(settings, /id="hijri-month-start-save"[^>]*disabled/);
+  assert.match(script, /api\("\/api\/admin\/calendar\/hijri-month-start"\)/);
+  assert.match(script, /candidate_dates/);
+  assert.match(script, /method: "PUT",\s*body:\s*\{\s*hijri_year: activeHijriMonthSetup\.hijri_year,\s*hijri_month: activeHijriMonthSetup\.hijri_month,\s*starts_on: selectedHijriMonthStart/);
+  assert.match(styles, /\.hijri-start-options\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+});

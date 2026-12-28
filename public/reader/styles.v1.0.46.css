@@ -193,10 +193,21 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 }
 
 /* ---------- Bottom dock (footer text + radio) ---------- */
-.site-dock{position:sticky;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--border);color:var(--muted);font-size:.82rem;padding-bottom:var(--safe-bottom)}
-.dock-inner{max-width:1120px;min-height:48px;margin-inline:auto;padding:.45rem max(var(--pad),env(safe-area-inset-right,0px)) .45rem max(var(--pad),env(safe-area-inset-left,0px));display:flex;align-items:center;justify-content:center;gap:.9rem}
+.site-dock{position:fixed;inset-inline:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--border);color:var(--muted);font-size:.82rem;padding-bottom:var(--safe-bottom)}
+.page-shell{padding-bottom:var(--dock-height,0px)}
+.dock-inner{max-width:none;min-height:48px;margin-inline:auto;padding:.25rem max(var(--pad),env(safe-area-inset-right,0px)) .25rem max(var(--pad),env(safe-area-inset-left,0px));display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:0}
 #radio-root{flex:1;min-width:0;display:flex;justify-content:flex-end}
 #radio-root:empty{display:none}
+.events-ticker{min-width:0;min-height:2rem;display:flex;align-items:center;gap:.7rem;border-bottom:1px solid var(--border);overflow:hidden}
+.events-ticker[hidden]{display:none}
+.events-ticker-label{flex:none;color:var(--primary);font-size:.72rem}
+.events-ticker-viewport{min-width:0;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent)}
+.events-ticker-track{display:flex;width:max-content;animation:events-ticker-scroll 32s linear infinite}
+.events-ticker:hover .events-ticker-track{animation-play-state:paused}
+.events-ticker-copy{display:flex;flex:none;align-items:center;gap:.35rem;padding-inline-end:3rem;white-space:nowrap}
+.events-ticker-item.is-holiday{color:var(--danger);font-weight:700}
+@keyframes events-ticker-scroll{from{transform:translateX(50%)}to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){.events-ticker-track{animation:none;width:100%}.events-ticker-copy[aria-hidden="true"]{display:none}.events-ticker-viewport{overflow-x:auto;mask-image:none}}
 
 .floating-banners{position:fixed;z-index:25;inset-inline:0;bottom:calc(var(--dock-height,64px) + .75rem);display:flex;flex-direction:column;align-items:center;gap:.6rem;padding-inline:max(.75rem,env(safe-area-inset-right,0px)) max(.75rem,env(safe-area-inset-left,0px));pointer-events:none}
 .floating-banners>div{width:100%;max-width:520px;pointer-events:auto}
@@ -289,8 +300,9 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
   .pinned-cover-frame{width:88px}
   .city-dialog{inset:auto 0 0;width:100%;height:min(88vh,760px);height:min(88dvh,760px);margin:0}
   .picker-panel{border-radius:22px 22px 0 0;padding:1rem 1rem calc(.8rem + var(--safe-bottom));border-bottom:0}
-  .dock-inner{flex-direction:column;gap:.2rem;padding-block:.4rem}
-      #radio-root{order:-1;flex:none;width:100%}
+  .dock-inner{gap:0;padding-block:.25rem}
+  #radio-root{order:1;flex:none;width:100%}
+  .events-ticker{order:0}
   .radio-bar{max-width:none}
   .radio-volume{width:65px}
   .toast{bottom:calc(7.5rem + var(--safe-bottom))}
@@ -384,8 +396,7 @@ html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 .switch:checked::after{transform:translateX(-20px)}
 @media(prefers-reduced-motion:reduce){.switch,.switch::after{transition:none}}
 .radio-hidden #radio-root{display:none}
-/* The footer only carries the radio player: no radio, no footer. About/settings live in the header. */
-.site-dock:not(:has(.radio-bar)){display:none}
+/* The dock can carry today's ticker without the radio; its visibility is coordinated by the reader. */
 /* Whenever the cards are a single column (under 640px) the top bar always has two rows, whatever the width.
    Row 1: site name + city picker (the picker takes all the room the name leaves). Row 2: every button, spread across the width:
    search, category, saved news, font size, day/night, settings, about.
@@ -415,7 +426,7 @@ html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 }
 
 /* ---------- Radio: no box, full width, one piece with the footer ---------- */
-.site-dock[hidden],.radio-hidden .site-dock{display:none}
+.site-dock[hidden]{display:none}
 .dock-inner{max-width:none;padding-block:.3rem}
 .radio-bar{max-width:none;min-height:48px;border:0;border-radius:0;background:transparent;padding-inline:0}
 

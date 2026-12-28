@@ -10,6 +10,7 @@ import { sanitizeBodyHtml } from '../news/content.js';
 import { audienceVisibility, colleagueOrigins } from '../lib/colleague.js';
 import { readerAuth } from '../lib/reader-session.js';
 import { sortCategoriesByNewsCount } from '../news/category-order.js';
+import { eventsForDate, tehranDateKey } from '../lib/events-calendar.js';
 
 const FEED_SCOPES = new Set(['all', 'country', 'province', 'city']);
 const VIEW_DEDUPE_MS = 30 * 60_000;
@@ -310,12 +311,12 @@ function makeHtmlShell({ title, summary, image, canonical, siteTitle }) {
 ${imageMeta}
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(summary)}">
-<link rel="stylesheet" href="/reader/styles.v1.0.45.css">
-<script src="/shared/theme.v1.0.45.js"></script>
+<link rel="stylesheet" href="/reader/styles.v1.0.46.css">
+<script src="/shared/theme.v1.0.46.js"></script>
 </head>
 <body>
 <main id="app" class="reader-app"><header class="site-header"><a href="/">${escapeHtml(siteTitle)}</a></header><article class="news-page"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(summary)}</p><p>برای مشاهدهٔ کامل خبر، برنامهٔ مرورگر خود را به‌روز کنید.</p></article></main>
-<script type="module" src="/reader/app.v1.0.45.js"></script>
+<script type="module" src="/reader/app.v1.0.46.js"></script>
 </body>
 </html>`;
 }
@@ -417,6 +418,23 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
   router.get('/api/public/time', feedRateLimit, (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.json({ now: clock() });
+  });
+
+  router.get('/api/public/events/today', feedRateLimit, async (request, response, next) => {
+    response.setHeader('Cache-Control', 'no-store');
+    try {
+      const now = clock();
+      const [monthStarts] = await pool.query(
+        "SELECT hijri_year, hijri_month, DATE_FORMAT(starts_on, '%Y-%m-%d') AS starts_on FROM hijri_month_starts ORDER BY starts_on",
+      );
+      const todaysEvents = eventsForDate(now, monthStarts);
+      return response.json({
+        date: tehranDateKey(now),
+        events: todaysEvents.map(({ title, holiday, type }) => ({ title, holiday, type })),
+      });
+    } catch (error) {
+      return next(error);
+    }
   });
 
   // Informational only: missing data, an unknown IP, or a lookup error must never affect reader access.

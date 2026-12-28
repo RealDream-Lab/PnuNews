@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.45.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.46.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -3962,6 +3962,7 @@ async function applyDeletedNewsCleanup() {
 
 async function loadSettings() {
   loadPortalStatus();
+  loadHijriMonthStart();
   try {
     const { settings } = await api("/api/admin/settings");
     state.settings = settings;
@@ -3982,6 +3983,75 @@ async function loadSettings() {
     document.getElementById("settings-error").textContent = "";
   } catch (error) {
     document.getElementById("settings-error").textContent = error.message;
+  }
+}
+
+let activeHijriMonthSetup = null;
+let selectedHijriMonthStart = null;
+const hijriStartDateDisplay = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
+  timeZone: "UTC",
+  dateStyle: "full",
+});
+
+function formatGregorianDate(value) {
+  return hijriStartDateDisplay.format(new Date(`${value}T12:00:00Z`));
+}
+
+async function loadHijriMonthStart() {
+  const status = document.getElementById("hijri-month-start-status");
+  const options = document.getElementById("hijri-month-start-options");
+  const error = document.getElementById("hijri-month-start-error");
+  const save = document.getElementById("hijri-month-start-save");
+  try {
+    const { setup } = await api("/api/admin/calendar/hijri-month-start");
+    activeHijriMonthSetup = setup;
+    selectedHijriMonthStart = setup.starts_on && setup.candidate_dates.includes(setup.starts_on)
+      ? setup.starts_on
+      : null;
+    status.textContent = `ماه ${setup.hijri_month_name} ${toFaDigits(setup.hijri_year)}؛ تاریخ محاسباتی آغاز: ${formatGregorianDate(setup.expected_start)}.${setup.starts_on ? ` تاریخ ثبت‌شده: ${formatGregorianDate(setup.starts_on)}.` : ""} تاریخ رسمی را از گزینه‌های نزدیک انتخاب کنید.`;
+    options.replaceChildren();
+    for (const date of setup.candidate_dates) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "hijri-start-option";
+      button.dataset.hijriStart = date;
+      button.setAttribute("role", "radio");
+      button.setAttribute("aria-checked", String(date === selectedHijriMonthStart));
+      button.textContent = formatGregorianDate(date);
+      options.append(button);
+    }
+    options.hidden = false;
+    save.disabled = !selectedHijriMonthStart;
+    error.textContent = "";
+  } catch (failure) {
+    activeHijriMonthSetup = null;
+    selectedHijriMonthStart = null;
+    options.hidden = true;
+    save.disabled = true;
+    error.textContent = failure.message;
+  }
+}
+
+async function saveHijriMonthStart() {
+  if (!activeHijriMonthSetup || !selectedHijriMonthStart) return;
+  const save = document.getElementById("hijri-month-start-save");
+  const error = document.getElementById("hijri-month-start-error");
+  save.disabled = true;
+  error.textContent = "";
+  try {
+    await api("/api/admin/calendar/hijri-month-start", {
+      method: "PUT",
+      body: {
+        hijri_year: activeHijriMonthSetup.hijri_year,
+        hijri_month: activeHijriMonthSetup.hijri_month,
+        starts_on: selectedHijriMonthStart,
+      },
+    });
+    showToast("آغاز ماه قمری ثبت شد.");
+    await loadHijriMonthStart();
+  } catch (failure) {
+    error.textContent = failure.message;
+    save.disabled = false;
   }
 }
 
@@ -5202,6 +5272,18 @@ function bindEvents() {
   document
     .getElementById("settings-form")
     .addEventListener("submit", saveSettings);
+  document.getElementById("hijri-month-start-options")
+    .addEventListener("click", (event) => {
+      const button = event.target.closest("[data-hijri-start]");
+      if (!button || !activeHijriMonthSetup?.candidate_dates.includes(button.dataset.hijriStart)) return;
+      selectedHijriMonthStart = button.dataset.hijriStart;
+      document.querySelectorAll("[data-hijri-start]").forEach((option) => {
+        option.setAttribute("aria-checked", String(option === button));
+      });
+      document.getElementById("hijri-month-start-save").disabled = false;
+    });
+  document.getElementById("hijri-month-start-save")
+    .addEventListener("click", saveHijriMonthStart);
   document.getElementById("cleanup-preview").addEventListener("click", previewDeletedNewsCleanup);
   document.getElementById("cleanup-apply").addEventListener("click", applyDeletedNewsCleanup);
   document
