@@ -1,17 +1,17 @@
-const CACHE_NAME = 'pnunews-shell-v1.0.43';
+const CACHE_NAME = 'pnunews-shell-v1.0.44';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/offline.html',
-  '/reader/styles.v1.0.43.css',
-  '/reader/app.v1.0.43.js',
-  '/shared/theme.v1.0.43.js',
-  '/shared/dock.v1.0.43.js',
-  '/shared/live-plan.v1.0.43.js',
-  '/shared/quick-search.v1.0.43.js',
-  '/shared/bookmarks.v1.0.43.js',
-  '/shared/network-error.v1.0.43.js',
-  '/shared/prayer-card.v1.0.43.js',
+  '/reader/styles.v1.0.44.css',
+  '/reader/app.v1.0.44.js',
+  '/shared/theme.v1.0.44.js',
+  '/shared/dock.v1.0.44.js',
+  '/shared/live-plan.v1.0.44.js',
+  '/shared/quick-search.v1.0.44.js',
+  '/shared/bookmarks.v1.0.44.js',
+  '/shared/network-error.v1.0.44.js',
+  '/shared/prayer-card.v1.0.44.js',
   '/shared/praytime.v3.2.js',
   '/fonts/Vazirmatn-Regular.v1.woff2',
   '/fonts/Vazirmatn-Bold.v1.woff2',
@@ -194,11 +194,9 @@ function plainText(value, max) {
 const validNewsId = (value) => (Number.isSafeInteger(value) && value > 0 ? value : null);
 
 function notificationBadge(count) {
-  if (count < 1) return NOTIFICATION_BADGE;
-  const label = count > 9 ? '۹+' : count.toLocaleString('fa-IR');
-  const fontSize = count > 9 ? 44 : 72;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><text x="48" y="68" text-anchor="middle" font-family="sans-serif" font-size="${fontSize}" font-weight="700" fill="#fff" direction="ltr" unicode-bidi="bidi-override">${label}</text></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  if (!Number.isSafeInteger(count) || count < 1) return NOTIFICATION_BADGE;
+  const icon = count > 9 ? '9plus' : String(count);
+  return `/icons/pnu-notification-count-${icon}.v1.png?rev=appstore`;
 }
 
 // Web notifications have no grouping of their own, so this worker does it: when a news arrives while earlier ones are still on the
