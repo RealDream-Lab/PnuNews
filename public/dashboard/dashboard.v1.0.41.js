@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.39.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.41.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -4423,7 +4423,7 @@ function renderPushStatus(status) {
     : "";
   document.getElementById("push-status").innerHTML = `
     <p class="push-total"><strong>${faDigits.format(status.devices.active)}</strong> دستگاه فعال</p>
-    ${status.devices.disabled ? `<p class="push-meta">${faDigits.format(status.devices.disabled)} دستگاه غیرفعال</p>` : ""}${status.pending ? `<p class="push-meta">${faDigits.format(status.pending)} خبر در صف ارسال</p>` : ""}
+    ${status.devices.disabled ? `<p class="push-meta"><strong>${faDigits.format(status.devices.disabled)}</strong> دستگاه غیرفعال</p>` : ""}${status.pending ? `<p class="push-meta"><strong>${faDigits.format(status.pending)}</strong> خبر در صف ارسال</p>` : ""}
     ${status.devices.total ? services : '<p class="muted">هنوز دستگاهی اعلان را فعال نکرده است.</p>'}${centers}`;
   const recent = document.getElementById("push-recent");
   recent.innerHTML = status.recent.length

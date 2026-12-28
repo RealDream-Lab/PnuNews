@@ -140,6 +140,10 @@ test('the «آخرین ارسال‌ها» table has a full-width card of its ow
   assert.equal((view.match(/class="readers-col"/g) ?? []).length, 2, 'two independent stacks, so cards never touch');
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const css = readFileSync(new URL(`../public/dashboard/styles.v${version}.css`, import.meta.url), 'utf8');
+  const dashboard = readFileSync(new URL(`../public/dashboard/dashboard.v${version}.js`, import.meta.url), 'utf8');
+  assert.match(css, /#push-status \.push-total strong,#push-status \.push-meta strong,#push-status \.push-stats strong\{font-family:Vazirmatn,system-ui,sans-serif;font-variant-numeric:tabular-nums\}/);
+  assert.match(css, /@media\(max-width:767px\)\{#push-status \.push-total strong\{font-size:1\.7rem\}#push-status \.push-meta strong,#push-status \.push-stats strong\{font-size:1rem\}\}/);
+  assert.match(dashboard, /<p class="push-meta"><strong>\$\{faDigits\.format\(status\.devices\.disabled\)\}<\/strong> دستگاه غیرفعال/);
   assert.match(css, /\.push-recent-card\{min-width:0\}/);
   assert.match(css, /\.push-recent-card \.table-panel\{min-width:0;max-width:100%;overflow-x:auto\}/);
   assert.match(css, /#push-recent\{min-width:0\}/);
