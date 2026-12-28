@@ -35,8 +35,9 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 
 /* ---------- Header ---------- */
 .site-header{position:sticky;top:0;z-index:15;background:var(--bg);border-bottom:1px solid var(--border);padding-top:env(safe-area-inset-top,0px)}
-.calendar-compact{position:absolute;inset-block-start:100%;inset-inline:0;z-index:14;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:.5rem;padding:.45rem max(var(--pad),env(safe-area-inset-right,0px)) .45rem max(var(--pad),env(safe-area-inset-left,0px));border-bottom:1px solid var(--border);background:var(--surface);box-shadow:0 5px 16px rgba(0,0,0,.08);opacity:0;visibility:hidden;pointer-events:none}
-.calendar-compact.is-visible{opacity:1;visibility:visible}
+.calendar-compact{position:absolute;inset-block-start:100%;inset-inline:0;z-index:14;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:.5rem;padding:.45rem max(var(--pad),env(safe-area-inset-right,0px),calc((100vw - 1120px)/2 + var(--pad))) .45rem max(var(--pad),env(safe-area-inset-left,0px),calc((100vw - 1120px)/2 + var(--pad)));border-bottom:1px solid var(--border);background:var(--surface);box-shadow:0 5px 16px rgba(0,0,0,.08);opacity:0;visibility:hidden;transform:translateY(-.55rem) scale(.985);transform-origin:top center;pointer-events:none;will-change:opacity,transform;transition:opacity .24s ease,transform .38s cubic-bezier(.2,.75,.25,1),visibility 0s linear .38s}
+.calendar-compact.is-visible{opacity:1;visibility:visible;transform:translateY(0) scale(1);transition:opacity .24s ease,transform .38s cubic-bezier(.2,.75,.25,1),visibility 0s}
+@media(prefers-reduced-motion:reduce){.calendar-compact{transition:none;transform:none}}
 .calendar-compact-weekday,.calendar-compact-time,.calendar-compact-date{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.82rem;line-height:1.5;font-variant-numeric:tabular-nums}
 .calendar-compact-weekday{justify-self:start;color:var(--muted);font-weight:700}
 .calendar-compact-time{justify-self:center;font-weight:700}

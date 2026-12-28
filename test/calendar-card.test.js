@@ -90,7 +90,9 @@ test('the compact calendar follows the main card and keeps weekday right, live t
   assert.match(css, /\.header-inner\{[^}]*min-height:42px/);
   assert.match(css, /\.calendar-compact\{[^}]*position:absolute;inset-block-start:100%/);
   assert.match(css, /\.calendar-compact\.is-visible\{[^}]*opacity:1;visibility:visible/);
-  assert.doesNotMatch(css.match(/\.calendar-compact\{[^}]*\}/)?.[0] ?? '', /transition|transform/, 'the bar appears immediately without revealing content underneath during an entrance animation');
+  assert.match(css, /\.calendar-compact\{[^}]*transition:opacity \.24s ease,transform \.38s cubic-bezier\(\.2,\.75,\.25,1\),visibility 0s linear \.38s/);
+  assert.ok(css.includes('calc((100vw - 1120px)/2 + var(--pad))'), 'the weekday and date align with the centered three-column feed edges');
+  assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\.calendar-compact\{transition:none;transform:none\}\}/);
 });
 
 test('the calendar card is part of the first screen: the loading layer and the first strip wait for the server time, so nothing pops in after the loader', () => {
