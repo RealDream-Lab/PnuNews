@@ -619,6 +619,31 @@ test("the reader dock places the accessible daily ticker above the radio and ada
   );
 });
 
+test("the first ticker pause starts only after the startup loader is hidden", () => {
+  const compactApp = app.replace(/\s+/g, "").replace(/,(?=[)\]])/g, "");
+  assert.match(
+    compactApp,
+    /conststartupLoaderHidden=newPromise\(\(resolve\)=>\{resolveStartupLoaderHidden=resolve;\}\)/,
+  );
+  assert.match(
+    compactApp,
+    /consthideElement=\(\)=>\{startupLoaderEl\.hidden=true;resolveStartupLoaderHidden\(\);\}/,
+  );
+  assert.match(
+    compactApp,
+    /startupLoaderHidden\.then\(\(\)=>\{requestAnimationFrame\(\(\)=>eventsTickerTrack\.style\.removeProperty\("animation"\)\);\}\)/,
+  );
+});
+
+test("events refresh as soon as the Tehran date changes", () => {
+  const compactCalendar = calendar.replace(/\s+/g, "").replace(/,(?=[)\]])/g, "");
+  const dateCheck = compactCalendar.indexOf(
+    "if(eventsTickerDate!==tehranDateKey(tickNow))syncTodayEvents();",
+  );
+  const minuteCheck = compactCalendar.indexOf("if(tickNow.getSeconds()===0)");
+  assert.ok(dateCheck >= 0 && dateCheck < minuteCheck);
+});
+
 test("the daily ticker moves right continuously and fills the viewport with seamless event copies", () => {
   assert.match(app, /if \(index\) copy\.append\(separator\("❖"\)\);/);
   assert.match(app, /copy\.append\(separator\(""\)\);/);
@@ -630,7 +655,7 @@ test("the daily ticker moves right continuously and fills the viewport with seam
   );
   assert.match(
     app,
-    /requestAnimationFrame\(\(\) =>\s*eventsTickerTrack\.style\.removeProperty\("animation"\),?\s*\);/,
+    /startupLoaderHidden\.then\(\(\) => \{\s*requestAnimationFrame\(\(\) =>\s*eventsTickerTrack\.style\.removeProperty\("animation"\),?\s*\);/,
   );
   assert.match(
     css,

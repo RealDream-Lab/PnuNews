@@ -1,21 +1,21 @@
-import { initDock } from "/shared/dock.v1.0.51.js";
+import { initDock } from "/shared/dock.v1.0.52.js";
 import {
   itemSignature,
   planLiveUpdate,
   pinnedSignature,
-} from "/shared/live-plan.v1.0.51.js";
+} from "/shared/live-plan.v1.0.52.js";
 import {
   matchesQuery,
   parseQuery,
   searchKey,
-} from "/shared/quick-search.v1.0.51.js";
-import { fetchOrExplain } from "/shared/network-error.v1.0.51.js";
+} from "/shared/quick-search.v1.0.52.js";
+import { fetchOrExplain } from "/shared/network-error.v1.0.52.js";
 import {
   createBookmarkStore,
   MAX_BOOKMARKS,
   snapFromItem,
   BOOKMARKS_KEY,
-} from "/shared/bookmarks.v1.0.51.js";
+} from "/shared/bookmarks.v1.0.52.js";
 
 const app = document.getElementById("app");
 const newsView = document.getElementById("news-view");
@@ -62,6 +62,7 @@ let eventsTickerDate = null;
 let eventsTickerLoading = false;
 let eventsTickerRetry = 0;
 let eventsTickerResizeObserver = null;
+let eventsTickerHasStarted = false;
 
 // The reader's account card: the first card of the strip (before the prayer card). It replaces the old header button, so the
 // node is made here and put into the strip by syncPrayerCard(); the account dialog opens when it is tapped.
@@ -75,6 +76,11 @@ accountButton.hidden = true;
 // ---------- Startup loader ----------
 const STARTUP_LOADER_TIMEOUT_MS = 15000;
 const startupLoaderEl = document.getElementById("startup-loader");
+let resolveStartupLoaderHidden = () => {};
+const startupLoaderHidden = new Promise((resolve) => {
+  resolveStartupLoaderHidden = resolve;
+});
+if (!startupLoaderEl || startupLoaderEl.hidden) resolveStartupLoaderHidden();
 let startupWindowLoaded = document.readyState === "complete";
 let startupFeedsReady = false;
 let startupLoaderDismissed = false;
@@ -142,6 +148,7 @@ async function maybeHideStartupLoader({ force = false } = {}) {
   startupLoaderEl.classList.add("is-hidden");
   const hideElement = () => {
     startupLoaderEl.hidden = true;
+    resolveStartupLoaderHidden();
   };
   startupLoaderEl.addEventListener(
     "transitionend",
@@ -174,7 +181,10 @@ setTimeout(() => {
 }, STARTUP_LOADER_TIMEOUT_MS);
 // Coming back with the browser's back button can hand the page over as it was left: remove any remaining overlay at once.
 addEventListener("pageshow", (event) => {
-  if (event.persisted) startupLoaderEl?.remove();
+  if (event.persisted) {
+    startupLoaderEl?.remove();
+    resolveStartupLoaderHidden();
+  }
 });
 
 const AD_SESSION_TOKEN_KEY = "pnu.ad-session-token";
@@ -499,8 +509,8 @@ function renderEventsTicker(items, message = "") {
   if (!eventsTickerTrack) return;
   eventsTickerResizeObserver?.disconnect();
   eventsTickerTrack.replaceChildren();
-  eventsTickerTrack.style.setProperty("--ticker-distance", "0px");
   if (message) {
+    eventsTickerTrack.style.setProperty("--ticker-distance", "0px");
     const status = document.createElement("span");
     status.className = "events-ticker-copy";
     status.textContent = message;
@@ -509,6 +519,7 @@ function renderEventsTicker(items, message = "") {
     return;
   }
   if (!items.length) {
+    eventsTickerTrack.style.setProperty("--ticker-distance", "0px");
     dock.setEventsTickerVisible(false);
     return;
   }
@@ -533,8 +544,13 @@ function renderEventsTicker(items, message = "") {
     copy.append(separator(""));
     return copy;
   };
-  eventsTickerTrack.style.animation = "none";
-  eventsTickerTrack.style.animationDelay = "2s";
+  const firstDisplay = !eventsTickerHasStarted;
+  if (firstDisplay) {
+    eventsTickerTrack.style.setProperty("--ticker-distance", "0px");
+    eventsTickerTrack.style.animation = "none";
+    eventsTickerTrack.style.animationDelay = "2s";
+    eventsTickerHasStarted = true;
+  }
   eventsTickerTrack.append(makeCopy());
   if (typeof ResizeObserver === "function" && eventsTickerViewport) {
     eventsTickerResizeObserver = new ResizeObserver(fillEventsTicker);
@@ -544,9 +560,13 @@ function renderEventsTicker(items, message = "") {
     requestAnimationFrame(fillEventsTicker);
   }
   dock.setEventsTickerVisible(true);
-  requestAnimationFrame(() =>
-    eventsTickerTrack.style.removeProperty("animation"),
-  );
+  if (firstDisplay) {
+    startupLoaderHidden.then(() => {
+      requestAnimationFrame(() =>
+        eventsTickerTrack.style.removeProperty("animation"),
+      );
+    });
+  }
 }
 
 function fillEventsTicker() {
@@ -2034,8 +2054,8 @@ function paintCalendar() {
         const clock = calendarNode.querySelector(".calendar-time bdi");
         if (clock) clock.textContent = CLOCK_FORMAT.format(tickNow);
         paintCompactCalendar(tickNow);
+        if (eventsTickerDate !== tehranDateKey(tickNow)) syncTodayEvents();
         if (tickNow.getSeconds() === 0) {
-          if (eventsTickerDate !== tehranDateKey(tickNow)) syncTodayEvents();
           refreshPrayerCountdown();
           syncPrayerCard();
           return;
@@ -2089,7 +2109,7 @@ try {
   prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === "1";
 } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import("/shared/prayer-card.v1.0.51.js").then((module) => {
+  prayerCard ??= import("/shared/prayer-card.v1.0.52.js").then((module) => {
     prayerModule = module;
     return module.createPrayerCard({
       now: serverNow,
@@ -3174,7 +3194,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import("/shared/bookmark-sync.v1.0.51.js").then(
+  bookmarkSync = import("/shared/bookmark-sync.v1.0.52.js").then(
     ({ createBookmarkSync }) => {
       const controller = createBookmarkSync({
         store: bookmarks,
@@ -3339,7 +3359,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 accountButton.addEventListener("click", async () => {
-  accountModule ??= import("/shared/reader-account.v1.0.51.js");
+  accountModule ??= import("/shared/reader-account.v1.0.52.js");
   try {
     const module = await accountModule;
     module.openAccount({
@@ -3475,7 +3495,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import("/shared/push.v1.0.51.js").then((module) => {
+  return import("/shared/push.v1.0.52.js").then((module) => {
     pushModule = module;
     return module;
   });
@@ -3804,7 +3824,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline("");
 }, 1800);
 const buildDateReady = Promise.race([
-  import("/shared/build-date.v1.0.51.js")
+  import("/shared/build-date.v1.0.52.js")
     .then(({ loadBuildDate }) =>
       loadBuildDate({ signal: buildDateController.signal }),
     )
@@ -4765,7 +4785,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.51.js");
+      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.52.js");
       inlineEdit = initInlineEdit({
         roots: [app, newsView],
         showToast,
