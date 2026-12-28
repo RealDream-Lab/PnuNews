@@ -10,6 +10,8 @@ const transparentPngs = [
   'favicon-48.v6.png', 'favicon-96.v6.png', 'pnu-maskable-192.v6.png',
   'pnu-maskable-512.v6.png', 'pnu-notification-badge.v6.png',
   'pnu-notification-icon.v6.png', 'pnu-monochrome-512.v6.png',
+  ...Array.from({ length: 9 }, (_, index) => `pnu-notification-count-${index + 1}.v1.png`),
+  'pnu-notification-count-9plus.v1.png',
 ];
 
 async function assertTransparentCorner(bytes, name) {
@@ -21,6 +23,19 @@ async function assertTransparentCorner(bytes, name) {
 
 test('PWA, favicon, brand, and notification PNG icons have transparent outer backgrounds', async () => {
   for (const name of transparentPngs) await assertTransparentCorner(await readFile(new URL(name, iconRoot)), name);
+});
+
+test('the push badge count PNGs use white Vazirmatn glyphs on transparent backgrounds', async () => {
+  const counts = [...Array.from({ length: 9 }, (_, index) => `pnu-notification-count-${index + 1}.v1.png`), 'pnu-notification-count-9plus.v1.png'];
+  for (const name of counts) {
+    const { data, info } = await sharp(await readFile(new URL(name, iconRoot))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    assert.equal(info.width, 96, `${name} width`);
+    assert.equal(info.height, 96, `${name} height`);
+    for (let offset = 0; offset < data.length; offset += 4) {
+      if (data[offset + 3] === 0) continue;
+      assert.deepEqual([...data.subarray(offset, offset + 3)], [255, 255, 255], `${name} visible pixels are white for Android tinting`);
+    }
+  }
 });
 
 test('the large push icon has an opaque light background so transparent pixels do not turn black in notifications', async () => {

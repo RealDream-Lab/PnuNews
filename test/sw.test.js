@@ -250,10 +250,7 @@ test('push icons: the large icon stays branded and the status badge shows a Pers
   await worker.fireEvent('push', pushEvent({ title: 'خبر', body: 'متن', newsId: 1 }));
   const { options } = worker.shown[0];
   assert.equal(options.icon, '/icons/pnu-notification-icon.v7.png?rev=appstore');
-  assert.match(options.badge, /^data:image\/svg\+xml,/);
-  const badge = decodeURIComponent(options.badge.slice('data:image/svg+xml,'.length));
-  assert.match(badge, /<text[^>]*>۱<\/text>/);
-  assert.match(badge, /fill="#fff"/);
+  assert.equal(options.badge, '/icons/pnu-notification-count-1.v1.png?rev=appstore');
   const root = new URL('../public', import.meta.url).pathname;
   assert.ok(readFileSync(`${root}${options.icon.split('?')[0]}`).length > 500);
 });
@@ -267,14 +264,14 @@ test('push grouping: a second news folds the first into ONE notification that li
   assert.equal(digest.title, '۲ خبر تازه در اخبار پیام‌نور');
   assert.equal(digest.tag, 'pnu-digest');
   assert.equal(digest.renotify, true, 'it alerts again when it grows');
-  assert.match(decodeURIComponent(digest.badge.slice('data:image/svg+xml,'.length)), /<text[^>]*>۲<\/text>/);
+  assert.equal(digest.badge, '/icons/pnu-notification-count-2.v1.png?rev=appstore');
   assert.equal(digest.body, '• خبر دوم\n• خبر اول', 'newest first');
   assert.deepEqual(JSON.parse(JSON.stringify(digest.data)), { newsId: null, items: [{ id: 2, title: 'خبر دوم' }, { id: 1, title: 'خبر اول' }] });
 
   await worker.fireEvent('push', pushEvent({ title: 'خبر سوم', body: 'x', newsId: 3 }));
   assert.equal(worker.live.length, 1);
   assert.equal(worker.live[0].title, '۳ خبر تازه در اخبار پیام‌نور');
-  assert.match(decodeURIComponent(worker.live[0].badge.slice('data:image/svg+xml,'.length)), /<text[^>]*>۳<\/text>/);
+  assert.equal(worker.live[0].badge, '/icons/pnu-notification-count-3.v1.png?rev=appstore');
   assert.equal(worker.live[0].body, '• خبر سوم\n• خبر دوم\n• خبر اول');
 });
 
@@ -288,7 +285,7 @@ test('push grouping: only the latest titles are listed, the rest are counted, an
   assert.equal(worker.live[0].title, '۶ خبر تازه در اخبار پیام‌نور', 'the same news is not counted again');
   for (let id = 7; id <= 20; id += 1) await worker.fireEvent('push', pushEvent({ title: `خبر ${id}`, body: 'x', newsId: id }));
   assert.equal(worker.live[0].data.items.length, 10, 'the folded list is kept short');
-  assert.match(decodeURIComponent(worker.live[0].badge.slice('data:image/svg+xml,'.length)), /<text[^>]*>۹\+<\/text>/, 'more than nine news shows ۹+');
+  assert.equal(worker.live[0].badge, '/icons/pnu-notification-count-9plus.v1.png?rev=appstore', 'more than nine news shows ۹+');
 });
 
 test('push grouping: a news after the earlier ones were dismissed is a normal single notification again', async () => {
