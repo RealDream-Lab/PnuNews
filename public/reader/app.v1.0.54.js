@@ -1,21 +1,21 @@
-import { initDock } from "/shared/dock.v1.0.53.js";
+import { initDock } from "/shared/dock.v1.0.54.js";
 import {
   itemSignature,
   planLiveUpdate,
   pinnedSignature,
-} from "/shared/live-plan.v1.0.53.js";
+} from "/shared/live-plan.v1.0.54.js";
 import {
   matchesQuery,
   parseQuery,
   searchKey,
-} from "/shared/quick-search.v1.0.53.js";
-import { fetchOrExplain } from "/shared/network-error.v1.0.53.js";
+} from "/shared/quick-search.v1.0.54.js";
+import { fetchOrExplain } from "/shared/network-error.v1.0.54.js";
 import {
   createBookmarkStore,
   MAX_BOOKMARKS,
   snapFromItem,
   BOOKMARKS_KEY,
-} from "/shared/bookmarks.v1.0.53.js";
+} from "/shared/bookmarks.v1.0.54.js";
 
 const app = document.getElementById("app");
 const newsView = document.getElementById("news-view");
@@ -50,6 +50,7 @@ const eventsTickerViewport = eventsTicker?.querySelector(
 );
 const eventsTickerTrack = eventsTicker?.querySelector(".events-ticker-track");
 const EVENTS_TICKER_START_DELAY_MS = 2000;
+const EVENTS_TICKER_TRANSITION_MS = 60_000;
 const EVENTS_DATE_FORMAT = new Intl.DateTimeFormat(
   "en-CA-u-ca-gregory-nu-latn",
   {
@@ -60,8 +61,11 @@ const EVENTS_DATE_FORMAT = new Intl.DateTimeFormat(
   },
 );
 let eventsTickerDate = null;
+let eventsTickerItemsDate = null;
+let eventsTickerItems = [];
 let eventsTickerLoading = false;
 let eventsTickerRetry = 0;
+let eventsTickerTransition = null;
 let eventsTickerResizeObserver = null;
 let eventsTickerHasStarted = false;
 
@@ -600,8 +604,32 @@ async function syncTodayEvents() {
     const result = await getJson("/api/public/events/today", {
       cache: "no-store",
     });
+    const items = Array.isArray(result.events) ? result.events : [];
+    const dateChanged =
+      eventsTickerItemsDate !== null && eventsTickerItemsDate !== result.date;
+    const previousItems = eventsTickerItems;
     eventsTickerDate = result.date;
-    renderEventsTicker(Array.isArray(result.events) ? result.events : []);
+    eventsTickerItemsDate = result.date;
+    eventsTickerItems = items;
+    clearTimeout(eventsTickerTransition);
+    if (dateChanged && previousItems.length) {
+      const currentTitles = new Set(items.map((item) => item.title));
+      const transitionItems = [
+        ...items,
+        ...previousItems.filter((item) => !currentTitles.has(item.title)),
+      ];
+      if (transitionItems.length > items.length) {
+        renderEventsTicker(transitionItems);
+        eventsTickerTransition = setTimeout(() => {
+          eventsTickerTransition = null;
+          renderEventsTicker(eventsTickerItems);
+        }, EVENTS_TICKER_TRANSITION_MS);
+      } else {
+        renderEventsTicker(items);
+      }
+    } else {
+      renderEventsTicker(items);
+    }
   } catch {
     renderEventsTicker([], "دریافت مناسبت‌های امروز ممکن نشد.");
     if (serverOffset !== null)
@@ -2111,7 +2139,7 @@ try {
   prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === "1";
 } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import("/shared/prayer-card.v1.0.53.js").then((module) => {
+  prayerCard ??= import("/shared/prayer-card.v1.0.54.js").then((module) => {
     prayerModule = module;
     return module.createPrayerCard({
       now: serverNow,
@@ -3196,7 +3224,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import("/shared/bookmark-sync.v1.0.53.js").then(
+  bookmarkSync = import("/shared/bookmark-sync.v1.0.54.js").then(
     ({ createBookmarkSync }) => {
       const controller = createBookmarkSync({
         store: bookmarks,
@@ -3361,7 +3389,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 accountButton.addEventListener("click", async () => {
-  accountModule ??= import("/shared/reader-account.v1.0.53.js");
+  accountModule ??= import("/shared/reader-account.v1.0.54.js");
   try {
     const module = await accountModule;
     module.openAccount({
@@ -3497,7 +3525,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import("/shared/push.v1.0.53.js").then((module) => {
+  return import("/shared/push.v1.0.54.js").then((module) => {
     pushModule = module;
     return module;
   });
@@ -3826,7 +3854,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline("");
 }, 1800);
 const buildDateReady = Promise.race([
-  import("/shared/build-date.v1.0.53.js")
+  import("/shared/build-date.v1.0.54.js")
     .then(({ loadBuildDate }) =>
       loadBuildDate({ signal: buildDateController.signal }),
     )
@@ -4787,7 +4815,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.53.js");
+      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.54.js");
       inlineEdit = initInlineEdit({
         roots: [app, newsView],
         showToast,
