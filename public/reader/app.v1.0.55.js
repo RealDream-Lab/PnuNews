@@ -1,21 +1,21 @@
-import { initDock } from "/shared/dock.v1.0.54.js";
+import { initDock } from "/shared/dock.v1.0.55.js";
 import {
   itemSignature,
   planLiveUpdate,
   pinnedSignature,
-} from "/shared/live-plan.v1.0.54.js";
+} from "/shared/live-plan.v1.0.55.js";
 import {
   matchesQuery,
   parseQuery,
   searchKey,
-} from "/shared/quick-search.v1.0.54.js";
-import { fetchOrExplain } from "/shared/network-error.v1.0.54.js";
+} from "/shared/quick-search.v1.0.55.js";
+import { fetchOrExplain } from "/shared/network-error.v1.0.55.js";
 import {
   createBookmarkStore,
   MAX_BOOKMARKS,
   snapFromItem,
   BOOKMARKS_KEY,
-} from "/shared/bookmarks.v1.0.54.js";
+} from "/shared/bookmarks.v1.0.55.js";
 
 const app = document.getElementById("app");
 const newsView = document.getElementById("news-view");
@@ -44,13 +44,10 @@ const quickSearchClose = document.getElementById("quick-search-close");
 const searchEmpty = document.getElementById("search-empty");
 const pinnedWrap = document.querySelector(".pinned-wrap");
 const calendarCompactBar = document.getElementById("calendar-compact");
-const eventsTicker = document.getElementById("events-ticker");
-const eventsTickerViewport = eventsTicker?.querySelector(
-  ".events-ticker-viewport",
-);
-const eventsTickerTrack = eventsTicker?.querySelector(".events-ticker-track");
-const EVENTS_TICKER_START_DELAY_MS = 2000;
-const EVENTS_TICKER_TRANSITION_MS = 60_000;
+const todayEvents = document.getElementById("today-events");
+const todayEventsCount = document.getElementById("today-events-count");
+const todayEventsList = document.getElementById("today-events-list");
+const EVENT_COUNT_FORMAT = new Intl.NumberFormat("fa-IR");
 const EVENTS_DATE_FORMAT = new Intl.DateTimeFormat(
   "en-CA-u-ca-gregory-nu-latn",
   {
@@ -60,14 +57,9 @@ const EVENTS_DATE_FORMAT = new Intl.DateTimeFormat(
     day: "2-digit",
   },
 );
-let eventsTickerDate = null;
-let eventsTickerItemsDate = null;
-let eventsTickerItems = [];
-let eventsTickerLoading = false;
-let eventsTickerRetry = 0;
-let eventsTickerTransition = null;
-let eventsTickerResizeObserver = null;
-let eventsTickerHasStarted = false;
+let todayEventsDate = null;
+let todayEventsLoading = false;
+let todayEventsRetry = 0;
 
 // The reader's account card: the first card of the strip (before the prayer card). It replaces the old header button, so the
 // node is made here and put into the strip by syncPrayerCard(); the account dialog opens when it is tapped.
@@ -510,133 +502,61 @@ function tehranDateKey(date) {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-function renderEventsTicker(items, message = "") {
-  if (!eventsTickerTrack) return;
-  eventsTickerResizeObserver?.disconnect();
-  eventsTickerTrack.replaceChildren();
+function renderTodayEvents(items, message = "") {
+  if (!todayEvents || !todayEventsCount || !todayEventsList) return;
+  todayEventsList.replaceChildren();
   if (message) {
-    eventsTickerTrack.style.setProperty("--ticker-distance", "0px");
-    const status = document.createElement("span");
-    status.className = "events-ticker-copy";
+    const status = document.createElement("p");
+    status.className = "today-events-status";
+    status.setAttribute("role", "status");
     status.textContent = message;
-    eventsTickerTrack.append(status);
-    dock.setEventsTickerVisible(true);
+    todayEventsList.append(status);
+    todayEventsCount.textContent = "";
+    todayEvents.hidden = false;
     return;
   }
   if (!items.length) {
-    eventsTickerTrack.style.setProperty("--ticker-distance", "0px");
-    dock.setEventsTickerVisible(false);
+    todayEventsCount.textContent = "";
+    todayEvents.hidden = true;
     return;
   }
-  const makeCopy = (hidden = false) => {
-    const copy = document.createElement("span");
-    copy.className = "events-ticker-copy";
-    if (hidden) copy.setAttribute("aria-hidden", "true");
-    const separator = (symbol) => {
-      const ornament = document.createElement("span");
-      ornament.className = "events-ticker-separator";
-      ornament.setAttribute("aria-hidden", "true");
-      ornament.textContent = symbol;
-      return ornament;
-    };
-    items.forEach((item, index) => {
-      if (index) copy.append(separator("❖"));
-      const title = document.createElement("span");
-      title.className = `events-ticker-item${item.holiday ? " is-holiday" : ""}`;
-      title.textContent = item.title;
-      copy.append(title);
-    });
-    copy.append(separator(""));
-    return copy;
-  };
-  const firstDisplay = !eventsTickerHasStarted;
-  if (firstDisplay) {
-    eventsTickerTrack.style.setProperty("--ticker-distance", "0px");
-    eventsTickerTrack.style.animation = "none";
-    eventsTickerHasStarted = true;
+  todayEventsCount.textContent = `${EVENT_COUNT_FORMAT.format(items.length)} مناسبت`;
+  for (const item of items) {
+    const card = document.createElement("article");
+    card.className = `today-event-card${item.holiday ? " is-holiday" : ""}`;
+    const title = document.createElement("h3");
+    title.className = "today-event-title";
+    title.textContent = item.title;
+    card.append(title);
+    if (item.holiday) {
+      const holiday = document.createElement("span");
+      holiday.className = "today-event-holiday";
+      holiday.textContent = "تعطیل رسمی";
+      card.append(holiday);
+    }
+    todayEventsList.append(card);
   }
-  eventsTickerTrack.append(makeCopy());
-  if (typeof ResizeObserver === "function" && eventsTickerViewport) {
-    eventsTickerResizeObserver = new ResizeObserver(fillEventsTicker);
-    eventsTickerResizeObserver.observe(eventsTickerViewport);
-    eventsTickerResizeObserver.observe(eventsTickerTrack.firstElementChild);
-  } else {
-    requestAnimationFrame(fillEventsTicker);
-  }
-  dock.setEventsTickerVisible(true);
-  if (firstDisplay) {
-    startupLoaderHidden.then(() => {
-      setTimeout(() => {
-        requestAnimationFrame(() =>
-          eventsTickerTrack.style.removeProperty("animation"),
-        );
-      }, EVENTS_TICKER_START_DELAY_MS);
-    });
-  }
-}
-
-function fillEventsTicker() {
-  const firstCopy = eventsTickerTrack?.firstElementChild;
-  const viewportWidth = eventsTickerViewport?.clientWidth ?? 0;
-  const copyWidth = firstCopy?.getBoundingClientRect().width ?? 0;
-  if (!firstCopy || !viewportWidth || !copyWidth) return;
-
-  const copyCount = Math.max(2, Math.ceil(viewportWidth / copyWidth) + 1);
-  while (eventsTickerTrack.children.length > copyCount)
-    eventsTickerTrack.lastElementChild.remove();
-  while (eventsTickerTrack.children.length < copyCount) {
-    const copy = firstCopy.cloneNode(true);
-    copy.setAttribute("aria-hidden", "true");
-    eventsTickerTrack.append(copy);
-  }
-  eventsTickerTrack.style.setProperty("--ticker-distance", `${copyWidth}px`);
-  eventsTickerTrack.style.setProperty(
-    "--ticker-duration",
-    `${Math.max(8, copyWidth / 40)}s`,
-  );
+  todayEvents.hidden = false;
 }
 
 async function syncTodayEvents() {
-  if (eventsTickerLoading) return;
-  eventsTickerLoading = true;
-  clearTimeout(eventsTickerRetry);
+  if (todayEventsLoading) return;
+  todayEventsLoading = true;
+  clearTimeout(todayEventsRetry);
   try {
     const result = await getJson("/api/public/events/today", {
       cache: "no-store",
     });
     const items = Array.isArray(result.events) ? result.events : [];
-    const dateChanged =
-      eventsTickerItemsDate !== null && eventsTickerItemsDate !== result.date;
-    const previousItems = eventsTickerItems;
-    eventsTickerDate = result.date;
-    eventsTickerItemsDate = result.date;
-    eventsTickerItems = items;
-    clearTimeout(eventsTickerTransition);
-    if (dateChanged && previousItems.length) {
-      const currentTitles = new Set(items.map((item) => item.title));
-      const transitionItems = [
-        ...items,
-        ...previousItems.filter((item) => !currentTitles.has(item.title)),
-      ];
-      if (transitionItems.length > items.length) {
-        renderEventsTicker(transitionItems);
-        eventsTickerTransition = setTimeout(() => {
-          eventsTickerTransition = null;
-          renderEventsTicker(eventsTickerItems);
-        }, EVENTS_TICKER_TRANSITION_MS);
-      } else {
-        renderEventsTicker(items);
-      }
-    } else {
-      renderEventsTicker(items);
-    }
+    todayEventsDate = result.date;
+    renderTodayEvents(items);
   } catch {
-    renderEventsTicker([], "دریافت مناسبت‌های امروز ممکن نشد.");
+    renderTodayEvents([], "دریافت مناسبت‌های امروز ممکن نشد.");
     if (serverOffset !== null)
-      eventsTickerDate = tehranDateKey(new Date(serverNow()));
-    eventsTickerRetry = setTimeout(syncTodayEvents, 5 * 60_000);
+      todayEventsDate = tehranDateKey(new Date(serverNow()));
+    todayEventsRetry = setTimeout(syncTodayEvents, 5 * 60_000);
   } finally {
-    eventsTickerLoading = false;
+    todayEventsLoading = false;
   }
 }
 
@@ -2084,7 +2004,7 @@ function paintCalendar() {
         const clock = calendarNode.querySelector(".calendar-time bdi");
         if (clock) clock.textContent = CLOCK_FORMAT.format(tickNow);
         paintCompactCalendar(tickNow);
-        if (eventsTickerDate !== tehranDateKey(tickNow)) syncTodayEvents();
+        if (todayEventsDate !== tehranDateKey(tickNow)) syncTodayEvents();
         if (tickNow.getSeconds() === 0) {
           refreshPrayerCountdown();
           syncPrayerCard();
@@ -2139,7 +2059,7 @@ try {
   prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === "1";
 } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import("/shared/prayer-card.v1.0.54.js").then((module) => {
+  prayerCard ??= import("/shared/prayer-card.v1.0.55.js").then((module) => {
     prayerModule = module;
     return module.createPrayerCard({
       now: serverNow,
@@ -3224,7 +3144,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import("/shared/bookmark-sync.v1.0.54.js").then(
+  bookmarkSync = import("/shared/bookmark-sync.v1.0.55.js").then(
     ({ createBookmarkSync }) => {
       const controller = createBookmarkSync({
         store: bookmarks,
@@ -3389,7 +3309,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 accountButton.addEventListener("click", async () => {
-  accountModule ??= import("/shared/reader-account.v1.0.54.js");
+  accountModule ??= import("/shared/reader-account.v1.0.55.js");
   try {
     const module = await accountModule;
     module.openAccount({
@@ -3525,7 +3445,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import("/shared/push.v1.0.54.js").then((module) => {
+  return import("/shared/push.v1.0.55.js").then((module) => {
     pushModule = module;
     return module;
   });
@@ -3854,7 +3774,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline("");
 }, 1800);
 const buildDateReady = Promise.race([
-  import("/shared/build-date.v1.0.54.js")
+  import("/shared/build-date.v1.0.55.js")
     .then(({ loadBuildDate }) =>
       loadBuildDate({ signal: buildDateController.signal }),
     )
@@ -4815,7 +4735,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.54.js");
+      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.55.js");
       inlineEdit = initInlineEdit({
         roots: [app, newsView],
         showToast,

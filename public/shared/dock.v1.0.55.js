@@ -4,16 +4,10 @@
 export function initDock({ showToast = () => {} } = {}) {
   const radioRoot = document.getElementById('radio-root');
   const dockElement = radioRoot?.closest('.site-dock');
-  const eventsTicker = document.getElementById('events-ticker');
 
   function updateDockVisibility() {
     const radioVisible = !document.documentElement.classList.contains('radio-hidden') && radioRoot?.querySelector('.radio-bar');
-    if (dockElement) dockElement.hidden = !radioVisible && eventsTicker?.hidden !== false;
-  }
-
-  function setEventsTickerVisible(visible) {
-    if (eventsTicker) eventsTicker.hidden = !visible;
-    updateDockVisibility();
+    if (dockElement) dockElement.hidden = !radioVisible;
   }
 
   let audio = null;
@@ -291,5 +285,5 @@ export function initDock({ showToast = () => {} } = {}) {
     stop();
   }
 
-  return { renderRadio, loadRadio, setMediaMetadata, stopRadio, autoplayRadio, setEventsTickerVisible, refreshDockVisibility: updateDockVisibility };
+  return { renderRadio, loadRadio, setMediaMetadata, stopRadio, autoplayRadio, refreshDockVisibility: updateDockVisibility };
 }
