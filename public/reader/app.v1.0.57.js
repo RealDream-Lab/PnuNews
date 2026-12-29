@@ -1,21 +1,21 @@
-import { initDock } from "/shared/dock.v1.0.56.js";
+import { initDock } from "/shared/dock.v1.0.57.js";
 import {
   itemSignature,
   planLiveUpdate,
   pinnedSignature,
-} from "/shared/live-plan.v1.0.56.js";
+} from "/shared/live-plan.v1.0.57.js";
 import {
   matchesQuery,
   parseQuery,
   searchKey,
-} from "/shared/quick-search.v1.0.56.js";
-import { fetchOrExplain } from "/shared/network-error.v1.0.56.js";
+} from "/shared/quick-search.v1.0.57.js";
+import { fetchOrExplain } from "/shared/network-error.v1.0.57.js";
 import {
   createBookmarkStore,
   MAX_BOOKMARKS,
   snapFromItem,
   BOOKMARKS_KEY,
-} from "/shared/bookmarks.v1.0.56.js";
+} from "/shared/bookmarks.v1.0.57.js";
 
 const app = document.getElementById("app");
 const newsView = document.getElementById("news-view");
@@ -45,9 +45,7 @@ const searchEmpty = document.getElementById("search-empty");
 const pinnedWrap = document.querySelector(".pinned-wrap");
 const calendarCompactBar = document.getElementById("calendar-compact");
 const todayEvents = document.getElementById("today-events");
-const todayEventsCount = document.getElementById("today-events-count");
 const todayEventsList = document.getElementById("today-events-list");
-const EVENT_COUNT_FORMAT = new Intl.NumberFormat("fa-IR");
 const EVENTS_DATE_FORMAT = new Intl.DateTimeFormat(
   "en-CA-u-ca-gregory-nu-latn",
   {
@@ -60,6 +58,8 @@ const EVENTS_DATE_FORMAT = new Intl.DateTimeFormat(
 let todayEventsDate = null;
 let todayEventsLoading = false;
 let todayEventsRetry = 0;
+let todayEventsItems = [];
+let todayEventsMessage = "";
 
 // The reader's account card: the first card of the strip (before the prayer card). It replaces the old header button, so the
 // node is made here and put into the strip by syncPrayerCard(); the account dialog opens when it is tapped.
@@ -350,6 +350,7 @@ const DEFAULT_PREFS = Object.freeze({
   province: true,
   siblings: true,
   prayer: false,
+  events: true,
 });
 const prefs = { ...DEFAULT_PREFS };
 try {
@@ -503,24 +504,27 @@ function tehranDateKey(date) {
 }
 
 function renderTodayEvents(items, message = "") {
-  if (!todayEvents || !todayEventsCount || !todayEventsList) return;
+  if (!todayEvents || !todayEventsList) return;
+  todayEventsItems = items;
+  todayEventsMessage = message;
   todayEventsList.replaceChildren();
+  if (!prefs.events) {
+    todayEvents.hidden = true;
+    return;
+  }
   if (message) {
     const status = document.createElement("p");
     status.className = "today-events-status";
     status.setAttribute("role", "status");
     status.textContent = message;
     todayEventsList.append(status);
-    todayEventsCount.textContent = "";
     todayEvents.hidden = false;
     return;
   }
   if (!items.length) {
-    todayEventsCount.textContent = "";
     todayEvents.hidden = true;
     return;
   }
-  todayEventsCount.textContent = `${EVENT_COUNT_FORMAT.format(items.length)} مناسبت`;
   for (const item of items) {
     const card = document.createElement("article");
     card.className = `today-event-card${item.holiday ? " is-holiday" : ""}`;
@@ -2059,7 +2063,7 @@ try {
   prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === "1";
 } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import("/shared/prayer-card.v1.0.56.js").then((module) => {
+  prayerCard ??= import("/shared/prayer-card.v1.0.57.js").then((module) => {
     prayerModule = module;
     return module.createPrayerCard({
       now: serverNow,
@@ -3144,7 +3148,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import("/shared/bookmark-sync.v1.0.56.js").then(
+  bookmarkSync = import("/shared/bookmark-sync.v1.0.57.js").then(
     ({ createBookmarkSync }) => {
       const controller = createBookmarkSync({
         store: bookmarks,
@@ -3309,7 +3313,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 accountButton.addEventListener("click", async () => {
-  accountModule ??= import("/shared/reader-account.v1.0.56.js");
+  accountModule ??= import("/shared/reader-account.v1.0.57.js");
   try {
     const module = await accountModule;
     module.openAccount({
@@ -3426,6 +3430,8 @@ settingsDialog.addEventListener("change", (event) => {
     syncAutoplaySwitch({ animate: true });
   } else if (key === "prayer") {
     setPrayerPreference(prefs.prayer);
+  } else if (key === "events") {
+    renderTodayEvents(todayEventsItems, todayEventsMessage);
   } else if (key === "autoplay") {
     // only matters at the next page load
   } else if (state.city && !state.newsId) resetFeed();
@@ -3445,7 +3451,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import("/shared/push.v1.0.56.js").then((module) => {
+  return import("/shared/push.v1.0.57.js").then((module) => {
     pushModule = module;
     return module;
   });
@@ -3774,7 +3780,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline("");
 }, 1800);
 const buildDateReady = Promise.race([
-  import("/shared/build-date.v1.0.56.js")
+  import("/shared/build-date.v1.0.57.js")
     .then(({ loadBuildDate }) =>
       loadBuildDate({ signal: buildDateController.signal }),
     )
@@ -4735,7 +4741,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.56.js");
+      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.57.js");
       inlineEdit = initInlineEdit({
         roots: [app, newsView],
         showToast,

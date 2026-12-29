@@ -16,8 +16,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="اخبار پیام‌نور">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="/reader/styles.v1.0.56.css">
-  <script src="/shared/theme.v1.0.56.js"></script>
+  <link rel="stylesheet" href="/reader/styles.v1.0.57.css">
+  <script src="/shared/theme.v1.0.57.js"></script>
   <title>اخبار پیام‌نور</title>
 </head>
 <body>
@@ -91,8 +91,7 @@
         <h1 id="feed-heading" class="sr-only">خبرهای پیام‌نور</h1><p class="intro-copy" id="feed-description">برای دیدن خبرهای مرتبط، مرکز دانشگاهی خود را انتخاب کنید.</p>
       </section>
       <div id="new-items-banner" class="new-items-banner" hidden><button type="button" aria-live="polite">خبر جدیدی منتشر شد؛ برای دیدن، ضربه بزنید</button></div>
-      <section id="today-events" class="today-events" aria-labelledby="today-events-heading" hidden>
-        <div class="today-events-header"><h2 id="today-events-heading">مناسبت‌های امروز</h2><span id="today-events-count" class="today-events-count"></span></div>
+      <section id="today-events" class="today-events" aria-label="مناسبت‌های امروز" hidden>
         <div id="today-events-list" class="today-events-list" aria-live="polite"></div>
       </section>
       <div class="pinned-wrap">
@@ -128,6 +127,7 @@
           <label class="setting-row"><span class="setting-text"><strong>پخش خودکار رادیو</strong></span><input type="checkbox" role="switch" class="switch" data-pref="autoplay"></label>
         </div></div>
         <label id="prayer-row" class="setting-row" hidden><span class="setting-text"><strong>کارت اوقات شرعی</strong></span><input type="checkbox" role="switch" class="switch" data-pref="prayer" disabled></label>
+        <label class="setting-row"><span class="setting-text"><strong>مناسبت‌های امروز</strong></span><input type="checkbox" role="switch" class="switch" data-pref="events"></label>
         <label class="setting-row"><span class="setting-text"><strong>خبرهای سازمان مرکزی</strong></span><input type="checkbox" role="switch" class="switch" data-pref="country"></label>
         <label class="setting-row"><span class="setting-text"><strong id="pref-province-title">خبرهای استان من</strong></span><input type="checkbox" role="switch" class="switch" data-pref="province"></label>
         <label class="setting-row"><span class="setting-text"><strong id="pref-siblings-title">خبرهای مراکز هم‌استانی</strong></span><input type="checkbox" role="switch" class="switch" data-pref="siblings"></label>
@@ -166,6 +166,6 @@
     <figure class="lightbox-figure"><img id="lightbox-image" class="lightbox-image" alt="" referrerpolicy="no-referrer"><figcaption id="lightbox-caption" class="lightbox-caption"></figcaption></figure>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/reader/app.v1.0.56.js"></script>
+  <script type="module" src="/reader/app.v1.0.57.js"></script>
 </body>
 </html>
