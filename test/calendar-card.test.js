@@ -619,8 +619,9 @@ test("today's event cards appear before the important-news strip and outside the
   assert.match(app, /syncTodayEvents\(\);/);
   assert.match(app, /todayEventsDate !== tehranDateKey\(tickNow\)/);
   assert.match(css, /\.site-dock\{position:fixed;inset-inline:0;bottom:0/);
-  assert.match(css, /\.today-events-list\{display:flex/);
-  assert.match(css, /@media\(min-width:640px\)\{\.today-events-list\{display:grid/);
+  assert.match(css, /\.today-events\{display:flex;align-items:center/);
+  assert.match(css, /\.today-events-list\{flex:1;min-width:0;display:flex/);
+  assert.match(css, /\.today-event-card\{flex:0 0 min\(58vw,17rem\);[^}]*min-height:2\.5rem/);
   assert.doesNotMatch(css, /events-ticker|events-ticker-scroll/);
   assert.doesNotMatch(dock, /events-ticker|setEventsTickerVisible/);
 });
