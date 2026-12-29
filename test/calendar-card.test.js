@@ -623,6 +623,10 @@ test("today's event cards appear before the important-news strip and outside the
   assert.match(css, /\.today-events\{display:flex;align-items:center/);
   assert.match(css, /\.today-events-list\{flex:1;min-width:0;display:flex/);
   assert.match(css, /\.today-event-card\{flex:0 0 min\(58vw,17rem\);[^}]*min-height:2\.5rem/);
+  assert.match(app, /todayEventsList\.addEventListener\(\s*"wheel",\s*\(event\) => \{\s*if \(event\.ctrlKey \|\| Math\.abs\(event\.deltaX\) >= Math\.abs\(event\.deltaY\)\)\s*return;/);
+  assert.match(app, /max <= 2 \|\|\s*\(event\.deltaY > 0 && position >= max - 1\) \|\|\s*\(event\.deltaY < 0 && position <= 1\)/);
+  assert.match(app, /event\.preventDefault\(\);\s*todayEventsList\.scrollLeft \+=/);
+  assert.match(app, /todayEventsList\.scrollLeft \+=\s*\(event\.deltaMode === 1 \? event\.deltaY \* 16 : event\.deltaY\) \*\s*\(getComputedStyle\(todayEventsList\)\.direction === "rtl" \? -1 : 1\)/);
   assert.doesNotMatch(css, /events-ticker|events-ticker-scroll/);
   assert.doesNotMatch(dock, /events-ticker|setEventsTickerVisible/);
 });
