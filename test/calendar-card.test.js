@@ -19,6 +19,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const version = JSON.parse(readFileSync(`${root}package.json`, "utf8")).version;
 const app = readFileSync(`${root}public/reader/app.v${version}.js`, "utf8");
 const css = readFileSync(`${root}public/reader/styles.v${version}.css`, "utf8");
+const dock = readFileSync(`${root}public/shared/dock.v${version}.js`, "utf8");
 const calendar = app.slice(
   app.indexOf("// ---------- Calendar card"),
   app.indexOf("function openPrayerGate()"),
@@ -601,92 +602,50 @@ test("only the senior admin can confirm a Hijri month start, and the saved day m
   }
 });
 
-test("the reader dock places the accessible events ticker above the radio and adapts the dock height", () => {
+test("today's event cards appear before the important-news strip and outside the dock", () => {
   const html = readFileSync(`${root}public/index.html`, "utf8");
-  const ticker = html.indexOf('id="events-ticker"');
+  const events = html.indexOf('id="today-events"');
+  const pinned = html.indexOf('class="pinned-wrap"');
   const radio = html.indexOf('id="radio-root"');
-  assert.ok(ticker > 0 && ticker < radio);
+  assert.ok(events > 0 && events < pinned);
+  assert.ok(events < radio);
   assert.match(
     html,
-    /id="events-ticker" class="events-ticker"[^>]*aria-label="مناسبت‌ها"/,
+    /id="today-events" class="today-events"[^>]*hidden/,
   );
-  assert.doesNotMatch(html, /class="events-ticker-label"/);
-  assert.doesNotMatch(html, /<strong class="events-ticker-label">امروز<\/strong>/);
+  assert.match(html, /id="today-events-heading">مناسبت‌های امروز<\/h2>/);
+  assert.match(html, /id="today-events-list" class="today-events-list" aria-live="polite"/);
+  assert.doesNotMatch(html, /events-ticker/);
   assert.match(app, /syncTodayEvents\(\);/);
-  assert.match(app, /eventsTickerDate !== tehranDateKey\(tickNow\)/);
+  assert.match(app, /todayEventsDate !== tehranDateKey\(tickNow\)/);
   assert.match(css, /\.site-dock\{position:fixed;inset-inline:0;bottom:0/);
-  assert.match(
-    css,
-    /@media\(prefers-reduced-motion:reduce\)\{\.events-ticker-track\{animation:none/,
-  );
+  assert.match(css, /\.today-events-list\{display:flex/);
+  assert.match(css, /@media\(min-width:640px\)\{\.today-events-list\{display:grid/);
+  assert.doesNotMatch(css, /events-ticker|events-ticker-scroll/);
+  assert.doesNotMatch(dock, /events-ticker|setEventsTickerVisible/);
 });
 
-test("the first ticker pause starts only after the startup loader is hidden", () => {
-  const compactApp = app.replace(/\s+/g, "").replace(/,(?=[)\]])/g, "");
+test("today's section hides when there are no events and renders multiple events as separate cards", () => {
   assert.match(
-    compactApp,
-    /conststartupLoaderHidden=newPromise\(\(resolve\)=>\{resolveStartupLoaderHidden=resolve;\}\)/,
+    app,
+    /if \(!items\.length\) \{\s*todayEventsCount\.textContent = "";\s*todayEvents\.hidden = true;/,
   );
   assert.match(
-    compactApp,
-    /consthideElement=\(\)=>\{startupLoaderEl\.hidden=true;resolveStartupLoaderHidden\(\);\}/,
+    app,
+    /todayEventsCount\.textContent = `\$\{EVENT_COUNT_FORMAT\.format\(items\.length\)\} مناسبت`;/,
   );
-  assert.match(
-    compactApp,
-    /startupLoaderHidden\.then\(\(\)=>\{setTimeout\(\(\)=>\{requestAnimationFrame\(\(\)=>eventsTickerTrack\.style\.removeProperty\("animation"\)\);\},EVENTS_TICKER_START_DELAY_MS\);\}\)/,
-  );
-  assert.match(
-    compactApp,
-    /constEVENTS_TICKER_START_DELAY_MS=2000;/,
-  );
+  assert.match(app, /for \(const item of items\) \{/);
+  assert.match(app, /card\.className = `today-event-card\$\{item\.holiday \? " is-holiday" : ""\}`;/);
+  assert.match(app, /todayEventsList\.append\(card\);/);
+  assert.match(app, /holiday\.textContent = "تعطیل رسمی";/);
+  assert.match(app, /renderTodayEvents\(\[\], "دریافت مناسبت‌های امروز ممکن نشد\."\);/);
 });
 
 test("events refresh as soon as the Tehran date changes", () => {
   const compactCalendar = calendar.replace(/\s+/g, "").replace(/,(?=[)\]])/g, "");
   const dateCheck = compactCalendar.indexOf(
-    "if(eventsTickerDate!==tehranDateKey(tickNow))syncTodayEvents();",
+    "if(todayEventsDate!==tehranDateKey(tickNow))syncTodayEvents();",
   );
   const minuteCheck = compactCalendar.indexOf("if(tickNow.getSeconds()===0)");
   assert.ok(dateCheck >= 0 && dateCheck < minuteCheck);
-});
-
-test("new-day events lead the ticker while unmatched previous events remain for one minute", () => {
-  const compactApp = app.replace(/\s+/g, "");
-  assert.match(
-    compactApp,
-    /eventsTickerItemsDate!==null&&eventsTickerItemsDate!==result\.date/,
-  );
-  assert.match(
-    compactApp,
-    /consttransitionItems=\[\.\.\.items,\.\.\.previousItems\.filter\(\(item\)=>!currentTitles\.has\(item\.title\)\),?\];/,
-  );
-  assert.match(compactApp, /constEVENTS_TICKER_TRANSITION_MS=60_000;/);
-  assert.match(
-    compactApp,
-    /renderEventsTicker\(eventsTickerItems\);\},EVENTS_TICKER_TRANSITION_MS\);/,
-  );
-});
-
-test("the daily ticker moves right continuously and fills the viewport with seamless event copies", () => {
-  assert.match(app, /if \(index\) copy\.append\(separator\("❖"\)\);/);
-  assert.match(app, /copy\.append\(separator\(""\)\);/);
-  assert.match(app, /Math\.ceil\(viewportWidth \/ copyWidth\) \+ 1/);
-  assert.match(app, /setProperty\("--ticker-distance", `\$\{copyWidth\}px`\)/);
-  assert.match(
-    app,
-    /eventsTickerTrack\.style\.animation = "none";/,
-  );
-  assert.match(
-    app,
-    /startupLoaderHidden\.then\(\(\) => \{\s*setTimeout\(\(\) => \{\s*requestAnimationFrame\(\(\) =>\s*eventsTickerTrack\.style\.removeProperty\("animation"\),?\s*\);\s*\}, EVENTS_TICKER_START_DELAY_MS\);/,
-  );
-  assert.match(
-    css,
-    /@keyframes events-ticker-scroll\{from\{transform:translateX\(0\)\}to\{transform:translateX\(var\(--ticker-distance,0px\)\)\}\}/,
-  );
-  assert.match(css, /\.events-ticker-separator\{[^}]*padding-inline:1\.25rem/);
-  assert.ok(
-    !css.includes("20vw"),
-    "the loop boundary has no viewport-sized gap",
-  );
 });
