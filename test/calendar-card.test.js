@@ -613,8 +613,9 @@ test("today's event cards appear before the important-news strip and outside the
     html,
     /id="today-events" class="today-events"[^>]*hidden/,
   );
-  assert.match(html, /id="today-events-heading">مناسبت‌های امروز<\/h2>/);
+  assert.match(html, /id="today-events" class="today-events" aria-label="مناسبت‌های امروز" hidden/);
   assert.match(html, /id="today-events-list" class="today-events-list" aria-live="polite"/);
+  assert.doesNotMatch(html, /today-events-heading|today-events-count/);
   assert.doesNotMatch(html, /events-ticker/);
   assert.match(app, /syncTodayEvents\(\);/);
   assert.match(app, /todayEventsDate !== tehranDateKey\(tickNow\)/);
@@ -629,17 +630,24 @@ test("today's event cards appear before the important-news strip and outside the
 test("today's section hides when there are no events and renders multiple events as separate cards", () => {
   assert.match(
     app,
-    /if \(!items\.length\) \{\s*todayEventsCount\.textContent = "";\s*todayEvents\.hidden = true;/,
-  );
-  assert.match(
-    app,
-    /todayEventsCount\.textContent = `\$\{EVENT_COUNT_FORMAT\.format\(items\.length\)\} مناسبت`;/,
+    /if \(!prefs\.events\) \{\s*todayEvents\.hidden = true;\s*return;\s*\}/,
   );
   assert.match(app, /for \(const item of items\) \{/);
   assert.match(app, /card\.className = `today-event-card\$\{item\.holiday \? " is-holiday" : ""\}`;/);
   assert.match(app, /todayEventsList\.append\(card\);/);
   assert.match(app, /holiday\.textContent = "تعطیل رسمی";/);
   assert.match(app, /renderTodayEvents\(\[\], "دریافت مناسبت‌های امروز ممکن نشد\."\);/);
+});
+
+test("the today-events setting defaults on, persists, and immediately hides or restores its cards", () => {
+  const html = readFileSync(`${root}public/index.html`, "utf8");
+  assert.match(
+    html,
+    /<label class="setting-row"><span class="setting-text"><strong>مناسبت‌های امروز<\/strong><\/span><input type="checkbox" role="switch" class="switch" data-pref="events"><\/label>/,
+  );
+  assert.match(app, /events: true,/);
+  assert.match(app, /prefs\[key\] = event\.target\.checked;\s*try \{\s*localStorage\.setItem\(PREFS_KEY, JSON\.stringify\(prefs\)\);/);
+  assert.match(app, /else if \(key === "events"\) \{\s*renderTodayEvents\(todayEventsItems, todayEventsMessage\);/);
 });
 
 test("events refresh as soon as the Tehran date changes", () => {
