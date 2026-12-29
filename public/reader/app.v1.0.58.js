@@ -1,21 +1,21 @@
-import { initDock } from "/shared/dock.v1.0.57.js";
+import { initDock } from "/shared/dock.v1.0.58.js";
 import {
   itemSignature,
   planLiveUpdate,
   pinnedSignature,
-} from "/shared/live-plan.v1.0.57.js";
+} from "/shared/live-plan.v1.0.58.js";
 import {
   matchesQuery,
   parseQuery,
   searchKey,
-} from "/shared/quick-search.v1.0.57.js";
-import { fetchOrExplain } from "/shared/network-error.v1.0.57.js";
+} from "/shared/quick-search.v1.0.58.js";
+import { fetchOrExplain } from "/shared/network-error.v1.0.58.js";
 import {
   createBookmarkStore,
   MAX_BOOKMARKS,
   snapFromItem,
   BOOKMARKS_KEY,
-} from "/shared/bookmarks.v1.0.57.js";
+} from "/shared/bookmarks.v1.0.58.js";
 
 const app = document.getElementById("app");
 const newsView = document.getElementById("news-view");
@@ -2063,7 +2063,7 @@ try {
   prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === "1";
 } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import("/shared/prayer-card.v1.0.57.js").then((module) => {
+  prayerCard ??= import("/shared/prayer-card.v1.0.58.js").then((module) => {
     prayerModule = module;
     return module.createPrayerCard({
       now: serverNow,
@@ -3148,7 +3148,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import("/shared/bookmark-sync.v1.0.57.js").then(
+  bookmarkSync = import("/shared/bookmark-sync.v1.0.58.js").then(
     ({ createBookmarkSync }) => {
       const controller = createBookmarkSync({
         store: bookmarks,
@@ -3313,7 +3313,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 accountButton.addEventListener("click", async () => {
-  accountModule ??= import("/shared/reader-account.v1.0.57.js");
+  accountModule ??= import("/shared/reader-account.v1.0.58.js");
   try {
     const module = await accountModule;
     module.openAccount({
@@ -3451,7 +3451,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import("/shared/push.v1.0.57.js").then((module) => {
+  return import("/shared/push.v1.0.58.js").then((module) => {
     pushModule = module;
     return module;
   });
@@ -3780,7 +3780,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline("");
 }, 1800);
 const buildDateReady = Promise.race([
-  import("/shared/build-date.v1.0.57.js")
+  import("/shared/build-date.v1.0.58.js")
     .then(({ loadBuildDate }) =>
       loadBuildDate({ signal: buildDateController.signal }),
     )
@@ -4299,10 +4299,8 @@ pinnedStrip.addEventListener(
 );
 updatePinnedNav();
 
-// Once, when the home page opens: if the top cards do not all fit, the strip glides a little toward the hidden ones and comes
-// back, so the reader notices there are more up there. It waits until the loading layer is gone and the strip has stopped
-// changing, never runs for reduced motion, in a background tab, on an article, or when the strip is off screen, and gives up
-// at the first touch, wheel, key or scroll of the reader's own (leaving the strip wherever they put it).
+// Once, when the home page opens: the top strip gets first turn; the events strip follows after it finishes.
+// Each hint waits until the page is ready, respects reduced motion and stops immediately for the reader's input.
 // It goes all the way to the end of the last card and back. Each card takes the same time (one second unless the main admin chose another,
 // half a second to three in /api/public/config), so a strip of five cards moves for five seconds each way; never less than half a second.
 const PINNED_HINT_HOLD_MS = 350;
@@ -4324,14 +4322,15 @@ const pinnedHintLeg = (distance) => {
 };
 let pinnedHintDone = false;
 let pinnedHintTimer = 0;
+let pinnedHintFinished = false;
+let todayEventsHintDone = false;
 const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
-function pinnedHintReady() {
+function stripHintEnvironmentReady(strip, section = strip) {
   if (
-    pinnedHintDone ||
     reducedMotion.matches ||
     document.hidden ||
-    pinnedStrip.hidden
+    section.hidden
   )
     return false;
   if (
@@ -4340,18 +4339,40 @@ function pinnedHintReady() {
   )
     return false; // still loading, or an article is open
   if (document.querySelector("dialog[open]")) return false;
-  const { max, position } = pinnedRange();
-  if (max < 24 || position > 2) return false; // everything fits, or the reader has already moved it
-  const box = pinnedStrip.getBoundingClientRect();
+  const box = strip.getBoundingClientRect();
   return box.bottom > 0 && box.top < innerHeight;
 }
 
-function playPinnedHint() {
-  pinnedHintDone = true;
-  const { max } = pinnedRange();
-  const distance = max; // the whole way: the end of the last card
-  const direction = pinnedDirection();
-  const leg = pinnedHintLeg(distance);
+function pinnedHintReady() {
+  if (pinnedHintDone || !stripHintEnvironmentReady(pinnedStrip)) return false;
+  const { max, position } = pinnedRange();
+  return max >= 24 && position <= 2;
+}
+
+function pinnedHintSettledReady() {
+  if (pinnedHintDone || !stripHintEnvironmentReady(pinnedStrip)) return false;
+  const { max, position } = pinnedRange();
+  return max < 24 && position <= 2;
+}
+
+function todayEventsRange() {
+  return {
+    max: todayEventsList.scrollWidth - todayEventsList.clientWidth,
+    position: Math.abs(todayEventsList.scrollLeft),
+  };
+}
+
+function todayEventsHintLeg(distance) {
+  const cardWidth =
+    todayEventsList.scrollWidth /
+    Math.max(1, todayEventsList.children.length);
+  return Math.max(
+    PINNED_HINT_MIN_LEG_MS,
+    (distance / Math.max(1, cardWidth)) * pinnedHintSeconds() * 1000,
+  );
+}
+
+function playStripHint(strip, distance, direction, leg, onComplete = () => {}) {
   const total = leg + PINNED_HINT_HOLD_MS + leg;
   const offsetAt = (elapsed) => {
     if (elapsed < leg) return distance * easeInOut(elapsed / leg);
@@ -4363,37 +4384,91 @@ function playPinnedHint() {
   let frame = 0;
   let expected = 0;
   const start = performance.now();
-  const stop = () => {
+  const onInteraction = () => stop();
+  const stop = (completed = false) => {
     cancelAnimationFrame(frame);
     for (const type of ["pointerdown", "touchstart", "wheel", "keydown"])
-      pinnedStrip.removeEventListener(type, stop);
+      strip.removeEventListener(type, onInteraction);
+    strip.classList.remove("is-hinting");
+    if (completed) onComplete();
   };
   const tick = (now) => {
-    // somebody else moved the strip (a swipe, the arrows, the keyboard): that is the reader's, leave it alone
-    if (Math.abs(Math.abs(pinnedStrip.scrollLeft) - expected) > 3) {
+    if (Math.abs(Math.abs(strip.scrollLeft) - expected) > 3) {
       stop();
       return;
     }
     const elapsed = now - start;
     expected = elapsed >= total ? 0 : offsetAt(elapsed);
-    pinnedStrip.scrollLeft = expected * direction;
+    strip.scrollLeft = expected * direction;
     if (elapsed >= total) {
-      stop();
+      stop(true);
       return;
     }
     frame = requestAnimationFrame(tick);
   };
   for (const type of ["pointerdown", "touchstart", "wheel", "keydown"])
-    pinnedStrip.addEventListener(type, stop, { passive: true });
+    strip.addEventListener(type, onInteraction, { passive: true });
+  strip.classList.add("is-hinting");
   frame = requestAnimationFrame(tick);
 }
+
+function playPinnedHint(onComplete) {
+  pinnedHintDone = true;
+  const { max } = pinnedRange();
+  const distance = max;
+  playStripHint(
+    pinnedStrip,
+    distance,
+    pinnedDirection(),
+    pinnedHintLeg(distance),
+    onComplete,
+  );
+}
+
+function startTodayEventsHint() {
+  if (
+    todayEventsHintDone ||
+    !pinnedHintFinished ||
+    !prefs.events ||
+    todayEvents.hidden ||
+    todayEventsMessage
+  )
+    return;
+  if (!stripHintEnvironmentReady(todayEventsList, todayEvents)) return;
+  const { max, position } = todayEventsRange();
+  if (position > 2 || max < 24) {
+    todayEventsHintDone = true;
+    return;
+  }
+  todayEventsHintDone = true;
+  const direction =
+    getComputedStyle(todayEventsList).direction === "rtl" ? -1 : 1;
+  playStripHint(
+    todayEventsList,
+    max,
+    direction,
+    todayEventsHintLeg(max),
+  );
+}
+
+new MutationObserver(startTodayEventsHint).observe(todayEventsList, {
+  childList: true,
+});
 
 function schedulePinnedHint() {
   clearTimeout(pinnedHintTimer);
   if (pinnedHintDone) return;
   pinnedHintTimer = setTimeout(() => {
-    if (pinnedHintReady()) playPinnedHint();
-    else if (!pinnedHintDone && startupLoaderEl && !startupLoaderEl.hidden)
+    if (pinnedHintReady())
+      playPinnedHint(() => {
+        pinnedHintFinished = true;
+        startTodayEventsHint();
+      });
+    else if (pinnedHintSettledReady()) {
+      pinnedHintDone = true;
+      pinnedHintFinished = true;
+      startTodayEventsHint();
+    } else if (!pinnedHintDone && startupLoaderEl && !startupLoaderEl.hidden)
       schedulePinnedHint();
   }, 1200);
 }
@@ -4741,7 +4816,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.57.js");
+      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.58.js");
       inlineEdit = initInlineEdit({
         roots: [app, newsView],
         showToast,

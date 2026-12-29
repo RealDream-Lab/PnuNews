@@ -91,6 +91,7 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 .today-events{display:flex;align-items:center;gap:.55rem;min-width:0;margin-block:.2rem .65rem}
 .today-events[hidden]{display:none}
 .today-events-list{flex:1;min-width:0;display:flex;gap:.4rem;overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:inline proximity}
+.today-events-list.is-hinting{scroll-snap-type:none}
 .today-event-card{flex:0 0 min(58vw,17rem);min-width:0;min-height:2.5rem;display:flex;align-items:center;gap:.4rem;padding:.3rem .55rem;border:1px solid var(--border);border-radius:10px;background:var(--surface);scroll-snap-align:start}
 .today-event-card.is-holiday{border-inline-start:3px solid var(--danger)}
 .today-event-title{min-width:0;margin:0;font-size:.76rem;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
