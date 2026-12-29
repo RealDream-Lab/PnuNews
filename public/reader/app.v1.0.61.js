@@ -1,21 +1,21 @@
-import { initDock } from "/shared/dock.v1.0.60.js";
+import { initDock } from "/shared/dock.v1.0.61.js";
 import {
   itemSignature,
   planLiveUpdate,
   pinnedSignature,
-} from "/shared/live-plan.v1.0.60.js";
+} from "/shared/live-plan.v1.0.61.js";
 import {
   matchesQuery,
   parseQuery,
   searchKey,
-} from "/shared/quick-search.v1.0.60.js";
-import { fetchOrExplain } from "/shared/network-error.v1.0.60.js";
+} from "/shared/quick-search.v1.0.61.js";
+import { fetchOrExplain } from "/shared/network-error.v1.0.61.js";
 import {
   createBookmarkStore,
   MAX_BOOKMARKS,
   snapFromItem,
   BOOKMARKS_KEY,
-} from "/shared/bookmarks.v1.0.60.js";
+} from "/shared/bookmarks.v1.0.61.js";
 
 const app = document.getElementById("app");
 const newsView = document.getElementById("news-view");
@@ -2063,7 +2063,7 @@ try {
   prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === "1";
 } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import("/shared/prayer-card.v1.0.60.js").then((module) => {
+  prayerCard ??= import("/shared/prayer-card.v1.0.61.js").then((module) => {
     prayerModule = module;
     return module.createPrayerCard({
       now: serverNow,
@@ -3148,7 +3148,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import("/shared/bookmark-sync.v1.0.60.js").then(
+  bookmarkSync = import("/shared/bookmark-sync.v1.0.61.js").then(
     ({ createBookmarkSync }) => {
       const controller = createBookmarkSync({
         store: bookmarks,
@@ -3313,7 +3313,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 accountButton.addEventListener("click", async () => {
-  accountModule ??= import("/shared/reader-account.v1.0.60.js");
+  accountModule ??= import("/shared/reader-account.v1.0.61.js");
   try {
     const module = await accountModule;
     module.openAccount({
@@ -3451,7 +3451,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import("/shared/push.v1.0.60.js").then((module) => {
+  return import("/shared/push.v1.0.61.js").then((module) => {
     pushModule = module;
     return module;
   });
@@ -3780,7 +3780,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline("");
 }, 1800);
 const buildDateReady = Promise.race([
-  import("/shared/build-date.v1.0.60.js")
+  import("/shared/build-date.v1.0.61.js")
     .then(({ loadBuildDate }) =>
       loadBuildDate({ signal: buildDateController.signal }),
     )
@@ -4367,6 +4367,7 @@ todayEventsList.addEventListener(
   (event) => {
     if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY))
       return;
+    event.preventDefault();
     const { max, position } = todayEventsRange();
     if (
       max <= 2 ||
@@ -4374,7 +4375,6 @@ todayEventsList.addEventListener(
       (event.deltaY < 0 && position <= 1)
     )
       return;
-    event.preventDefault();
     todayEventsList.scrollLeft +=
       (event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY) *
       (getComputedStyle(todayEventsList).direction === "rtl" ? -1 : 1);
@@ -4836,7 +4836,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.60.js");
+      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.61.js");
       inlineEdit = initInlineEdit({
         roots: [app, newsView],
         showToast,
