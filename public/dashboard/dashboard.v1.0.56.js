@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.55.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.56.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
