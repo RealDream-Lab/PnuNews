@@ -97,6 +97,7 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 .today-event-title{min-width:0;margin:0;font-size:.76rem;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .today-event-holiday{align-self:center;color:var(--danger);font-size:.72rem;font-weight:700}
 .today-events-status{margin:0;color:var(--muted);font-size:.82rem}
+@media(min-width:640px){.today-event-card{flex-basis:min(38vw,25rem)}}
 .new-items-banner{position:fixed;inset-inline:0;bottom:calc(max(var(--dock-height,0px),var(--safe-bottom,0px)) + .75rem);z-index:26;display:flex;justify-content:center;padding:0 1rem;pointer-events:none}
 .new-items-banner[hidden]{display:none}
 .new-items-banner button{pointer-events:auto;width:auto;max-width:100%;padding:.55rem 1.1rem;background:var(--primary);border-color:transparent;color:#fff;font-weight:600;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25);animation:banner-in .28s cubic-bezier(.22,.8,.26,1)}
