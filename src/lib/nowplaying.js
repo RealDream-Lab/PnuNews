@@ -21,6 +21,7 @@ export function describeNowPlayingError(error) {
     case 'https': return 'در سایت امن HTTPS نشانی HTTP پذیرفته نمی‌شود.';
     case 'redirects': return 'نشانی بیش از حد ریدایرکت می‌شود.';
     case 'unsupported': return 'فقط نشانی HTTP یا HTTPS بدون نام کاربری و گذرواژه پذیرفته می‌شود.';
+    case 'live': return 'پاسخ سرور رادیو وضعیت پخش زندهٔ AzuraCast را ندارد.';
     default: return 'خواندن اکنون‌پخش ناموفق بود.';
   }
 }
@@ -52,21 +53,23 @@ function fromSong(song) {
   return title || artist ? { title, artist } : null;
 }
 
+function stationEntry(data, streamUrl = '') {
+  if (!Array.isArray(data)) return data && typeof data === 'object' ? data : null;
+  const stations = data.filter((item) => item && typeof item === 'object');
+  const wanted = String(streamUrl || '');
+  return (wanted && stations.find((item) => {
+    const station = item.station ?? {};
+    return station.listen_url === wanted || (Array.isArray(station.mounts) && station.mounts.some((mount) => mount?.url === wanted));
+  })) || stations[0] || null;
+}
+
 // Understands the usual "now playing" JSON shapes:
 //  - AzuraCast: { now_playing: { song: {...} } } for one station, or an array with one entry per station
 //  - AzuraCast static file / generic: { song: {...} }
 //  - Icecast status-json.xsl: { icestats: { source: {title, artist} | [..] } }
 //  - Shoutcast v2: { songtitle: "Artist - Title" }
 export function parseNowPlaying(data, { streamUrl = '' } = {}) {
-  if (Array.isArray(data)) {
-    const stations = data.filter((item) => item && typeof item === 'object');
-    const wanted = String(streamUrl || '');
-    const match = wanted && stations.find((item) => {
-      const station = item.station ?? {};
-      return station.listen_url === wanted || (Array.isArray(station.mounts) && station.mounts.some((mount) => mount?.url === wanted));
-    });
-    return parseNowPlaying(match || stations[0] || null);
-  }
+  if (Array.isArray(data)) return parseNowPlaying(stationEntry(data, streamUrl));
   if (!data || typeof data !== 'object') return null;
   const direct = fromSong(data.now_playing?.song) ?? fromSong(data.song);
   if (direct) return direct;
@@ -80,10 +83,13 @@ export function parseNowPlaying(data, { streamUrl = '' } = {}) {
   return null;
 }
 
-// Fetches the administrator-supplied URL. Redirects (http -> https, a trailing slash, ...) are followed by hand,
-// and every hop is checked again, so the server still cannot be pointed at the internal network.
-export async function fetchNowPlaying(startUrl, {
-  fetchImpl = fetch, publicUrl = '', streamUrl = '', resolvesPublic = resolvesToPublicAddress, timeoutMs = 5000,
+export function parseLiveStatus(data, { streamUrl = '' } = {}) {
+  const station = stationEntry(data, streamUrl);
+  return typeof station?.live?.is_live === 'boolean' ? station.live.is_live : null;
+}
+
+async function fetchRadioJson(startUrl, {
+  fetchImpl = fetch, publicUrl = '', resolvesPublic = resolvesToPublicAddress, timeoutMs = 5000,
 } = {}) {
   let url = new URL(startUrl);
   const signal = AbortSignal.timeout(timeoutMs);
@@ -103,11 +109,70 @@ export async function fetchNowPlaying(startUrl, {
       continue;
     }
     if (!upstream.ok) throw new NowPlayingError('status', String(upstream.status));
-    let data;
-    try { data = JSON.parse(await readLimitedText(upstream, 256 * 1024)); } catch { throw new NowPlayingError('json'); }
-    return parseNowPlaying(data, { streamUrl });
+    try { return JSON.parse(await readLimitedText(upstream, 256 * 1024)); } catch { throw new NowPlayingError('json'); }
   }
   throw new NowPlayingError('redirects');
+}
+
+// Redirects are followed by hand and every hop is checked so neither the metadata poll nor the stream reader
+// can be redirected to the internal network.
+export async function openRadioStream(startUrl, {
+  fetchImpl = fetch, publicUrl = '', resolvesPublic = resolvesToPublicAddress, timeoutMs = 12_000,
+} = {}) {
+  const controller = new AbortController();
+  let url = new URL(startUrl);
+  try {
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new NowPlayingError('unsupported');
+      if (publicUrl.startsWith('https://') && url.protocol === 'http:') throw new NowPlayingError('https');
+      if (!await resolvesPublic(url.hostname)) throw new NowPlayingError('internal', url.hostname);
+      let upstream;
+      const timeout = setTimeout(() => controller.abort(new Error('stream connection timed out')), timeoutMs);
+      try {
+        upstream = await fetchImpl(url, {
+          signal: controller.signal,
+          redirect: 'manual',
+          headers: { accept: 'audio/mpeg, audio/*;q=0.9, */*;q=0.1' },
+        });
+      } catch (error) {
+        throw new NowPlayingError('network', error.cause?.code || error.name || error.message);
+      } finally {
+        clearTimeout(timeout);
+      }
+      const location = upstream.headers?.get?.('location');
+      if (upstream.status >= 300 && upstream.status < 400 && location) {
+        await upstream.body?.cancel().catch(() => {});
+        url = new URL(location, url);
+        continue;
+      }
+      if (!upstream.ok) {
+        await upstream.body?.cancel().catch(() => {});
+        throw new NowPlayingError('status', String(upstream.status));
+      }
+      if (!upstream.body) throw new NowPlayingError('network', 'empty audio stream');
+      return { response: upstream, controller, url };
+    }
+    throw new NowPlayingError('redirects');
+  } catch (error) {
+    controller.abort();
+    throw error;
+  }
+}
+
+// Fetches the administrator-supplied URL. Redirects (http -> https, a trailing slash, ...) are followed by hand,
+// and every hop is checked again, so the server still cannot be pointed at the internal network.
+export async function fetchNowPlaying(startUrl, options = {}) {
+  const { streamUrl = '' } = options;
+  const data = await fetchRadioJson(startUrl, options);
+  return parseNowPlaying(data, { streamUrl });
+}
+
+export async function fetchLiveStatus(startUrl, options = {}) {
+  const { streamUrl = '' } = options;
+  const data = await fetchRadioJson(startUrl, options);
+  const isLive = parseLiveStatus(data, { streamUrl });
+  if (isLive === null) throw new NowPlayingError('live');
+  return isLive;
 }
 
 // Public-address check that lets the operator whitelist host names (config.radioTrustedHosts).

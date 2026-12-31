@@ -89,6 +89,7 @@
     <main id="app" class="reader-main">
       <section class="feed-intro" aria-labelledby="feed-heading">
         <h1 id="feed-heading" class="sr-only">خبرهای پیام‌نور</h1><p class="intro-copy" id="feed-description">برای دیدن خبرهای مرتبط، مرکز دانشگاهی خود را انتخاب کنید.</p>
+        <button id="transcripts-open" class="transcripts-open" type="button" aria-haspopup="dialog">آرشیو متن برنامه‌های زنده</button>
       </section>
       <div id="new-items-banner" class="new-items-banner" hidden><button type="button" aria-live="polite">خبر جدیدی منتشر شد؛ برای دیدن، ضربه بزنید</button></div>
       <section id="today-events" class="today-events" aria-label="مناسبت‌های امروز" hidden>
@@ -149,6 +150,15 @@
       <div class="info-header"><div><h2 id="saved-title" class="info-title">خبرهای ذخیره‌شده</h2><p class="info-sub" id="saved-sub"></p></div><button class="icon-button info-close" type="button" aria-label="بستن" data-dialog-close><svg class="icon"><use href="#icon-close"/></svg></button></div>
       <ul class="saved-list" id="saved-list"></ul>
       <button class="account-link saved-login" id="saved-login" type="button" hidden>برای همگام‌سازی در همهٔ دستگاه‌ها وارد شوید یا ثبت‌نام کنید</button>
+    </div>
+  </dialog>
+  <dialog id="transcripts-dialog" class="info-dialog transcripts-dialog" aria-labelledby="transcripts-title">
+    <div class="info-panel">
+      <div class="info-header"><div><h2 id="transcripts-title" class="info-title">آرشیو متن برنامه‌های زنده</h2><p class="info-sub">متن نهایی برنامه‌ها پس از پایان پخش در این فهرست قرار می‌گیرد.</p></div><button class="icon-button info-close" type="button" aria-label="بستن" data-dialog-close><svg class="icon"><use href="#icon-close"/></svg></button></div>
+      <p id="transcripts-status" class="transcripts-status" role="status" aria-live="polite"></p>
+      <div id="transcripts-list" class="transcripts-list"></div>
+      <button id="transcripts-retry" class="setting-action transcripts-retry" type="button" hidden>تلاش دوباره</button>
+      <button id="transcripts-more" class="setting-action transcripts-more" type="button" hidden>برنامه‌های قدیمی‌تر</button>
     </div>
   </dialog>
   <dialog id="about-dialog" class="info-dialog" aria-labelledby="about-title">

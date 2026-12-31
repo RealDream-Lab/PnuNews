@@ -51,6 +51,7 @@ git merge-base --is-ancestor origin/main main || {
 
 build_dir="$(mktemp -d "${TMPDIR:-/tmp}/pnunews-deploy.XXXXXX")"
 worktree="$build_dir/worktree"
+cargo_target="$build_dir/rust-target"
 cleanup() {
   git -C "$repo_root" worktree remove --force "$worktree" >/dev/null 2>&1 || true
   rm -rf -- "$build_dir"
@@ -60,6 +61,19 @@ trap cleanup EXIT INT TERM
 git worktree add --detach "$worktree" main
 printf 'وابستگی‌های تولید Linux x86_64/glibc را نصب می‌کنم...\n'
 (cd "$worktree" && npm ci --omit=dev --os=linux --cpu=x64 --libc=glibc)
+
+printf 'باینری تشخیص گفتار Linux x86_64 را می‌سازم...\n'
+mkdir -p "$cargo_target"
+docker run --rm --platform linux/amd64 \
+  -v "$worktree:/workspace" \
+  -v "$cargo_target:/cargo-target" \
+  -w /workspace/tools/live-transcriber \
+  -e CARGO_TARGET_DIR=/cargo-target \
+  rust:1.85-slim cargo build --locked --release
+mkdir -p "$worktree/bin"
+cp "$cargo_target/release/live-transcriber" "$worktree/bin/live-transcriber"
+chmod 755 "$worktree/bin/live-transcriber"
+printf 'باینری تشخیص گفتار آماده است.\nLive transcription worker is ready.\n'
 
 printf 'باینری sharp را بررسی می‌کنم...\n'
 sharp_node="$(find "$worktree/node_modules/@img/sharp-linux-x64/lib" -maxdepth 1 -type f -name 'sharp-linux-x64-*.node' -print -quit)"
@@ -73,7 +87,7 @@ printf 'باینری‌های sharp/libvips لینوکس x64 حاضرند.\nLinu
 printf 'مهر و زمان بیلد را ثبت می‌کنم...\n'
 node "$worktree/scripts/stamp-build.js" "$worktree/public/build-info.json"
 
-git -C "$worktree" -c core.filemode=true add -f node_modules public/build-info.json
+git -C "$worktree" -c core.filemode=true add -f node_modules public/build-info.json bin/live-transcriber
 deploy_tree="$(git -C "$worktree" write-tree)"
 parents=(-p main)
 if git rev-parse --verify --quiet refs/remotes/origin/deploy >/dev/null; then

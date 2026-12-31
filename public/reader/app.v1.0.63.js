@@ -32,6 +32,12 @@ const newItemsBanner = document.getElementById("new-items-banner");
 const installRoot = document.getElementById("install-root");
 const updateRoot = document.getElementById("update-root");
 const categoryDialog = document.getElementById("category-dialog");
+const transcriptsDialog = document.getElementById("transcripts-dialog");
+const transcriptsOpen = document.getElementById("transcripts-open");
+const transcriptsList = document.getElementById("transcripts-list");
+const transcriptsStatus = document.getElementById("transcripts-status");
+const transcriptsRetry = document.getElementById("transcripts-retry");
+const transcriptsMore = document.getElementById("transcripts-more");
 const categoryButton = document.getElementById("category-button");
 const categoryList = document.getElementById("category-list");
 const cityTagGroup = document.getElementById("city-tag-group");
@@ -3061,6 +3067,91 @@ savedDialog.addEventListener("click", (event) => {
     event.target.closest("[data-dialog-close]")
   )
     savedDialog.close();
+});
+
+const transcriptDateFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  timeZone: "Asia/Tehran",
+  dateStyle: "medium",
+});
+const transcriptTimeFormatter = new Intl.DateTimeFormat("fa-IR", {
+  timeZone: "Asia/Tehran",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+let transcriptCursor = null;
+let transcriptsLoading = false;
+
+function formatTranscriptTime(value) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "زمان نامشخص";
+  return `${transcriptDateFormatter.format(date)}، ${transcriptTimeFormatter.format(date)}`;
+}
+
+function transcriptCardMarkup(item) {
+  const id = Number(item.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return "";
+  return `<article class="transcript-card">
+    <div class="transcript-card-info">
+      <h3>${escapeHtml(item.title || "برنامهٔ زندهٔ رادیو")}</h3>
+      <p>${escapeHtml(formatTranscriptTime(item.started_at))} تا ${escapeHtml(formatTranscriptTime(item.ended_at))}</p>
+    </div>
+    <a class="transcript-download" href="/api/public/live-transcripts/${id}/download" download>دریافت متن</a>
+  </article>`;
+}
+
+async function loadTranscripts({ reset = false } = {}) {
+  if (transcriptsLoading) return;
+  if (reset) {
+    transcriptCursor = null;
+    transcriptsList.replaceChildren();
+  }
+  transcriptsLoading = true;
+  transcriptsStatus.textContent = "در حال دریافت فهرست…";
+  transcriptsRetry.hidden = true;
+  transcriptsMore.disabled = true;
+  try {
+    const query = transcriptCursor
+      ? `?before=${encodeURIComponent(transcriptCursor)}`
+      : "";
+    const response = await fetch(`/api/public/live-transcripts${query}`, {
+      headers: { accept: "application/json" },
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data.items)) throw new Error("Invalid transcript list");
+    const markup = data.items.map(transcriptCardMarkup).join("");
+    transcriptsList.insertAdjacentHTML("beforeend", markup);
+    transcriptCursor =
+      typeof data.next_cursor === "string" ? data.next_cursor : null;
+    transcriptsMore.hidden = !transcriptCursor;
+    transcriptsStatus.textContent = transcriptsList.childElementCount
+      ? transcriptCursor
+        ? "متن برنامه‌ها به‌ترتیب زمان پایان پخش مرتب شده‌اند."
+        : "همهٔ متن‌های آماده نمایش داده شدند."
+      : "هنوز متن آماده‌ای برای برنامه‌های زنده ثبت نشده است.";
+  } catch {
+    transcriptsStatus.textContent =
+      "دریافت آرشیو انجام نشد؛ اتصال اینترنت را بررسی و دوباره تلاش کنید.";
+    transcriptsRetry.hidden = false;
+  } finally {
+    transcriptsLoading = false;
+    transcriptsMore.disabled = false;
+  }
+}
+
+transcriptsOpen?.addEventListener("click", () => {
+  transcriptsDialog.showModal();
+  void loadTranscripts({ reset: true });
+});
+transcriptsRetry?.addEventListener("click", () => void loadTranscripts());
+transcriptsMore?.addEventListener("click", () => void loadTranscripts());
+transcriptsDialog?.addEventListener("click", (event) => {
+  if (
+    event.target === transcriptsDialog ||
+    event.target.closest("[data-dialog-close]")
+  )
+    transcriptsDialog.close();
 });
 
 // Opens a saved news the way its card would: the original article in a new tab for portal news, this site's page for the rest.

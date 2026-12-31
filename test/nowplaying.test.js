@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { describeNowPlayingError, fetchNowPlaying, makeRadioResolver, parseNowPlaying, resolveNowPlayingUrl } from '../src/lib/nowplaying.js';
+import { describeNowPlayingError, fetchLiveStatus, fetchNowPlaying, makeRadioResolver, openRadioStream, parseLiveStatus, parseNowPlaying, resolveNowPlayingUrl } from '../src/lib/nowplaying.js';
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 const allowAll = async () => true;
@@ -18,6 +18,16 @@ test('AzuraCast all-stations array picks the station of the stream, else the fir
   assert.equal(parseNowPlaying(data, { streamUrl: 'https://r.example/b2' }).title, 'B');
   assert.equal(parseNowPlaying(data, { streamUrl: 'https://other/' }).title, 'A');
   assert.equal(parseNowPlaying([]), null);
+});
+
+test('AzuraCast live status follows the station mount and rejects missing status', () => {
+  const data = [
+    { station: { mounts: [{ url: 'https://r.example/a' }] }, live: { is_live: false } },
+    { station: { mounts: [{ url: 'https://r.example/b' }] }, live: { is_live: true } },
+  ];
+  assert.equal(parseLiveStatus(data, { streamUrl: 'https://r.example/b' }), true);
+  assert.equal(parseLiveStatus(data, { streamUrl: 'https://other.example/' }), false);
+  assert.equal(parseLiveStatus({ live: { is_live: 'true' } }), null);
 });
 
 test('Icecast and Shoutcast answers', () => {
@@ -43,6 +53,43 @@ test('redirects are followed and every hop is checked', async () => {
   await assert.rejects(fetchNowPlaying('https://radio.example/x', { fetchImpl: toInternal, resolvesPublic: async (host) => host !== '10.0.0.5' }), { code: 'internal' });
   const loop = async (url) => new Response(null, { status: 302, headers: { location: String(url) } });
   await assert.rejects(fetchNowPlaying('https://radio.example/x', { fetchImpl: loop, resolvesPublic: allowAll }), { code: 'redirects' });
+});
+
+test('live status fetch requires an AzuraCast boolean and follows the stream station', async () => {
+  const result = await fetchLiveStatus('https://radio.example/api/nowplaying', {
+    streamUrl: 'https://radio.example/b',
+    fetchImpl: async () => json([
+      { station: { mounts: [{ url: 'https://radio.example/a' }] }, live: { is_live: false } },
+      { station: { mounts: [{ url: 'https://radio.example/b' }] }, live: { is_live: true } },
+    ]),
+    resolvesPublic: allowAll,
+  });
+  assert.equal(result, true);
+  await assert.rejects(fetchLiveStatus('https://radio.example/api/nowplaying', {
+    fetchImpl: async () => json({ now_playing: {} }),
+    resolvesPublic: allowAll,
+  }), { code: 'live' });
+});
+
+test('stream redirects are checked and the live body is returned without buffering', async () => {
+  const seen = [];
+  const body = new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array([1, 2])); } });
+  const opened = await openRadioStream('https://radio.example/listen', {
+    fetchImpl: async (url) => {
+      seen.push(String(url));
+      if (url.pathname === '/listen') return new Response(null, { status: 302, headers: { location: '/live.mp3' } });
+      return new Response(body, { headers: { 'content-type': 'audio/mpeg' } });
+    },
+    resolvesPublic: allowAll,
+  });
+  assert.deepEqual(seen, ['https://radio.example/listen', 'https://radio.example/live.mp3']);
+  assert.equal(opened.response.headers.get('content-type'), 'audio/mpeg');
+  opened.controller.abort();
+
+  await assert.rejects(openRadioStream('https://radio.example/listen', {
+    fetchImpl: async () => new Response(null, { status: 302, headers: { location: 'http://10.0.0.5/audio' } }),
+    resolvesPublic: async (host) => host !== '10.0.0.5',
+  }), { code: 'internal' });
 });
 
 test('failures carry a readable reason', async () => {
