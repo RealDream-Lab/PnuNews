@@ -16,8 +16,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="اخبار پیام‌نور">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="/reader/styles.v1.0.68.css">
-  <script src="/shared/theme.v1.0.68.js"></script>
+  <link rel="stylesheet" href="/reader/styles.v1.0.69.css">
+  <script src="/shared/theme.v1.0.69.js"></script>
   <title>اخبار پیام‌نور</title>
 </head>
 <body>
@@ -154,7 +154,12 @@
   </dialog>
   <dialog id="transcripts-dialog" class="info-dialog transcripts-dialog" aria-labelledby="transcripts-title">
     <div class="info-panel">
-      <div class="info-header"><div><h2 id="transcripts-title" class="info-title">آرشیو متن برنامه‌های زنده</h2></div><button class="icon-button info-close" type="button" aria-label="بستن" data-dialog-close><svg class="icon"><use href="#icon-close"/></svg></button></div>
+      <div class="info-header"><div class="transcripts-heading"><h2 id="transcripts-title" class="info-title">آرشیو متن برنامه‌های زنده</h2><button id="transcripts-help-toggle" class="setting-action transcripts-help-toggle" type="button" aria-expanded="false" aria-controls="transcripts-help"><svg class="icon"><use href="#icon-info"/></svg><span>راهنما</span></button></div><button class="icon-button info-close" type="button" aria-label="بستن" data-dialog-close><svg class="icon"><use href="#icon-close"/></svg></button></div>
+      <aside id="transcripts-help" class="transcripts-help" role="note" hidden>
+        <p>این متن‌ها به‌صورت خودکار از صدای برنامه و با مدل هوش مصنوعی تشخیص گفتار تهیه شده‌اند و بازبینی انسانی نشده‌اند.</p>
+        <p>در آزمون‌های منتشرشده برای فارسی، نرخ خطای واژه (WER) حدود ۵٫۵٪ در FLEURS و ۱۱٫۷٪ در Common Voice 17 گزارش شده است. این نتایج مربوط به نمونه‌های آزمون هستند و نرخ خطای برنامه‌های این آرشیو را تضمین نمی‌کنند.</p>
+        <p>کیفیت صدا، موسیقی پس‌زمینه، سرعت و لهجهٔ گویندگان و نام‌ها یا اصطلاحات خاص می‌توانند باعث جاافتادن یا اشتباه‌شدن واژه‌ها شوند. برای اطلاعات مهم، متن را با صدای برنامه یا اطلاعیهٔ رسمی تطبیق دهید.</p>
+      </aside>
       <p id="transcripts-status" class="transcripts-status" role="status" aria-live="polite"></p>
       <div id="transcripts-list" class="transcripts-list"></div>
       <button id="transcripts-retry" class="setting-action transcripts-retry" type="button" hidden>تلاش دوباره</button>
@@ -176,6 +181,6 @@
     <figure class="lightbox-figure"><img id="lightbox-image" class="lightbox-image" alt="" referrerpolicy="no-referrer"><figcaption id="lightbox-caption" class="lightbox-caption"></figcaption></figure>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/reader/app.v1.0.68.js"></script>
+  <script type="module" src="/reader/app.v1.0.69.js"></script>
 </body>
 </html>
