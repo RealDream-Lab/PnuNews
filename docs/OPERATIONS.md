@@ -8,7 +8,8 @@
 4. وابستگی‌ها و جداول را آماده کنید: `npm install` و `npm run migrate`.
 5. دادهٔ پایه را بارگذاری کنید: `npm run seed`.
 6. برای محیط محلی، `npm run create-admin` را در ترمینال تعاملی اجرا کنید.
-7. با `npm run dev` برنامه را اجرا کنید.
+7. برای رونویسی محلی، Rust/Cargo را نصب و worker را بسازید: `cargo build --release --locked --manifest-path tools/live-transcriber/Cargo.toml`.
+8. با `npm run dev` برنامه را اجرا کنید.
 
 پایگاه دادهٔ توسعه از دادهٔ پایدار volume داکر استفاده می‌کند. حذف volume آن را پاک می‌کند.
 
@@ -21,6 +22,7 @@
 - `APP_SECRET` را روی سرور بسازید: `openssl rand -hex 32`. آن را در پیام، مخزن یا گزارش‌ها قرار ندهید. مقدار `CHANGE_ME` را باقی نگذارید.
 - `UPLOAD_DIR` باید `/workspace/PnuNews/uploads` باشد و پوشه برای کاربر فرایند قابل نوشتن بماند. `PORT=3010`، `PUBLIC_URL` و تنظیمات DB باید با `.autostart.example` هماهنگ باشند.
 - سایت عمومی را پشت Authelia قرار ندهید. reverse proxy باید به `nodejs:3010` متصل شود.
+- رونویسی رادیو فقط وقتی تنظیم رادیو فعال و API آزوراکست `live.is_live=true` باشد شروع می‌شود. مدل فارسی و فایل خام Silero VAD در `models/tinyasr/` هستند؛ worker با Rust ساخته می‌شود و برای دریافت MP3 به FFmpeg نیاز ندارد.
 
 ### اتصال SSH به GitHub و دریافت اولیه — توقف برای تأیید مالک
 
@@ -76,7 +78,7 @@ docker exec -it mariadb mariadb -u pnu_news -p pnu_news -e "SELECT DATABASE(), C
 به‌دلیل محدودیت فعلی دسترسی npm در سرور، وابستگی‌ها را با یکی از دو روش آماده کنید:
 
 1. اگر دسترسی npm سرور برقرار است، روی سرور اجرا کنید: `docker exec -w /workspace/PnuNews nodejs npm ci --omit=dev`.
-2. اگر registry در سرور در دسترس نیست، روی Mac اسکریپت `scripts/make-deploy-branch.sh` را اجرا کنید. اسکریپت وابستگی‌های production برای Linux x86_64/glibc را می‌سازد، وجود باینری‌های `sharp` را بررسی می‌کند و پیش از push شاخهٔ `deploy` تأیید می‌گیرد (با `scripts/make-deploy-branch.sh --yes` خودش به این پرسش جواب «بله» می‌دهد). با `scripts/make-deploy-branch.sh --prepare-only` فقط شاخهٔ محلی ساخته می‌شود. شاخهٔ `deploy` بزرگ‌تر است، شامل `node_modules/` لینوکسی است و برای کار روزمره استفاده نشود.
+2. اگر registry در سرور در دسترس نیست، روی Mac اسکریپت `scripts/make-deploy-branch.sh` را اجرا کنید. اسکریپت وابستگی‌های production برای Linux x86_64/glibc و باینری Rust رونویسی را می‌سازد، وجود باینری‌های `sharp` را بررسی می‌کند و پیش از push شاخهٔ `deploy` تأیید می‌گیرد (با `scripts/make-deploy-branch.sh --yes` خودش به این پرسش جواب «بله» می‌دهد). اگر Docker به دریافت dependencyهای Rust دسترسی ندارد، worker را روی سرور Ubuntu از checkout موقت `main` با Rust 1.88 یا جدیدتر بسازید، باینری را به Mac منتقل کنید و اسکریپت را با `LIVE_TRANSCRIBER_BINARY=/مسیر/مطلق/live-transcriber scripts/make-deploy-branch.sh --yes` اجرا کنید. Rust روی سرور فقط یک‌بار نصب می‌شود؛ worker بعد از آن فقط با تغییر کد یا dependencyهای `tools/live-transcriber/` نیاز به build مجدد دارد. اگر این کد تغییر نکرده باشد، اسکریپت به‌طور خودکار باینری موجود در `origin/deploy` را استفاده می‌کند. با `scripts/make-deploy-branch.sh --prepare-only` فقط شاخهٔ محلی ساخته می‌شود. شاخهٔ `deploy` بزرگ‌تر است، شامل `node_modules/` لینوکسی و `bin/live-transcriber` است و برای کار روزمره استفاده نشود.
 
 بعد از اطمینان از وجود وابستگی‌ها و `.autostart`، seed را یک‌بار اجرا کنید و مدیر ارشد را به‌صورت تعاملی بسازید:
 
@@ -101,7 +103,7 @@ git push origin main
 scripts/make-deploy-branch.sh
 ```
 
-`make-deploy-branch.sh` وابستگی‌های تولید Linux x86_64/glibc را از `main` می‌سازد، باینری‌های sharp را بررسی می‌کند و پیش از push شاخهٔ `deploy` تأیید می‌گیرد. کامیت جدید `deploy` همیشه `origin/deploy` را پدر خود دارد؛ بنابراین push عادی است (بدون force) و روی سرور `git pull --ff-only` کافی است. هرگز `main` را force-push نکنید.
+`make-deploy-branch.sh` وابستگی‌های تولید Linux x86_64/glibc و worker رونویسی Rust را از `main` می‌سازد، باینری‌های sharp را بررسی می‌کند و پیش از push شاخهٔ `deploy` تأیید می‌گیرد. کامیت جدید `deploy` همیشه `origin/deploy` را پدر خود دارد؛ بنابراین push عادی است (بدون force) و روی سرور `git pull --ff-only` کافی است. هرگز `main` را force-push نکنید.
 
 تاریخ بیلدی که در «دربارهٔ اخبار پیام‌نور» دیده می‌شود لحظهٔ اجرای همین اسکریپت است (`public/build-info.json` فقط در شاخهٔ `deploy` ساخته می‌شود). پس از موفقیت build/push، روی سرور:
 

@@ -311,12 +311,12 @@ function makeHtmlShell({ title, summary, image, canonical, siteTitle }) {
 ${imageMeta}
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(summary)}">
-<link rel="stylesheet" href="/reader/styles.v1.0.63.css">
-<script src="/shared/theme.v1.0.63.js"></script>
+<link rel="stylesheet" href="/reader/styles.v1.0.64.css">
+<script src="/shared/theme.v1.0.64.js"></script>
 </head>
 <body>
 <main id="app" class="reader-app"><header class="site-header"><a href="/">${escapeHtml(siteTitle)}</a></header><article class="news-page"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(summary)}</p><p>برای مشاهدهٔ کامل خبر، برنامهٔ مرورگر خود را به‌روز کنید.</p></article></main>
-<script type="module" src="/reader/app.v1.0.63.js"></script>
+<script type="module" src="/reader/app.v1.0.64.js"></script>
 </body>
 </html>`;
 }
@@ -725,6 +725,74 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
       return response.json(radioCache.value);
     } catch {
       return response.json({ now_playing: null });
+    }
+  });
+
+  router.get('/api/public/live-transcripts', async (request, response, next) => {
+    response.setHeader('Cache-Control', 'no-store');
+    const before = request.query.before === undefined ? null : idValue(request.query.before);
+    if (request.query.before !== undefined && !before) {
+      return response.status(400).json({ error: 'نشانگر صفحه معتبر نیست.' });
+    }
+    try {
+      const params = before ? [before, 21] : [21];
+      const condition = before ? 'AND id < ?' : '';
+      const [rows] = await pool.query(
+        `SELECT id, title,
+                DATE_FORMAT(started_at, '%Y-%m-%dT%H:%i:%sZ') AS started_at,
+                DATE_FORMAT(ended_at, '%Y-%m-%dT%H:%i:%sZ') AS ended_at
+           FROM live_transcripts
+          WHERE status = 'ready' ${condition}
+          ORDER BY id DESC
+          LIMIT ?`,
+        params,
+      );
+      const hasMore = rows.length > 20;
+      const items = rows.slice(0, 20).map((row) => ({
+        id: Number(row.id),
+        title: row.title,
+        started_at: row.started_at,
+        ended_at: row.ended_at,
+      }));
+      return response.json({
+        items,
+        next_cursor: hasMore ? String(items.at(-1).id) : null,
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.get('/api/public/live-transcripts/:id/download', async (request, response, next) => {
+    response.setHeader('Cache-Control', 'no-store');
+    const id = idValue(request.params.id);
+    if (!id) return response.status(404).json({ error: 'متن برنامه پیدا نشد.' });
+    try {
+      const [rows] = await pool.query(
+        `SELECT title, transcript,
+                DATE_FORMAT(started_at, '%Y-%m-%d %H:%i') AS started_at,
+                DATE_FORMAT(ended_at, '%Y-%m-%d %H:%i') AS ended_at
+           FROM live_transcripts
+          WHERE id = ? AND status = 'ready'
+          LIMIT 1`,
+        [id],
+      );
+      if (!rows.length) return response.status(404).json({ error: 'متن برنامه پیدا نشد.' });
+      const row = rows[0];
+      const title = String(row.title || '').replace(/[\r\n]/g, ' ').trim();
+      const text = [
+        `عنوان: ${title}`,
+        `شروع: ${row.started_at || ''} UTC`,
+        `پایان: ${row.ended_at || ''} UTC`,
+        '',
+        String(row.transcript || '').trim(),
+      ].join('\n');
+      response.status(200);
+      response.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      response.setHeader('Content-Disposition', `attachment; filename="live-program-${id}.txt"`);
+      return response.send(text);
+    } catch (error) {
+      return next(error);
     }
   });
 

@@ -6,6 +6,7 @@ import { createScheduler } from './src/scheduler.js';
 import { createPortalImporter } from './src/portal-news.js';
 import { createPushEngine } from './src/push/engine.js';
 import { createPushSender } from './src/push/sender.js';
+import { createLiveTranscriptsEngine } from './src/live-transcripts/engine.js';
 import { appEvents, emitNewsPublished } from './src/events.js';
 import { createStaticAssets } from './src/lib/static.js';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +28,7 @@ scheduler.start();
 // setting is off, it writes and sends nothing, and a failure here never stops the site.
 const pushEngine = createPushEngine({ pool, config, sender: createPushSender({ config }) });
 await pushEngine.start();
+const liveTranscriptsEngine = createLiveTranscriptsEngine({ pool, config });
 const staticAssets = await createStaticAssets(fileURLToPath(new URL('./public/', import.meta.url)));
 const portalImporter = createPortalImporter({ pool, uploadRoot: config.uploadDir });
 // PORTAL_FETCH_MODE=external: an OS-level scheduler runs scripts/fetch-portal-news.sh instead of this in-process timer.
@@ -54,12 +56,23 @@ else {
 const app = createApp({ pool, config, staticAssets, portalImporter });
 const server = app.listen(config.port, '0.0.0.0', () => {
   console.info(`PnuNews listening on port ${config.port}`);
+  void liveTranscriptsEngine.start().catch((error) => {
+    console.error(`Live transcript engine could not start: ${error.message}`);
+  });
 });
 
+let shuttingDown = false;
 async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
   scheduler.stop();
   pushEngine.stop();
   portalImporter.stop();
+  try {
+    await liveTranscriptsEngine.stop();
+  } catch (error) {
+    console.error(`Live transcript shutdown failed: ${error.message}`);
+  }
   server.close(async () => {
     await pool.end();
     process.exit(0);

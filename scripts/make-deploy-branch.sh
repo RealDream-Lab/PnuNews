@@ -49,8 +49,28 @@ git merge-base --is-ancestor origin/main main || {
   exit 1
 }
 
+reuse_worker=false
+if git rev-parse --verify --quiet refs/remotes/origin/deploy >/dev/null \
+  && git cat-file -e refs/remotes/origin/deploy:bin/live-transcriber 2>/dev/null \
+  && git diff --quiet refs/remotes/origin/deploy main -- tools/live-transcriber; then
+  reuse_worker=true
+fi
+
+prebuilt_worker="${LIVE_TRANSCRIBER_BINARY:-}"
+if [[ -n "$prebuilt_worker" ]]; then
+  if [[ ! -f "$prebuilt_worker" || ! -x "$prebuilt_worker" ]]; then
+    printf 'باینری رونویسی از پیش ساخته‌شده پیدا نشد یا قابل اجرا نیست.\nPrebuilt transcription worker is missing or not executable.\n' >&2
+    exit 1
+  fi
+  if ! file -b "$prebuilt_worker" | grep -Eq 'ELF 64-bit.*x86-64'; then
+    printf 'باینری از پیش ساخته‌شده باید Linux x86_64 باشد.\nPrebuilt worker must be a Linux x86_64 binary.\n' >&2
+    exit 1
+  fi
+fi
+
 build_dir="$(mktemp -d "${TMPDIR:-/tmp}/pnunews-deploy.XXXXXX")"
 worktree="$build_dir/worktree"
+cargo_target="$build_dir/rust-target"
 cleanup() {
   git -C "$repo_root" worktree remove --force "$worktree" >/dev/null 2>&1 || true
   rm -rf -- "$build_dir"
@@ -60,6 +80,27 @@ trap cleanup EXIT INT TERM
 git worktree add --detach "$worktree" main
 printf 'وابستگی‌های تولید Linux x86_64/glibc را نصب می‌کنم...\n'
 (cd "$worktree" && npm ci --omit=dev --os=linux --cpu=x64 --libc=glibc)
+
+printf 'باینری تشخیص گفتار Linux x86_64 را می‌سازم...\n'
+mkdir -p "$cargo_target"
+mkdir -p "$worktree/bin"
+if [[ "$reuse_worker" == true ]]; then
+  git show refs/remotes/origin/deploy:bin/live-transcriber > "$worktree/bin/live-transcriber"
+  printf 'کد worker تغییر نکرده؛ باینری مستقرشدهٔ قبلی دوباره استفاده می‌شود.\nWorker source is unchanged; reusing the deployed binary.\n'
+elif [[ -n "$prebuilt_worker" ]]; then
+  cp "$prebuilt_worker" "$worktree/bin/live-transcriber"
+  printf 'از باینری Linux x86_64 ساخته‌شده استفاده می‌کنم.\nUsing the supplied Linux x86_64 worker binary.\n'
+else
+  docker run --rm --platform linux/amd64 \
+    -v "$worktree:/workspace" \
+    -v "$cargo_target:/cargo-target" \
+    -w /workspace/tools/live-transcriber \
+    -e CARGO_TARGET_DIR=/cargo-target \
+    rust:1.88-slim cargo build --locked --release
+  cp "$cargo_target/release/live-transcriber" "$worktree/bin/live-transcriber"
+fi
+chmod 755 "$worktree/bin/live-transcriber"
+printf 'باینری تشخیص گفتار آماده است.\nLive transcription worker is ready.\n'
 
 printf 'باینری sharp را بررسی می‌کنم...\n'
 sharp_node="$(find "$worktree/node_modules/@img/sharp-linux-x64/lib" -maxdepth 1 -type f -name 'sharp-linux-x64-*.node' -print -quit)"
@@ -73,7 +114,7 @@ printf 'باینری‌های sharp/libvips لینوکس x64 حاضرند.\nLinu
 printf 'مهر و زمان بیلد را ثبت می‌کنم...\n'
 node "$worktree/scripts/stamp-build.js" "$worktree/public/build-info.json"
 
-git -C "$worktree" -c core.filemode=true add -f node_modules public/build-info.json
+git -C "$worktree" -c core.filemode=true add -f node_modules public/build-info.json bin/live-transcriber
 deploy_tree="$(git -C "$worktree" write-tree)"
 parents=(-p main)
 if git rev-parse --verify --quiet refs/remotes/origin/deploy >/dev/null; then
