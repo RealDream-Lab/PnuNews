@@ -49,6 +49,25 @@ git merge-base --is-ancestor origin/main main || {
   exit 1
 }
 
+reuse_worker=false
+if git rev-parse --verify --quiet refs/remotes/origin/deploy >/dev/null \
+  && git cat-file -e refs/remotes/origin/deploy:bin/live-transcriber 2>/dev/null \
+  && git diff --quiet refs/remotes/origin/deploy main -- tools/live-transcriber; then
+  reuse_worker=true
+fi
+
+prebuilt_worker="${LIVE_TRANSCRIBER_BINARY:-}"
+if [[ -n "$prebuilt_worker" ]]; then
+  if [[ ! -f "$prebuilt_worker" || ! -x "$prebuilt_worker" ]]; then
+    printf 'باینری رونویسی از پیش ساخته‌شده پیدا نشد یا قابل اجرا نیست.\nPrebuilt transcription worker is missing or not executable.\n' >&2
+    exit 1
+  fi
+  if ! file -b "$prebuilt_worker" | grep -Eq 'ELF 64-bit.*x86-64'; then
+    printf 'باینری از پیش ساخته‌شده باید Linux x86_64 باشد.\nPrebuilt worker must be a Linux x86_64 binary.\n' >&2
+    exit 1
+  fi
+fi
+
 build_dir="$(mktemp -d "${TMPDIR:-/tmp}/pnunews-deploy.XXXXXX")"
 worktree="$build_dir/worktree"
 cargo_target="$build_dir/rust-target"
@@ -64,14 +83,22 @@ printf 'وابستگی‌های تولید Linux x86_64/glibc را نصب می�
 
 printf 'باینری تشخیص گفتار Linux x86_64 را می‌سازم...\n'
 mkdir -p "$cargo_target"
-docker run --rm --platform linux/amd64 \
-  -v "$worktree:/workspace" \
-  -v "$cargo_target:/cargo-target" \
-  -w /workspace/tools/live-transcriber \
-  -e CARGO_TARGET_DIR=/cargo-target \
-  rust:1.85-slim cargo build --locked --release
 mkdir -p "$worktree/bin"
-cp "$cargo_target/release/live-transcriber" "$worktree/bin/live-transcriber"
+if [[ "$reuse_worker" == true ]]; then
+  git show refs/remotes/origin/deploy:bin/live-transcriber > "$worktree/bin/live-transcriber"
+  printf 'کد worker تغییر نکرده؛ باینری مستقرشدهٔ قبلی دوباره استفاده می‌شود.\nWorker source is unchanged; reusing the deployed binary.\n'
+elif [[ -n "$prebuilt_worker" ]]; then
+  cp "$prebuilt_worker" "$worktree/bin/live-transcriber"
+  printf 'از باینری Linux x86_64 ساخته‌شده استفاده می‌کنم.\nUsing the supplied Linux x86_64 worker binary.\n'
+else
+  docker run --rm --platform linux/amd64 \
+    -v "$worktree:/workspace" \
+    -v "$cargo_target:/cargo-target" \
+    -w /workspace/tools/live-transcriber \
+    -e CARGO_TARGET_DIR=/cargo-target \
+    rust:1.88-slim cargo build --locked --release
+  cp "$cargo_target/release/live-transcriber" "$worktree/bin/live-transcriber"
+fi
 chmod 755 "$worktree/bin/live-transcriber"
 printf 'باینری تشخیص گفتار آماده است.\nLive transcription worker is ready.\n'
 

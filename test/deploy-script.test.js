@@ -13,6 +13,8 @@ test('make-deploy-branch.sh accepts --yes / -y to answer the push question itsel
   assert.match(script, /--prepare-only\) prepare_only=true ;;/);
   assert.match(script, /if \[\[ "\$assume_yes" == true \]\]; then\s+answer=y/);
   assert.match(script, /IFS= read -r answer/, 'without --yes the question is still asked');
+  assert.match(script, /LIVE_TRANSCRIBER_BINARY/);
+  assert.match(script, /rust:1\.88-slim cargo build --locked --release/);
   const help = execFileSync('bash', ['scripts/make-deploy-branch.sh', '--help'], { cwd: root, encoding: 'utf8' });
   assert.match(help, /\[--yes\]/);
 });
