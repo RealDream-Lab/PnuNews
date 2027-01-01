@@ -358,9 +358,7 @@ html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 .info-header>div{flex:1;min-width:0}
 .transcripts-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem}
 .transcripts-heading .info-title{min-width:0}
-.transcripts-help-toggle{display:inline-flex;align-items:center;gap:.35rem;flex:none;padding:.35rem .55rem;font-size:.8rem;white-space:nowrap}
-.transcripts-help-toggle .icon{width:1rem;height:1rem}
-.transcripts-help{margin:0 0 .75rem;padding:.75rem;border:1px solid var(--border);border-radius:12px;background:var(--surface-soft);font-size:.84rem;line-height:1.9}
+.transcripts-help{margin:0 0 .75rem;padding:.75rem;border:1px solid var(--border);border-radius:12px;background:var(--surface-soft);font-size:.84rem;line-height:1.9;text-align:justify;text-justify:inter-word}
 .transcripts-help p{margin:0}
 .transcripts-help p+p{margin-top:.55rem}
 .info-title{margin:0;font-size:1.3rem;line-height:1.6;color:var(--amber)}
