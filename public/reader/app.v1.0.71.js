@@ -1,21 +1,21 @@
-import { initDock } from "/shared/dock.v1.0.70.js";
+import { initDock } from "/shared/dock.v1.0.71.js";
 import {
   itemSignature,
   planLiveUpdate,
   pinnedSignature,
-} from "/shared/live-plan.v1.0.70.js";
+} from "/shared/live-plan.v1.0.71.js";
 import {
   matchesQuery,
   parseQuery,
   searchKey,
-} from "/shared/quick-search.v1.0.70.js";
-import { fetchOrExplain } from "/shared/network-error.v1.0.70.js";
+} from "/shared/quick-search.v1.0.71.js";
+import { fetchOrExplain } from "/shared/network-error.v1.0.71.js";
 import {
   createBookmarkStore,
   MAX_BOOKMARKS,
   snapFromItem,
   BOOKMARKS_KEY,
-} from "/shared/bookmarks.v1.0.70.js";
+} from "/shared/bookmarks.v1.0.71.js";
 
 const app = document.getElementById("app");
 const newsView = document.getElementById("news-view");
@@ -2070,7 +2070,7 @@ try {
   prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === "1";
 } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import("/shared/prayer-card.v1.0.70.js").then((module) => {
+  prayerCard ??= import("/shared/prayer-card.v1.0.71.js").then((module) => {
     prayerModule = module;
     return module.createPrayerCard({
       now: serverNow,
@@ -3102,11 +3102,20 @@ function transcriptCardMarkup(item) {
   </article>`;
 }
 
+function setTranscriptHelpVisibility(visible) {
+  transcriptsHelpToggle.hidden = !visible;
+  if (visible) return;
+  transcriptsHelp.hidden = true;
+  transcriptsHelpToggle.setAttribute("aria-expanded", "false");
+  transcriptsHelpToggle.setAttribute("aria-label", "نمایش راهنمای آرشیو");
+}
+
 async function loadTranscripts({ reset = false } = {}) {
   if (transcriptsLoading) return;
   if (reset) {
     transcriptCursor = null;
     transcriptsList.replaceChildren();
+    setTranscriptHelpVisibility(false);
   }
   transcriptsLoading = true;
   transcriptsStatus.textContent = "در حال دریافت فهرست…";
@@ -3130,6 +3139,7 @@ async function loadTranscripts({ reset = false } = {}) {
     transcriptCursor =
       typeof data.next_cursor === "string" ? data.next_cursor : null;
     transcriptsMore.hidden = !transcriptCursor;
+    setTranscriptHelpVisibility(totalCount > 0);
     transcriptsStatus.textContent = totalCount
       ? `تعداد متن‌های آرشیو: ${digits.format(totalCount)}`
       : "فعلاً متنی برای نمایش وجود ندارد.";
@@ -3251,7 +3261,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import("/shared/bookmark-sync.v1.0.70.js").then(
+  bookmarkSync = import("/shared/bookmark-sync.v1.0.71.js").then(
     ({ createBookmarkSync }) => {
       const controller = createBookmarkSync({
         store: bookmarks,
@@ -3416,7 +3426,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 accountButton.addEventListener("click", async () => {
-  accountModule ??= import("/shared/reader-account.v1.0.70.js");
+  accountModule ??= import("/shared/reader-account.v1.0.71.js");
   try {
     const module = await accountModule;
     module.openAccount({
@@ -3554,7 +3564,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import("/shared/push.v1.0.70.js").then((module) => {
+  return import("/shared/push.v1.0.71.js").then((module) => {
     pushModule = module;
     return module;
   });
@@ -3883,7 +3893,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline("");
 }, 1800);
 const buildDateReady = Promise.race([
-  import("/shared/build-date.v1.0.70.js")
+  import("/shared/build-date.v1.0.71.js")
     .then(({ loadBuildDate }) =>
       loadBuildDate({ signal: buildDateController.signal }),
     )
@@ -4939,7 +4949,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.70.js");
+      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.71.js");
       inlineEdit = initInlineEdit({
         roots: [app, newsView],
         showToast,
