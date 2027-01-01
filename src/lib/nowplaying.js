@@ -145,14 +145,14 @@ async function fetchRadioJson(startUrl, {
 // Redirects are followed by hand and every hop is checked so neither the metadata poll nor the stream reader
 // can be redirected to the internal network.
 export async function openRadioStream(startUrl, {
-  fetchImpl = fetch, publicUrl = '', resolvesPublic = resolvesToPublicAddress, timeoutMs = 12_000,
+  fetchImpl = fetch, publicUrl = '', resolvesPublic = resolvesToPublicAddress, timeoutMs = 12_000, requireHttps = false,
 } = {}) {
   const controller = new AbortController();
   let url = new URL(startUrl);
   try {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new NowPlayingError('unsupported');
-      if (publicUrl.startsWith('https://') && url.protocol === 'http:') throw new NowPlayingError('https');
+      if ((requireHttps || publicUrl.startsWith('https://')) && url.protocol === 'http:') throw new NowPlayingError('https');
       if (!await resolvesPublic(url.hostname)) throw new NowPlayingError('internal', url.hostname);
       let upstream;
       const timeout = setTimeout(() => controller.abort(new Error('stream connection timed out')), timeoutMs);

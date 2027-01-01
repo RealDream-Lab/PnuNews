@@ -24,9 +24,11 @@ import { hijriMonthStartSetup, isAllowedHijriMonthStart } from '../lib/events-ca
 import { MAX_AUDIO_UPLOAD_BYTES, receiveMultipart, removeTemporaryFiles } from '../lib/uploads.js';
 import {
   audioExtension,
+  TranscriptionError,
   transcribeAudioFile,
   transcriptDocument,
 } from '../live-transcripts/file-transcriber.js';
+import { downloadRemoteAudio } from '../live-transcripts/remote-audio.js';
 import {
   DEFAULT_ASR_MODEL_PATH,
   DEFAULT_VAD_MODEL_PATH,
@@ -187,6 +189,8 @@ export function createAdminRouter({
   fetchImpl = fetch,
   smsBudget = null,
   audioTranscriber = transcribeAudioFile,
+  remoteAudioDownloader = downloadRemoteAudio,
+  audioUrlResolver,
   workerPath = defaultWorkerPath(),
   modelPath = DEFAULT_ASR_MODEL_PATH,
   vadPath = DEFAULT_VAD_MODEL_PATH,
@@ -204,6 +208,29 @@ export function createAdminRouter({
   router.use('/readers', createReaderAdminRouter({ pool, config, smsBudget }));
   router.use('/push', createPushAdminRouter({ pool, config, sender: createPushSender({ config, clock }), clock }));
 router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
+
+  async function buildTranscriptionResult(file, durationSeconds = null) {
+    const transcript = await audioTranscriber({
+      filePath: file.temporaryPath,
+      extension: file.extension,
+      workerPath,
+      modelPath,
+      vadPath,
+    });
+    if (!transcript.trim()) throw new TranscriptionError('گفتاری برای استخراج متن در فایل پیدا نشد.', 422);
+    return {
+      filename: `${path.parse(file.originalName).name || 'audio'}-transcript.txt`,
+      sourceFilename: file.originalName,
+      ...transcriptDocument({
+        transcript,
+        filename: file.originalName,
+        extension: file.extension,
+        sizeBytes: file.sizeBytes,
+        durationSeconds,
+        createdAt: new Date(clock()),
+      }),
+    };
+  }
 
   // internal = the app's own timer (every 3 minutes); external = an OS scheduler runs scripts/fetch-portal-news.sh
   const portalMode = () => (process.env.PORTAL_FETCH_MODE === 'external' ? 'external' : 'internal');
@@ -254,26 +281,7 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
       if (durationSeconds !== null && (!Number.isFinite(durationSeconds) || durationSeconds < 0 || durationSeconds > 86_400)) {
         return await respond(400, { error: 'مدت فایل صوتی معتبر نیست.' });
       }
-      const transcript = await audioTranscriber({
-        filePath: file.temporaryPath,
-        extension,
-        workerPath,
-        modelPath,
-        vadPath,
-      });
-      if (!transcript.trim()) return await respond(422, { error: 'گفتاری برای استخراج متن در فایل پیدا نشد.' });
-      const result = transcriptDocument({
-        transcript,
-        filename: file.originalName,
-        extension,
-        sizeBytes: file.sizeBytes,
-        durationSeconds,
-        createdAt: new Date(clock()),
-      });
-      return await respond(200, {
-        filename: `${path.parse(file.originalName).name || 'audio'}-transcript.txt`,
-        ...result,
-      });
+      return await respond(200, await buildTranscriptionResult({ ...file, extension }, durationSeconds));
     } catch (error) {
       if (error.status) return await respond(error.status, { error: error.message });
       if (error.message?.startsWith('حجم')) return await respond(413, { error: error.message });
@@ -287,6 +295,39 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
       return next(error);
     } finally {
       if (multipart) await removeTemporaryFiles(multipart.files);
+    }
+  });
+
+  router.post('/transcribe-url', async (request, response, next) => {
+    if (request.user.role !== 'super_admin') return response.status(403).json({ error: 'فقط مدیر ارشد می‌تواند فایل صوتی را از نشانی دریافت و رونویسی کند.' });
+    if (!uploadRoot) return response.status(503).json({ error: 'فضای بارگذاری فایل در دسترس نیست.' });
+    let audioFile;
+    const respond = async (status, payload) => {
+      if (audioFile) {
+        await removeTemporaryFiles([audioFile]);
+        audioFile = null;
+      }
+      return response.status(status).json(payload);
+    };
+    try {
+      audioFile = await remoteAudioDownloader({
+        url: request.body?.url,
+        uploadRoot,
+        publicUrl: config.publicUrl,
+        fetchImpl,
+        resolvesPublic: audioUrlResolver,
+        maxBytes: MAX_AUDIO_UPLOAD_BYTES,
+      });
+      return await respond(200, await buildTranscriptionResult(audioFile));
+    } catch (error) {
+      if (error.status) return await respond(error.status, { error: error.message });
+      if (audioFile) {
+        await removeTemporaryFiles([audioFile]);
+        audioFile = null;
+      }
+      return next(error);
+    } finally {
+      if (audioFile) await removeTemporaryFiles([audioFile]);
     }
   });
 

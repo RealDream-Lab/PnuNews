@@ -356,6 +356,7 @@ test('only super admins can upload Persian audio for transcription and download 
     remember: 0,
   };
   let transcriptionCalls = 0;
+  let remoteFetches = 0;
   const pool = {
     async execute(sql) {
       if (sql.includes('FROM sessions s JOIN users u')) return [[user], []];
@@ -369,6 +370,14 @@ test('only super admins can upload Persian audio for transcription and download 
     config: { publicUrl: 'https://news.example.ir', nodeEnv: 'test', trustProxy: false, push: {} },
     uploadRoot,
     clock: () => Date.UTC(2027, 0, 1),
+    fetchImpl: async (url) => {
+      remoteFetches += 1;
+      assert.equal(url.href, 'https://audio.example/voice.wav');
+      return new Response('audio bytes', {
+        headers: { 'content-type': 'audio/wav', 'content-length': '11' },
+      });
+    },
+    audioUrlResolver: async (hostname) => hostname === 'audio.example',
     audioTranscriber: async ({ filePath, extension }) => {
       transcriptionCalls += 1;
       assert.equal(extension, 'wav');
@@ -396,12 +405,36 @@ test('only super admins can upload Persian audio for transcription and download 
       assert.equal(transcriptionCalls, 1);
       assert.deepEqual(await readdir(path.join(uploadRoot, '.tmp')), []);
 
+      const remoteResponse = await fetch(`${base}/api/admin/transcribe-url`, {
+        method: 'POST',
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ url: 'https://audio.example/voice.wav' }),
+      });
+      assert.equal(remoteResponse.status, 200);
+      const remoteResult = await remoteResponse.json();
+      assert.equal(remoteResult.stats.durationSeconds, null);
+      assert.equal(remoteResult.stats.sizeBytes, 11);
+      assert.equal(remoteResult.sourceFilename, 'voice.wav');
+      assert.equal(remoteFetches, 1);
+      assert.equal(transcriptionCalls, 2);
+      assert.deepEqual(await readdir(path.join(uploadRoot, '.tmp')), []);
+
+      const privateHost = await fetch(`${base}/api/admin/transcribe-url`, {
+        method: 'POST',
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ url: 'https://127.0.0.1/private.wav' }),
+      });
+      assert.equal(privateHost.status, 400);
+      assert.equal(remoteFetches, 1);
+      assert.equal(transcriptionCalls, 2);
+      assert.deepEqual(await readdir(path.join(uploadRoot, '.tmp')), []);
+
       user.role = 'city_admin';
       const restricted = new FormData();
       restricted.append('audio', new Blob(['audio bytes'], { type: 'audio/wav' }), 'voice.wav');
       const denied = await fetch(`${base}/api/admin/transcribe`, { method: 'POST', headers, body: restricted });
       assert.equal(denied.status, 403);
-      assert.equal(transcriptionCalls, 1);
+      assert.equal(transcriptionCalls, 2);
     });
   } finally {
     await rm(uploadRoot, { recursive: true, force: true });

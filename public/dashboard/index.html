@@ -33,8 +33,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="مدیریت خبرها" />
     <meta name="application-name" content="مدیریت خبرها" />
-    <link rel="stylesheet" href="/dashboard/styles.v1.0.72.css" />
-    <script src="/shared/theme.v1.0.72.js"></script>
+    <link rel="stylesheet" href="/dashboard/styles.v1.0.73.css" />
+    <script src="/shared/theme.v1.0.73.js"></script>
     <title>مدیریت خبرها — اخبار پیام‌نور</title>
   </head>
   <body>
@@ -1244,7 +1244,7 @@
                 </section>
                 <section class="panel settings-card" aria-labelledby="audio-transcription-title" data-super-only hidden>
                   <h2 id="audio-transcription-title">استخراج متن از فایل صوتی</h2>
-                  <p class="card-hint">فایل صوتی فارسی را بارگذاری کنید تا با مدل محلی سامانه پردازش شود. فایل پس از پردازش نگهداری نمی‌شود. فرمت‌های AAC، FLAC، M4A، MP3، OGG و WAV تا ۱۰۰ مگابایت پذیرفته می‌شوند.</p>
+                  <p class="card-hint">فایل صوتی فارسی را بارگذاری کنید یا لینک مستقیم آن را بدهید تا با مدل محلی پردازش شود. فایل صوتی موقت پس از پردازش پاک می‌شود و متن خروجی هم روی سرور ذخیره نمی‌شود. فرمت‌های AAC، FLAC، M4A، MP3، OGG و WAV تا ۱۰۰ مگابایت پذیرفته می‌شوند.</p>
                   <div id="transcription-drop" class="drop-zone" role="button" tabindex="0" aria-describedby="transcription-drop-hint">
                     <strong>فایل صوتی را اینجا رها کنید</strong>
                     <span id="transcription-drop-hint">یا کلیک کنید و فایل را انتخاب کنید</span>
@@ -1253,6 +1253,13 @@
                   <input id="transcription-file" type="file" accept=".aac,.flac,.m4a,.mp3,.ogg,.wav,audio/*" hidden />
                   <div class="settings-inline">
                     <button id="transcription-start" class="button primary" type="button" disabled>استخراج متن</button>
+                  </div>
+                  <div class="transcription-remote">
+                    <label>یا لینک مستقیم فایل صوتی
+                      <input id="transcription-url" type="url" maxlength="2048" inputmode="url" dir="ltr" placeholder="https://example.com/audio.mp3" autocomplete="url" />
+                    </label>
+                    <p class="muted">نشانی باید مستقیم به فایل صوتی عمومی برسد؛ فایل از طریق HTTPS و حداکثر تا ۱۰۰ مگابایت دریافت می‌شود.</p>
+                    <button id="transcription-url-start" class="button outline" type="button" disabled>دریافت از لینک و استخراج متن</button>
                   </div>
                   <div id="transcription-status" class="transcription-status" role="status" aria-live="polite" hidden>
                     <div class="transcription-status-label"><span id="transcription-spinner" class="transcription-spinner" aria-hidden="true" hidden></span><strong id="transcription-stage"></strong><span id="transcription-percent"></span></div>
@@ -2072,6 +2079,6 @@
       <div id="update-root"></div>
       <div id="install-root"></div>
     </div>
-    <script type="module" src="/dashboard/dashboard.v1.0.72.js"></script>
+    <script type="module" src="/dashboard/dashboard.v1.0.73.js"></script>
   </body>
 </html>

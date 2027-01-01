@@ -515,6 +515,8 @@ html select:not([multiple]){padding-inline-start:.8rem}
 .transcription-status-label{display:flex;align-items:center;gap:.5rem;font-size:.85rem}.transcription-status-label strong{flex:1}
 .transcription-spinner{width:1rem;height:1rem;border:2px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:transcription-spin .8s linear infinite}
 @keyframes transcription-spin{to{transform:rotate(360deg)}}
+.transcription-remote{display:grid;gap:.5rem;padding-top:.7rem;border-top:1px solid var(--border)}
+.transcription-remote p{margin:0;font-size:.82rem}.transcription-remote input{width:100%;margin-top:.25rem}
 .transcription-result{display:grid;gap:.7rem}.transcription-summary{padding:.75rem;border:1px solid var(--border);border-radius:11px;background:var(--surface)}
 .transcription-summary p{margin:0 0 .45rem;overflow-wrap:anywhere}.transcription-summary ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.35rem 1rem;margin:0;padding:0;list-style:none;color:var(--muted);font-size:.85rem}
 .push-checks{list-style:none;margin:.8rem 0 0;padding:0;display:grid;gap:.35rem;font-size:.86rem}.push-checks li::before{content:"✓";margin-inline-end:.45rem;color:var(--success);font-weight:700}.push-checks li.is-bad{color:var(--danger)}.push-checks li.is-bad::before{content:"✕";color:var(--danger)}
