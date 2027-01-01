@@ -27,7 +27,8 @@ function csrfGuard(request, response, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return next();
   const multipartUpload = request.method === 'POST' &&
     (/^\/api\/admin\/news\/\d+\/attachments$/.test(request.path) ||
-      /^\/api\/admin\/advertisements\/\d+\/cover$/.test(request.path)) &&
+      /^\/api\/admin\/advertisements\/\d+\/cover$/.test(request.path) ||
+      request.path === '/api/admin/transcribe') &&
     request.is('multipart/form-data');
   if (!request.is('application/json') && !multipartUpload) {
     return response.status(415).json({ error: 'درخواست باید از نوع JSON باشد.' });

@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import express from 'express';
 import { startLiveCapture } from '../src/live-transcripts/capture.js';
 import { createLiveTranscriptsEngine } from '../src/live-transcripts/engine.js';
+import { transcribeAudioFile } from '../src/live-transcripts/file-transcriber.js';
 import { createAdminRouter } from '../src/routes/admin.js';
 import { createPublicRouter } from '../src/routes/public.js';
 
@@ -195,6 +199,46 @@ test('live capture rejects a non-audio response instead of feeding an error page
   }), /unsupported content type/);
 });
 
+test('file transcription streams audio into the worker and collects its UTF-8 output', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pnunews-audio-worker-'));
+  const filePath = path.join(root, 'sample.wav');
+  await writeFile(filePath, 'audio input');
+  let args;
+  let received = '';
+  const spawnImpl = (_workerPath, workerArgs) => {
+    args = workerArgs;
+    const worker = new EventEmitter();
+    worker.stdin = new PassThrough();
+    worker.stdout = new PassThrough();
+    worker.stderr = new PassThrough();
+    worker.kill = () => true;
+    worker.stdin.on('data', (chunk) => { received += chunk.toString(); });
+    worker.stdin.once('finish', () => {
+      worker.stdout.write(Buffer.from('متن '));
+      worker.stdout.end(Buffer.from('آزمایشی\n'));
+      worker.stderr.end();
+      setImmediate(() => worker.emit('close', 0, null));
+    });
+    return worker;
+  };
+  try {
+    const transcript = await transcribeAudioFile({
+      filePath,
+      extension: 'wav',
+      workerPath: '/worker',
+      modelPath: '/models/fa.tzf',
+      vadPath: '/models/vad.onnx',
+      spawnImpl,
+      timeoutMs: 1000,
+    });
+    assert.deepEqual(args, ['/models/fa.tzf', '/models/vad.onnx', 'wav']);
+    assert.equal(received, 'audio input');
+    assert.equal(transcript, 'متن آزمایشی');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('only super admins can hide, restore, or permanently delete completed transcripts', async () => {
   const audits = [];
   const statements = [];
@@ -298,4 +342,68 @@ test('only super admins can hide, restore, or permanently delete completed trans
     assert.equal(activeResponse.status, 409);
     assert.equal(statements.filter((sql) => sql.includes('DELETE FROM live_transcripts')).length, deleteCount);
   });
+});
+
+test('only super admins can upload Persian audio for transcription and download a stats-prefixed text file', async () => {
+  const uploadRoot = await mkdtemp(path.join(os.tmpdir(), 'pnunews-audio-transcription-'));
+  const user = {
+    id: 7,
+    username: 'admin',
+    role: 'super_admin',
+    region_id: 1,
+    is_active: 1,
+    must_change_password: 0,
+    remember: 0,
+  };
+  let transcriptionCalls = 0;
+  const pool = {
+    async execute(sql) {
+      if (sql.includes('FROM sessions s JOIN users u')) return [[user], []];
+      throw new Error(`unexpected query: ${sql}`);
+    },
+  };
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter({
+    pool,
+    config: { publicUrl: 'https://news.example.ir', nodeEnv: 'test', trustProxy: false, push: {} },
+    uploadRoot,
+    clock: () => Date.UTC(2027, 0, 1),
+    audioTranscriber: async ({ filePath, extension }) => {
+      transcriptionCalls += 1;
+      assert.equal(extension, 'wav');
+      assert.equal(await readFile(filePath, 'utf8'), 'audio bytes');
+      return 'سلام دنیا\nروز خوب';
+    },
+  }));
+  try {
+    await withServer(app, async (base) => {
+      const headers = { cookie: 'pnu_session=test-token' };
+      const body = new FormData();
+      body.append('audio', new Blob(['audio bytes'], { type: 'audio/wav' }), 'voice.wav');
+      body.append('duration_seconds', '12.5');
+      const response = await fetch(`${base}/api/admin/transcribe`, { method: 'POST', headers, body });
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      assert.equal(result.stats.words, 4);
+      assert.equal(result.stats.characters, 17);
+      assert.equal(result.stats.sizeBytes, 11);
+      assert.equal(result.stats.durationSeconds, 12.5);
+      assert.match(result.text, /تعداد واژه‌ها: ۴/);
+      assert.ok(result.text.indexOf('تعداد واژه‌ها') < result.text.indexOf('متن استخراج‌شده:'));
+      assert.match(result.text, /سلام دنیا\nروز خوب$/);
+      assert.equal(result.filename, 'voice-transcript.txt');
+      assert.equal(transcriptionCalls, 1);
+      assert.deepEqual(await readdir(path.join(uploadRoot, '.tmp')), []);
+
+      user.role = 'city_admin';
+      const restricted = new FormData();
+      restricted.append('audio', new Blob(['audio bytes'], { type: 'audio/wav' }), 'voice.wav');
+      const denied = await fetch(`${base}/api/admin/transcribe`, { method: 'POST', headers, body: restricted });
+      assert.equal(denied.status, 403);
+      assert.equal(transcriptionCalls, 1);
+    });
+  } finally {
+    await rm(uploadRoot, { recursive: true, force: true });
+  }
 });

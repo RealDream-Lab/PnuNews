@@ -15,7 +15,7 @@ function safeTitle(value) {
   return title || 'برنامهٔ زندهٔ رادیو پیام‌نور';
 }
 
-function defaultWorkerPath() {
+export function defaultWorkerPath() {
   if (process.env.TINYASR_WORKER_PATH) return process.env.TINYASR_WORKER_PATH;
   const candidates = [
     path.join(ROOT, 'bin', 'live-transcriber'),
@@ -23,6 +23,9 @@ function defaultWorkerPath() {
   ];
   return candidates.find((candidate) => existsSync(candidate)) || candidates[0];
 }
+
+export const DEFAULT_ASR_MODEL_PATH = path.join(ROOT, 'models', 'tinyasr', 'fa.tzf');
+export const DEFAULT_VAD_MODEL_PATH = path.join(ROOT, 'models', 'tinyasr', 'silero_vad.onnx');
 
 async function readRadioSettings(pool) {
   const [rows] = await pool.query(
@@ -54,8 +57,8 @@ export function createLiveTranscriptsEngine({
   statusReader = fetchLiveBroadcast,
   captureFactory = startLiveCapture,
   workerPath = defaultWorkerPath(),
-  modelPath = path.join(ROOT, 'models', 'tinyasr', 'fa.tzf'),
-  vadPath = path.join(ROOT, 'models', 'tinyasr', 'silero_vad.onnx'),
+  modelPath = DEFAULT_ASR_MODEL_PATH,
+  vadPath = DEFAULT_VAD_MODEL_PATH,
   logger = console,
 } = {}) {
   const resolvesPublic = makeRadioResolver(config.radioTrustedHosts);
