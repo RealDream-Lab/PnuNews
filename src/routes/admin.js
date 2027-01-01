@@ -221,6 +221,120 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
     } catch (error) { return next(error); }
   });
 
+  router.get('/live-transcripts', async (request, response, next) => {
+    if (!canManageRegion(request.user)) return response.status(403).json({ error: 'فقط مدیر ارشد می‌تواند آرشیو برنامه‌های زنده را مدیریت کند.' });
+    const before = request.query.before === undefined ? null : parseId(request.query.before);
+    if (request.query.before !== undefined && !before) {
+      return response.status(400).json({ error: 'نشانگر صفحه معتبر نیست.' });
+    }
+    try {
+      const params = before ? [before, 31] : [31];
+      const condition = before ? 'AND id < ?' : '';
+      const [rows] = await pool.query(
+        `SELECT id, title, status, is_enabled,
+                DATE_FORMAT(started_at, '%Y-%m-%dT%H:%i:%sZ') AS started_at,
+                DATE_FORMAT(ended_at, '%Y-%m-%dT%H:%i:%sZ') AS ended_at
+           FROM live_transcripts
+          WHERE status <> 'recording' ${condition}
+          ORDER BY id DESC
+          LIMIT ?`,
+        params,
+      );
+      const hasMore = rows.length > 30;
+      const items = rows.slice(0, 30).map((row) => ({
+        id: Number(row.id),
+        title: row.title,
+        status: row.status,
+        enabled: Number(row.is_enabled) === 1,
+        started_at: row.started_at,
+        ended_at: row.ended_at,
+      }));
+      return response.json({ items, next_cursor: hasMore ? String(items.at(-1).id) : null });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.put('/live-transcripts/:id', async (request, response, next) => {
+    if (!canManageRegion(request.user)) return response.status(403).json({ error: 'فقط مدیر ارشد می‌تواند آرشیو برنامه‌های زنده را مدیریت کند.' });
+    const id = parseId(request.params.id);
+    if (!id) return response.status(400).json({ error: 'شناسهٔ برنامه معتبر نیست.' });
+    if (typeof request.body?.enabled !== 'boolean') {
+      return response.status(400).json({ error: 'وضعیت نمایش معتبر نیست.' });
+    }
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [rows] = await connection.execute(
+        'SELECT id, title, status, is_enabled FROM live_transcripts WHERE id = ? FOR UPDATE',
+        [id],
+      );
+      if (!rows.length) {
+        await connection.rollback();
+        return response.status(404).json({ error: 'برنامه پیدا نشد.' });
+      }
+      if (rows[0].status === 'recording') {
+        await connection.rollback();
+        return response.status(409).json({ error: 'برنامهٔ در حال ضبط را نمی‌توان تغییر داد.' });
+      }
+      const enabled = request.body.enabled;
+      if ((Number(rows[0].is_enabled) === 1) !== enabled) {
+        await connection.execute('UPDATE live_transcripts SET is_enabled = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?', [Number(enabled), id]);
+        await writeAudit(
+          connection,
+          request.user.id,
+          enabled ? 'live_transcript.enable' : 'live_transcript.disable',
+          'live_transcript',
+          id,
+          request,
+          { title: rows[0].title },
+        );
+      }
+      await connection.commit();
+      return response.json({ ok: true, enabled });
+    } catch (error) {
+      await connection.rollback();
+      return next(error);
+    } finally {
+      connection.release();
+    }
+  });
+
+  router.delete('/live-transcripts/:id', async (request, response, next) => {
+    if (!canManageRegion(request.user)) return response.status(403).json({ error: 'فقط مدیر ارشد می‌تواند آرشیو برنامه‌های زنده را مدیریت کند.' });
+    const id = parseId(request.params.id);
+    if (!id) return response.status(400).json({ error: 'شناسهٔ برنامه معتبر نیست.' });
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [rows] = await connection.execute(
+        'SELECT id, title, status, CHAR_LENGTH(transcript) AS transcript_length FROM live_transcripts WHERE id = ? FOR UPDATE',
+        [id],
+      );
+      if (!rows.length) {
+        await connection.rollback();
+        return response.status(404).json({ error: 'برنامه پیدا نشد.' });
+      }
+      if (rows[0].status === 'recording') {
+        await connection.rollback();
+        return response.status(409).json({ error: 'برنامهٔ در حال ضبط را نمی‌توان حذف کرد.' });
+      }
+      await connection.execute('DELETE FROM live_transcripts WHERE id = ?', [id]);
+      await writeAudit(connection, request.user.id, 'live_transcript.delete', 'live_transcript', id, request, {
+        title: rows[0].title,
+        status: rows[0].status,
+        transcript_length: Number(rows[0].transcript_length),
+      });
+      await connection.commit();
+      return response.json({ ok: true });
+    } catch (error) {
+      await connection.rollback();
+      return next(error);
+    } finally {
+      connection.release();
+    }
+  });
+
   router.get('/settings', async (request, response, next) => {
     if (!canManageRegion(request.user)) return response.status(403).json({ error: 'فقط مدیر ارشد می‌تواند تنظیمات سامانه را ببیند.' });
     try {

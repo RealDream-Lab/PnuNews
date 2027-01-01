@@ -19,6 +19,21 @@ const LIVE_CLIENT_LIMIT = 2000;
 // Generous on purpose: a whole campus can sit behind one NAT address.
 const LIVE_CLIENT_LIMIT_PER_IP = 50;
 const faCollator = new Intl.Collator('fa', { sensitivity: 'base' });
+const transcriptTimeFormatter = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+  timeZone: 'Asia/Tehran',
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+function formatTranscriptTime(value) {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? transcriptTimeFormatter.format(date) : 'زمان نامشخص';
+}
 
 function idValue(value) {
   const id = Number(value);
@@ -311,12 +326,12 @@ function makeHtmlShell({ title, summary, image, canonical, siteTitle }) {
 ${imageMeta}
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(summary)}">
-<link rel="stylesheet" href="/reader/styles.v1.0.64.css">
-<script src="/shared/theme.v1.0.64.js"></script>
+<link rel="stylesheet" href="/reader/styles.v1.0.65.css">
+<script src="/shared/theme.v1.0.65.js"></script>
 </head>
 <body>
 <main id="app" class="reader-app"><header class="site-header"><a href="/">${escapeHtml(siteTitle)}</a></header><article class="news-page"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(summary)}</p><p>برای مشاهدهٔ کامل خبر، برنامهٔ مرورگر خود را به‌روز کنید.</p></article></main>
-<script type="module" src="/reader/app.v1.0.64.js"></script>
+<script type="module" src="/reader/app.v1.0.65.js"></script>
 </body>
 </html>`;
 }
@@ -742,7 +757,7 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
                 DATE_FORMAT(started_at, '%Y-%m-%dT%H:%i:%sZ') AS started_at,
                 DATE_FORMAT(ended_at, '%Y-%m-%dT%H:%i:%sZ') AS ended_at
            FROM live_transcripts
-          WHERE status = 'ready' ${condition}
+          WHERE status = 'ready' AND is_enabled = 1 ${condition}
           ORDER BY id DESC
           LIMIT ?`,
         params,
@@ -770,10 +785,10 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
     try {
       const [rows] = await pool.query(
         `SELECT title, transcript,
-                DATE_FORMAT(started_at, '%Y-%m-%d %H:%i') AS started_at,
-                DATE_FORMAT(ended_at, '%Y-%m-%d %H:%i') AS ended_at
+                DATE_FORMAT(started_at, '%Y-%m-%dT%H:%i:%sZ') AS started_at,
+                DATE_FORMAT(ended_at, '%Y-%m-%dT%H:%i:%sZ') AS ended_at
            FROM live_transcripts
-          WHERE id = ? AND status = 'ready'
+          WHERE id = ? AND status = 'ready' AND is_enabled = 1
           LIMIT 1`,
         [id],
       );
@@ -782,8 +797,8 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
       const title = String(row.title || '').replace(/[\r\n]/g, ' ').trim();
       const text = [
         `عنوان: ${title}`,
-        `شروع: ${row.started_at || ''} UTC`,
-        `پایان: ${row.ended_at || ''} UTC`,
+        `شروع: ${formatTranscriptTime(row.started_at)} (به وقت تهران)`,
+        `پایان: ${formatTranscriptTime(row.ended_at)} (به وقت تهران)`,
         '',
         String(row.transcript || '').trim(),
       ].join('\n');

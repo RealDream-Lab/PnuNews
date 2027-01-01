@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { describeNowPlayingError, fetchLiveStatus, fetchNowPlaying, makeRadioResolver, openRadioStream, parseLiveStatus, parseNowPlaying, resolveNowPlayingUrl } from '../src/lib/nowplaying.js';
+import { describeNowPlayingError, fetchLiveBroadcast, fetchLiveStatus, fetchNowPlaying, makeRadioResolver, openRadioStream, parseLiveBroadcast, parseLiveStatus, parseNowPlaying, resolveNowPlayingUrl } from '../src/lib/nowplaying.js';
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 const allowAll = async () => true;
@@ -28,6 +28,26 @@ test('AzuraCast live status follows the station mount and rejects missing status
   assert.equal(parseLiveStatus(data, { streamUrl: 'https://r.example/b' }), true);
   assert.equal(parseLiveStatus(data, { streamUrl: 'https://other.example/' }), false);
   assert.equal(parseLiveStatus({ live: { is_live: 'true' } }), null);
+});
+
+test('live broadcast metadata uses the live song title and precise broadcast start', () => {
+  const data = {
+    live: { is_live: true, streamer_name: 'گوینده', broadcast_start: 1798785600 },
+    now_playing: { song: { title: 'عنوان برنامهٔ زنده' } },
+  };
+  assert.deepEqual(parseLiveBroadcast(data), {
+    isLive: true,
+    title: 'عنوان برنامهٔ زنده',
+    startedAt: '2027-01-01T06:40:00.000Z',
+  });
+  assert.deepEqual(parseLiveBroadcast({
+    live: { is_live: true, streamer_name: 'گوینده', broadcast_start: '2027-01-01T10:40:00Z' },
+    now_playing: { song: { title: '' } },
+  }), {
+    isLive: true,
+    title: 'گوینده',
+    startedAt: '2027-01-01T10:40:00.000Z',
+  });
 });
 
 test('Icecast and Shoutcast answers', () => {
@@ -65,6 +85,14 @@ test('live status fetch requires an AzuraCast boolean and follows the stream sta
     resolvesPublic: allowAll,
   });
   assert.equal(result, true);
+  const broadcast = await fetchLiveBroadcast('https://radio.example/api/nowplaying', {
+    streamUrl: 'https://radio.example/b',
+    fetchImpl: async () => json([
+      { station: { mounts: [{ url: 'https://radio.example/b' }] }, live: { is_live: true, broadcast_start: '2027-01-01T10:40:00Z' }, now_playing: { song: { title: 'برنامه' } } },
+    ]),
+    resolvesPublic: allowAll,
+  });
+  assert.deepEqual(broadcast, { isLive: true, title: 'برنامه', startedAt: '2027-01-01T10:40:00.000Z' });
   await assert.rejects(fetchLiveStatus('https://radio.example/api/nowplaying', {
     fetchImpl: async () => json({ now_playing: {} }),
     resolvesPublic: allowAll,

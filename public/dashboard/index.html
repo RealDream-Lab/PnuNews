@@ -33,8 +33,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="مدیریت خبرها" />
     <meta name="application-name" content="مدیریت خبرها" />
-    <link rel="stylesheet" href="/dashboard/styles.v1.0.64.css" />
-    <script src="/shared/theme.v1.0.64.js"></script>
+    <link rel="stylesheet" href="/dashboard/styles.v1.0.65.css" />
+    <script src="/shared/theme.v1.0.65.js"></script>
     <title>مدیریت خبرها — اخبار پیام‌نور</title>
   </head>
   <body>
@@ -1230,6 +1230,18 @@
                     hidden
                   ></p>
                 </section>
+                <section class="panel settings-card transcript-admin-card">
+                  <h2>مدیریت متن برنامه‌های زنده</h2>
+                  <p class="card-hint">
+                    اینجا فقط متن رونویسی‌شده نگهداری می‌شود، نه فایل صوتی. می‌توانید متن را از آرشیو عمومی پنهان کنید یا برای همیشه حذف کنید.
+                  </p>
+                  <div class="panel-heading transcript-admin-heading">
+                    <p id="live-transcripts-admin-status" class="muted" role="status" aria-live="polite"></p>
+                    <button id="live-transcripts-admin-refresh" class="button outline" type="button">به‌روزرسانی</button>
+                  </div>
+                  <div id="live-transcripts-admin-list" class="compact-list transcript-admin-list" aria-live="polite"></div>
+                  <button id="live-transcripts-admin-more" class="button outline centered" type="button" hidden>متن‌های قدیمی‌تر</button>
+                </section>
                 <section class="panel settings-card">
                   <h2>نمایش و دسترسی</h2>
                   <label class="range-row"
@@ -2038,6 +2050,6 @@
       <div id="update-root"></div>
       <div id="install-root"></div>
     </div>
-    <script type="module" src="/dashboard/dashboard.v1.0.64.js"></script>
+    <script type="module" src="/dashboard/dashboard.v1.0.65.js"></script>
   </body>
 </html>

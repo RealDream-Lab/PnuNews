@@ -6,6 +6,7 @@ import test from 'node:test';
 import express from 'express';
 import { startLiveCapture } from '../src/live-transcripts/capture.js';
 import { createLiveTranscriptsEngine } from '../src/live-transcripts/engine.js';
+import { createAdminRouter } from '../src/routes/admin.js';
 import { createPublicRouter } from '../src/routes/public.js';
 
 async function withServer(router, callback) {
@@ -27,8 +28,10 @@ test('live transcript archive paginates only ready items and serves plain text d
     started_at: '2026-12-31T10:00:00Z',
     ended_at: '2026-12-31T11:00:00Z',
   }));
+  const queries = [];
   const pool = {
     async query(sql) {
+      queries.push(sql);
       if (sql.includes('FROM live_transcripts')) return [readyRows, []];
       throw new Error(`unexpected query: ${sql}`);
     },
@@ -47,6 +50,7 @@ test('live transcript archive paginates only ready items and serves plain text d
     assert.equal(list.items.length, 20);
     assert.equal(list.items[0].id, 21);
     assert.equal(list.next_cursor, '2');
+    assert.match(queries[0], /status = 'ready' AND is_enabled = 1/);
 
     const invalidCursor = await fetch(`${base}/api/public/live-transcripts?before=0`);
     assert.equal(invalidCursor.status, 400);
@@ -55,24 +59,28 @@ test('live transcript archive paginates only ready items and serves plain text d
       if (sql.includes('WHERE id = ? AND status =')) {
         return [[{
           title: 'برنامه\nویژه',
-          started_at: '2026-12-31 10:00',
-          ended_at: '2026-12-31 11:00',
+          started_at: '2026-12-31T10:00:15Z',
+          ended_at: '2026-12-31T11:00:42Z',
           transcript: 'متن برنامه\nادامهٔ متن',
         }], []];
       }
       throw new Error(`unexpected query: ${sql}`);
     };
     const downloadResponse = await fetch(`${base}/api/public/live-transcripts/7/download`);
+    assert.match(queries.at(-1), /status = 'ready' AND is_enabled = 1/);
     assert.equal(downloadResponse.status, 200);
     assert.match(downloadResponse.headers.get('content-type'), /text\/plain; charset=utf-8/);
     assert.match(downloadResponse.headers.get('content-disposition'), /live-program-7\.txt/);
-    assert.match(await downloadResponse.text(), /عنوان: برنامه ویژه\nشروع: 2026-12-31 10:00 UTC/);
+    const download = await downloadResponse.text();
+    assert.match(download, /عنوان: برنامه ویژه/);
+    assert.match(download, /شروع: .* ۱۳:۳۰:۱۵ \(به وقت تهران\)/);
   });
 });
 
 test('the engine opens one session for a live broadcast and publishes it after the live flag clears', async () => {
   let live = true;
   let inserted = 0;
+  let insertedParams;
   const statuses = [];
   let finishCapture;
   const pool = {
@@ -88,6 +96,7 @@ test('the engine opens one session for a live broadcast and publishes it after t
       if (sql.includes("WHERE status = 'recording'")) return [{ affectedRows: 0 }, []];
       if (sql.includes('INSERT INTO live_transcripts')) {
         inserted += 1;
+        insertedParams = params;
         return [{ insertId: 42 }, []];
       }
       if (sql.includes("SET transcript = CONCAT")) return [{ affectedRows: 1 }, []];
@@ -102,7 +111,9 @@ test('the engine opens one session for a live broadcast and publishes it after t
     pool,
     config: { publicUrl: 'https://news.example.ir', radioTrustedHosts: [] },
     pollIntervalMs: 5,
-    statusReader: async () => live,
+    statusReader: async () => live
+      ? { isLive: true, title: 'عنوان از اکنون‌پخش', startedAt: '2027-01-01T10:40:00.000Z' }
+      : { isLive: false, title: null, startedAt: null },
     captureFactory: async ({ appendText }) => {
       await appendText('متن برنامه');
       const done = new Promise((resolve) => { finishCapture = resolve; });
@@ -113,6 +124,7 @@ test('the engine opens one session for a live broadcast and publishes it after t
 
   await engine.start();
   assert.equal(inserted, 1);
+  assert.deepEqual(insertedParams, ['عنوان از اکنون‌پخش', '2027-01-01 10:40:00']);
   live = false;
   const deadline = Date.now() + 1000;
   while (!statuses.length && Date.now() < deadline) {
@@ -172,4 +184,109 @@ test('live capture rejects a non-audio response instead of feeding an error page
     appendText: async () => {},
     spawnImpl: () => { throw new Error('worker must not be started'); },
   }), /unsupported content type/);
+});
+
+test('only super admins can hide, restore, or permanently delete completed transcripts', async () => {
+  const audits = [];
+  const statements = [];
+  const transcript = {
+    id: 42,
+    title: 'برنامهٔ آزمایشی',
+    status: 'ready',
+    is_enabled: 1,
+    transcript_length: 120,
+  };
+  const user = {
+    id: 7,
+    username: 'admin',
+    full_name: 'مدیر',
+    role: 'super_admin',
+    region_id: 1,
+    is_active: 1,
+    must_change_password: 0,
+    remember: 0,
+  };
+  const connection = {
+    async beginTransaction() {},
+    async commit() {},
+    async rollback() {},
+    release() {},
+    async execute(sql, params = []) {
+      statements.push(sql);
+      if (sql.includes('FOR UPDATE')) return [[{ ...transcript }], []];
+      if (sql.includes('UPDATE live_transcripts SET is_enabled')) {
+        transcript.is_enabled = params[0];
+        return [{ affectedRows: 1 }, []];
+      }
+      if (sql.includes('DELETE FROM live_transcripts')) return [{ affectedRows: 1 }, []];
+      if (sql.includes('INSERT INTO audit_log')) {
+        audits.push(params);
+        return [{ affectedRows: 1 }, []];
+      }
+      throw new Error(`unexpected statement: ${sql}`);
+    },
+  };
+  const pool = {
+    async execute(sql) {
+      if (sql.includes('FROM sessions s JOIN users u')) return [[user], []];
+      throw new Error(`unexpected query: ${sql}`);
+    },
+    async query(sql) {
+      if (sql.includes('FROM live_transcripts')) {
+        return [[{
+          id: transcript.id,
+          title: transcript.title,
+          status: transcript.status,
+          is_enabled: transcript.is_enabled,
+          started_at: '2027-01-01T10:40:00Z',
+          ended_at: '2027-01-01T11:00:00Z',
+        }], []];
+      }
+      throw new Error(`unexpected query: ${sql}`);
+    },
+    async getConnection() {
+      return connection;
+    },
+  };
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', createAdminRouter({
+    pool,
+    config: { publicUrl: 'https://news.example.ir', nodeEnv: 'test', trustProxy: false, push: {} },
+    uploadRoot: '/tmp/pnunews-live-transcripts-test',
+  }));
+
+  await withServer(app, async (base) => {
+    const headers = { cookie: 'pnu_session=test-token', 'content-type': 'application/json' };
+    const listResponse = await fetch(`${base}/api/admin/live-transcripts`, { headers });
+    assert.equal(listResponse.status, 200);
+    const list = await listResponse.json();
+    assert.equal(list.items[0].enabled, true);
+
+    const hideResponse = await fetch(`${base}/api/admin/live-transcripts/42`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ enabled: false }),
+    });
+    assert.equal(hideResponse.status, 200);
+    assert.equal((await hideResponse.json()).enabled, false);
+    assert.equal(transcript.is_enabled, 0);
+
+    const deleteResponse = await fetch(`${base}/api/admin/live-transcripts/42`, { method: 'DELETE', headers });
+    assert.equal(deleteResponse.status, 200);
+    assert.ok(statements.some((sql) => sql.includes('DELETE FROM live_transcripts')));
+    assert.deepEqual(audits.map((entry) => entry[1]), ['live_transcript.disable', 'live_transcript.delete']);
+    assert.doesNotMatch(JSON.stringify(audits), /متن برنامه/);
+
+    user.role = 'city_admin';
+    const restrictedResponse = await fetch(`${base}/api/admin/live-transcripts`, { headers });
+    assert.equal(restrictedResponse.status, 403);
+
+    user.role = 'super_admin';
+    transcript.status = 'recording';
+    const deleteCount = statements.filter((sql) => sql.includes('DELETE FROM live_transcripts')).length;
+    const activeResponse = await fetch(`${base}/api/admin/live-transcripts/42`, { method: 'DELETE', headers });
+    assert.equal(activeResponse.status, 409);
+    assert.equal(statements.filter((sql) => sql.includes('DELETE FROM live_transcripts')).length, deleteCount);
+  });
 });

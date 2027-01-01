@@ -88,6 +88,34 @@ export function parseLiveStatus(data, { streamUrl = '' } = {}) {
   return typeof station?.live?.is_live === 'boolean' ? station.live.is_live : null;
 }
 
+function parseBroadcastStart(value) {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    const milliseconds = value < 1_000_000_000_000 ? value * 1000 : value;
+    const date = new Date(milliseconds);
+    return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+  }
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const timestamp = value.trim();
+  const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(timestamp)
+    ? `${timestamp.replace(' ', 'T')}Z`
+    : timestamp;
+  const date = new Date(iso);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+export function parseLiveBroadcast(data, { streamUrl = '' } = {}) {
+  const station = stationEntry(data, streamUrl);
+  if (typeof station?.live?.is_live !== 'boolean') return null;
+  if (!station.live.is_live) return { isLive: false, title: null, startedAt: null };
+  const title = clean(station.now_playing?.song?.title ?? station.now_playing?.song?.name)
+    || clean(station.live?.streamer_name);
+  return {
+    isLive: true,
+    title: title || null,
+    startedAt: parseBroadcastStart(station.live?.broadcast_start),
+  };
+}
+
 async function fetchRadioJson(startUrl, {
   fetchImpl = fetch, publicUrl = '', resolvesPublic = resolvesToPublicAddress, timeoutMs = 5000,
 } = {}) {
@@ -168,11 +196,16 @@ export async function fetchNowPlaying(startUrl, options = {}) {
 }
 
 export async function fetchLiveStatus(startUrl, options = {}) {
+  const broadcast = await fetchLiveBroadcast(startUrl, options);
+  return broadcast.isLive;
+}
+
+export async function fetchLiveBroadcast(startUrl, options = {}) {
   const { streamUrl = '' } = options;
   const data = await fetchRadioJson(startUrl, options);
-  const isLive = parseLiveStatus(data, { streamUrl });
-  if (isLive === null) throw new NowPlayingError('live');
-  return isLive;
+  const broadcast = parseLiveBroadcast(data, { streamUrl });
+  if (!broadcast) throw new NowPlayingError('live');
+  return broadcast;
 }
 
 // Public-address check that lets the operator whitelist host names (config.radioTrustedHosts).
