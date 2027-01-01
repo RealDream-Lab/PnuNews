@@ -326,12 +326,12 @@ function makeHtmlShell({ title, summary, image, canonical, siteTitle }) {
 ${imageMeta}
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(summary)}">
-<link rel="stylesheet" href="/reader/styles.v1.0.67.css">
-<script src="/shared/theme.v1.0.67.js"></script>
+<link rel="stylesheet" href="/reader/styles.v1.0.68.css">
+<script src="/shared/theme.v1.0.68.js"></script>
 </head>
 <body>
 <main id="app" class="reader-app"><header class="site-header"><a href="/">${escapeHtml(siteTitle)}</a></header><article class="news-page"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(summary)}</p><p>برای مشاهدهٔ کامل خبر، برنامهٔ مرورگر خود را به‌روز کنید.</p></article></main>
-<script type="module" src="/reader/app.v1.0.67.js"></script>
+<script type="module" src="/reader/app.v1.0.68.js"></script>
 </body>
 </html>`;
 }
@@ -752,16 +752,25 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
     try {
       const params = before ? [before, 21] : [21];
       const condition = before ? 'AND id < ?' : '';
-      const [rows] = await pool.query(
-        `SELECT id, title,
-                DATE_FORMAT(started_at, '%Y-%m-%dT%H:%i:%sZ') AS started_at,
-                DATE_FORMAT(ended_at, '%Y-%m-%dT%H:%i:%sZ') AS ended_at
-           FROM live_transcripts
-          WHERE status = 'ready' AND is_enabled = 1 ${condition}
-          ORDER BY id DESC
-          LIMIT ?`,
-        params,
-      );
+      const [[rows], [countRows]] = await Promise.all([
+        pool.query(
+          `SELECT id, title,
+                  DATE_FORMAT(started_at, '%Y-%m-%dT%H:%i:%sZ') AS started_at,
+                  DATE_FORMAT(ended_at, '%Y-%m-%dT%H:%i:%sZ') AS ended_at
+             FROM live_transcripts
+            WHERE status = 'ready' AND is_enabled = 1 ${condition}
+            ORDER BY id DESC
+            LIMIT ?`,
+          params,
+        ),
+        pool.query(
+          "SELECT COUNT(*) AS total_count FROM live_transcripts WHERE status = 'ready' AND is_enabled = 1",
+        ),
+      ]);
+      const totalCount = Number(countRows[0]?.total_count);
+      if (!Number.isSafeInteger(totalCount) || totalCount < 0) {
+        throw new Error('Live transcript count was invalid.');
+      }
       const hasMore = rows.length > 20;
       const items = rows.slice(0, 20).map((row) => ({
         id: Number(row.id),
@@ -771,6 +780,7 @@ export function createPublicRouter({ pool, config, clock = Date.now, fetchImpl =
       }));
       return response.json({
         items,
+        total_count: totalCount,
         next_cursor: hasMore ? String(items.at(-1).id) : null,
       });
     } catch (error) {

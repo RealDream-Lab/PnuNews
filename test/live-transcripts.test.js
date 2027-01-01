@@ -32,6 +32,7 @@ test('live transcript archive paginates only ready items and serves plain text d
   const pool = {
     async query(sql) {
       queries.push(sql);
+      if (sql.includes('COUNT(*)')) return [[{ total_count: readyRows.length }], []];
       if (sql.includes('FROM live_transcripts')) return [readyRows, []];
       throw new Error(`unexpected query: ${sql}`);
     },
@@ -49,11 +50,19 @@ test('live transcript archive paginates only ready items and serves plain text d
     const list = await listResponse.json();
     assert.equal(list.items.length, 20);
     assert.equal(list.items[0].id, 21);
+    assert.equal(list.total_count, 21);
     assert.equal(list.next_cursor, '2');
     assert.match(queries[0], /status = 'ready' AND is_enabled = 1/);
+    assert.match(queries.find((sql) => sql.includes('COUNT(*)')), /status = 'ready' AND is_enabled = 1/);
 
     const invalidCursor = await fetch(`${base}/api/public/live-transcripts?before=0`);
     assert.equal(invalidCursor.status, 400);
+
+    readyRows.splice(0, readyRows.length);
+    const emptyResponse = await fetch(`${base}/api/public/live-transcripts`);
+    const emptyList = await emptyResponse.json();
+    assert.equal(emptyList.items.length, 0);
+    assert.equal(emptyList.total_count, 0);
 
     pool.query = async (sql) => {
       if (sql.includes('WHERE id = ? AND status =')) {

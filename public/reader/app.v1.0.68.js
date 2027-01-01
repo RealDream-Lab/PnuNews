@@ -1,21 +1,21 @@
-import { initDock } from "/shared/dock.v1.0.67.js";
+import { initDock } from "/shared/dock.v1.0.68.js";
 import {
   itemSignature,
   planLiveUpdate,
   pinnedSignature,
-} from "/shared/live-plan.v1.0.67.js";
+} from "/shared/live-plan.v1.0.68.js";
 import {
   matchesQuery,
   parseQuery,
   searchKey,
-} from "/shared/quick-search.v1.0.67.js";
-import { fetchOrExplain } from "/shared/network-error.v1.0.67.js";
+} from "/shared/quick-search.v1.0.68.js";
+import { fetchOrExplain } from "/shared/network-error.v1.0.68.js";
 import {
   createBookmarkStore,
   MAX_BOOKMARKS,
   snapFromItem,
   BOOKMARKS_KEY,
-} from "/shared/bookmarks.v1.0.67.js";
+} from "/shared/bookmarks.v1.0.68.js";
 
 const app = document.getElementById("app");
 const newsView = document.getElementById("news-view");
@@ -2068,7 +2068,7 @@ try {
   prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === "1";
 } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import("/shared/prayer-card.v1.0.67.js").then((module) => {
+  prayerCard ??= import("/shared/prayer-card.v1.0.68.js").then((module) => {
     prayerModule = module;
     return module.createPrayerCard({
       now: serverNow,
@@ -3120,16 +3120,17 @@ async function loadTranscripts({ reset = false } = {}) {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
     if (!Array.isArray(data.items)) throw new Error("Invalid transcript list");
+    const totalCount = Number(data.total_count);
+    if (!Number.isSafeInteger(totalCount) || totalCount < 0)
+      throw new Error("تعداد متن‌های آرشیو معتبر نیست.");
     const markup = data.items.map(transcriptCardMarkup).join("");
     transcriptsList.insertAdjacentHTML("beforeend", markup);
     transcriptCursor =
       typeof data.next_cursor === "string" ? data.next_cursor : null;
     transcriptsMore.hidden = !transcriptCursor;
-    transcriptsStatus.textContent = transcriptsList.childElementCount
-      ? transcriptCursor
-        ? "متن برنامه‌ها به‌ترتیب زمان پایان پخش مرتب شده‌اند."
-        : "همهٔ متن‌های آماده نمایش داده شدند."
-      : "هنوز متن آماده‌ای برای برنامه‌های زنده ثبت نشده است.";
+    transcriptsStatus.textContent = totalCount
+      ? `تعداد متن‌های آرشیو: ${digits.format(totalCount)}`
+      : "فعلاً متنی برای نمایش وجود ندارد.";
   } catch {
     transcriptsStatus.textContent =
       "دریافت آرشیو انجام نشد؛ اتصال اینترنت را بررسی و دوباره تلاش کنید.";
@@ -3239,7 +3240,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import("/shared/bookmark-sync.v1.0.67.js").then(
+  bookmarkSync = import("/shared/bookmark-sync.v1.0.68.js").then(
     ({ createBookmarkSync }) => {
       const controller = createBookmarkSync({
         store: bookmarks,
@@ -3404,7 +3405,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 accountButton.addEventListener("click", async () => {
-  accountModule ??= import("/shared/reader-account.v1.0.67.js");
+  accountModule ??= import("/shared/reader-account.v1.0.68.js");
   try {
     const module = await accountModule;
     module.openAccount({
@@ -3542,7 +3543,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import("/shared/push.v1.0.67.js").then((module) => {
+  return import("/shared/push.v1.0.68.js").then((module) => {
     pushModule = module;
     return module;
   });
@@ -3871,7 +3872,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline("");
 }, 1800);
 const buildDateReady = Promise.race([
-  import("/shared/build-date.v1.0.67.js")
+  import("/shared/build-date.v1.0.68.js")
     .then(({ loadBuildDate }) =>
       loadBuildDate({ signal: buildDateController.signal }),
     )
@@ -4927,7 +4928,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.67.js");
+      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.68.js");
       inlineEdit = initInlineEdit({
         roots: [app, newsView],
         showToast,
