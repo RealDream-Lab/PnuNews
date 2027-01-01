@@ -1,7 +1,6 @@
-// Footer shared by the reader and the admin panel: it carries only the internet radio player
-// (the version number lives in the About dialog).
+// Footer shared by the reader and the admin panel. The reader adds its transcript shortcut beside the radio controls.
 
-export function initDock({ showToast = () => {} } = {}) {
+export function initDock({ showToast = () => {}, onOpenTranscripts = null } = {}) {
   const radioRoot = document.getElementById('radio-root');
   const dockElement = radioRoot?.closest('.site-dock');
 
@@ -128,8 +127,8 @@ export function initDock({ showToast = () => {} } = {}) {
   }
   window.addEventListener('resize', () => requestAnimationFrame(fitNowPlaying), { passive: true });
 
-  // "Now playing" normally comes from this site's server (/api/public/radio). When that server cannot reach the
-  // radio (it answers reachable:false), the browser asks the radio's own API directly instead.
+  // The direct fallback URL is provided by the main admin's radio settings through /api/public/config.
+  // When the server cannot reach the radio, the browser can still try that configured URL.
   let nowPlayingUrl = '';
   let directMode = false;
 
@@ -242,6 +241,7 @@ export function initDock({ showToast = () => {} } = {}) {
     }
     if (!radioRoot.querySelector('.radio-bar')) {
       radioRoot.innerHTML = `<section class="radio-bar" aria-label="پخش رادیوی دانشگاه">
+      ${typeof onOpenTranscripts === 'function' ? '<button class="audio-button radio-transcripts" type="button" aria-label="آرشیو متن برنامه‌های زنده" title="آرشیو متن برنامه‌های زنده" aria-haspopup="dialog" aria-controls="transcripts-dialog"><svg class="icon"><use href="#icon-transcripts"/></svg></button>' : ''}
       <button class="audio-button radio-play" type="button" aria-label="پخش رادیو"><svg class="icon"><use href="#icon-play"/></svg></button>
       <div class="radio-info"><strong class="radio-title"></strong><span class="radio-now-playing"><span class="np-text">پخش زندهٔ رادیو</span></span></div>
       <label class="volume-control" aria-label="بلندی صدا"><svg class="icon"><use href="#icon-volume"/></svg><input class="radio-volume" type="range" min="0" max="1" step="0.05" aria-label="بلندی صدا"></label>
@@ -257,6 +257,11 @@ export function initDock({ showToast = () => {} } = {}) {
   }
 
   radioRoot?.addEventListener('click', async (event) => {
+    const transcriptsButton = event.target.closest('.radio-transcripts');
+    if (transcriptsButton) {
+      onOpenTranscripts?.();
+      return;
+    }
     const button = event.target.closest('.radio-play');
     if (!button || !streamUrl || !audio) return;
     cancelAutoplay();

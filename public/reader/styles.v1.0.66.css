@@ -279,6 +279,7 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 /* ---------- Radio ---------- */
 .radio-bar{width:100%;max-width:440px;min-height:52px;border:1px solid var(--border);border-radius:14px;background:var(--bg);color:var(--text);display:flex;align-items:center;gap:.7rem;padding:.3rem .7rem;direction:rtl}
 .audio-button{width:40px;height:40px;display:grid;place-items:center;flex:none;color:var(--primary)}.audio-button .icon{width:1.2rem;height:1.2rem}
+.radio-transcripts{border:1px solid var(--border);border-radius:50%;background:var(--surface)}
 .radio-info{min-width:0;flex:1;line-height:1.45}.radio-info strong,.radio-info span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.radio-info strong{font-size:.85rem}.radio-info span{font-size:.72rem;color:var(--muted)}
 .volume-control{display:flex;align-items:center;gap:.25rem;color:var(--muted)}.volume-control .icon{width:1rem;height:1rem}.radio-volume{width:82px;accent-color:var(--primary)}
 
@@ -367,8 +368,6 @@ html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
 .about-label{margin:1.3rem 0 .2rem;font-weight:700;color:var(--amber);font-size:.9rem}
 .about-link{display:inline-flex;align-items:center;gap:.5rem;padding:.2rem 0;color:var(--teal);font-weight:700;text-decoration:none}
 .about-link .icon{width:1.1rem;height:1.1rem}
-.transcripts-open{display:inline-flex;align-items:center;justify-content:center;min-height:40px;margin-top:.55rem;padding:.4rem .9rem;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--primary);font-size:.84rem;font-weight:700;cursor:pointer}
-.transcripts-open:hover{border-color:var(--primary);background:var(--surface-soft)}
 .transcripts-status{margin:.4rem 0 .75rem;color:var(--muted);font-size:.85rem;line-height:1.7}
 .transcripts-list{display:grid;gap:.6rem}
 .transcript-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.8rem;padding:.75rem;border:1px solid var(--border);border-radius:14px;background:var(--surface-soft)}
