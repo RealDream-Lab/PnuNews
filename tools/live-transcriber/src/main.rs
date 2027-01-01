@@ -104,7 +104,8 @@ impl<'m> Transcriber<'m> {
         }
 
         if self.resampler.is_none() {
-            self.emit(self.session.push(samples))?;
+            let events = self.session.push(samples);
+            self.emit(events)?;
             return Ok(());
         }
 
@@ -130,8 +131,9 @@ impl<'m> Transcriber<'m> {
 
             let input = vec![self.pending[..frame_count].to_vec()];
             self.pending.drain(..frame_count);
-            let (output, _) = self.resampler.as_mut().unwrap().process(&input, None)?;
-            self.emit(self.session.push(&output[0]))?;
+            let output = self.resampler.as_mut().unwrap().process(&input, None)?;
+            let events = self.session.push(&output[0]);
+            self.emit(events)?;
 
             if pad_tail && padding_sent && self.pending.is_empty() {
                 break;
@@ -159,7 +161,8 @@ impl<'m> Transcriber<'m> {
 
     fn finish(&mut self) -> Result<(), Box<dyn Error>> {
         self.flush_resampler()?;
-        self.emit(self.session.finish())
+        let events = self.session.finish();
+        self.emit(events)
     }
 }
 
