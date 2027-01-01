@@ -1,0 +1,9 @@
+{
+  "source": "https://huggingface.co/TelegramMessenger/TinyASR",
+  "file": "models/fa.tzf.gz",
+  "model_version": 10,
+  "source_revision": "444b8ff30da9237f4b0e9532bf483d158dde40cb",
+  "compressed_sha256": "88dce8f9af55e337f325834222808017fe5764a35e5a8ac52375b4779808e71f",
+  "model_sha256": "a80a02ad9ebf8d07b44ab748f7117a76406dab060b4db24d919095e4aab18d8e",
+  "compressed_size": 35815690
+}
