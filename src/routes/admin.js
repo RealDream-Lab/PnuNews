@@ -21,6 +21,17 @@ import { createPushAdminRouter } from './push-admin.js';
 import { createPushSender } from '../push/sender.js';
 import { createColleagueAdminRouter } from './colleagues-admin.js';
 import { hijriMonthStartSetup, isAllowedHijriMonthStart } from '../lib/events-calendar.js';
+import { MAX_AUDIO_UPLOAD_BYTES, receiveMultipart, removeTemporaryFiles } from '../lib/uploads.js';
+import {
+  audioExtension,
+  transcribeAudioFile,
+  transcriptDocument,
+} from '../live-transcripts/file-transcriber.js';
+import {
+  DEFAULT_ASR_MODEL_PATH,
+  DEFAULT_VAD_MODEL_PATH,
+  defaultWorkerPath,
+} from '../live-transcripts/engine.js';
 
 const USERNAME_PATTERN = /^[\p{L}\p{N}_.-]{3,80}$/u;
 const VISIBILITY_VALUES = new Set(['auto', 'show', 'hide']);
@@ -167,7 +178,19 @@ function writeAudit(connection, actorId, action, entity, entityId, request, meta
   );
 }
 
-export function createAdminRouter({ pool, config, clock = Date.now, uploadRoot, portalImporter = null, fetchImpl = fetch, smsBudget = null }) {
+export function createAdminRouter({
+  pool,
+  config,
+  clock = Date.now,
+  uploadRoot,
+  portalImporter = null,
+  fetchImpl = fetch,
+  smsBudget = null,
+  audioTranscriber = transcribeAudioFile,
+  workerPath = defaultWorkerPath(),
+  modelPath = DEFAULT_ASR_MODEL_PATH,
+  vadPath = DEFAULT_VAD_MODEL_PATH,
+}) {
   const router = express.Router();
   router.use(createAuthMiddleware(pool, config), requirePasswordChanged);
   // Advertising managers are intentionally limited to the separate advertisements router.
@@ -199,6 +222,72 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
       const result = request.body?.run === true ? await portalImporter.runOnce({ force: true }) : null;
       return response.json({ ...(await portalImporter.status()), mode: portalMode(), result });
     } catch (error) { return next(error); }
+  });
+
+  router.post('/transcribe', async (request, response, next) => {
+    if (request.user.role !== 'super_admin') return response.status(403).json({ error: 'فقط مدیر ارشد می‌تواند فایل صوتی را رونویسی کند.' });
+    if (!uploadRoot) return response.status(503).json({ error: 'فضای بارگذاری فایل در دسترس نیست.' });
+    let multipart;
+    const respond = async (status, payload) => {
+      if (multipart) {
+        await removeTemporaryFiles(multipart.files);
+        multipart = null;
+      }
+      return response.status(status).json(payload);
+    };
+    try {
+      multipart = await receiveMultipart(request, uploadRoot, {
+        allowedFields: new Set(['audio']),
+        maxFileBytes: MAX_AUDIO_UPLOAD_BYTES,
+        maxRequestBytes: MAX_AUDIO_UPLOAD_BYTES + 1024,
+      });
+      if (multipart.files.length !== 1 || multipart.files[0].fieldName !== 'audio') {
+        return await respond(400, { error: 'فقط یک فایل صوتی پذیرفته می‌شود.' });
+      }
+      const file = multipart.files[0];
+      const extension = audioExtension(file.originalName);
+      if (!extension) return await respond(415, { error: 'فرمت فایل باید یکی از AAC، FLAC، M4A، MP3، OGG یا WAV باشد.' });
+      const rawDuration = multipart.fields.duration_seconds;
+      const durationSeconds = rawDuration === undefined || rawDuration === ''
+        ? null
+        : Number(rawDuration);
+      if (durationSeconds !== null && (!Number.isFinite(durationSeconds) || durationSeconds < 0 || durationSeconds > 86_400)) {
+        return await respond(400, { error: 'مدت فایل صوتی معتبر نیست.' });
+      }
+      const transcript = await audioTranscriber({
+        filePath: file.temporaryPath,
+        extension,
+        workerPath,
+        modelPath,
+        vadPath,
+      });
+      if (!transcript.trim()) return await respond(422, { error: 'گفتاری برای استخراج متن در فایل پیدا نشد.' });
+      const result = transcriptDocument({
+        transcript,
+        filename: file.originalName,
+        extension,
+        sizeBytes: file.sizeBytes,
+        durationSeconds,
+        createdAt: new Date(clock()),
+      });
+      return await respond(200, {
+        filename: `${path.parse(file.originalName).name || 'audio'}-transcript.txt`,
+        ...result,
+      });
+    } catch (error) {
+      if (error.status) return await respond(error.status, { error: error.message });
+      if (error.message?.startsWith('حجم')) return await respond(413, { error: error.message });
+      if (/چندبخشی|نوع پیوست|فیلدهای درخواست|تعداد فایل‌های درخواست|فایلی برای بارگذاری|بارگذاری پیش از پایان/.test(error.message ?? '')) {
+        return await respond(400, { error: error.message });
+      }
+      if (multipart) {
+        await removeTemporaryFiles(multipart.files);
+        multipart = null;
+      }
+      return next(error);
+    } finally {
+      if (multipart) await removeTemporaryFiles(multipart.files);
+    }
   });
 
   // Tries the radio "now playing" address from this server and says exactly why it fails (main admin only).

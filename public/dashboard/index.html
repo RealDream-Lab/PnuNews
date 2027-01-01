@@ -33,8 +33,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="مدیریت خبرها" />
     <meta name="application-name" content="مدیریت خبرها" />
-    <link rel="stylesheet" href="/dashboard/styles.v1.0.71.css" />
-    <script src="/shared/theme.v1.0.71.js"></script>
+    <link rel="stylesheet" href="/dashboard/styles.v1.0.72.css" />
+    <script src="/shared/theme.v1.0.72.js"></script>
     <title>مدیریت خبرها — اخبار پیام‌نور</title>
   </head>
   <body>
@@ -1242,6 +1242,28 @@
                   <div id="live-transcripts-admin-list" class="compact-list transcript-admin-list" aria-live="polite"></div>
                   <button id="live-transcripts-admin-more" class="button outline centered" type="button" hidden>متن‌های قدیمی‌تر</button>
                 </section>
+                <section class="panel settings-card" aria-labelledby="audio-transcription-title" data-super-only hidden>
+                  <h2 id="audio-transcription-title">استخراج متن از فایل صوتی</h2>
+                  <p class="card-hint">فایل صوتی فارسی را بارگذاری کنید تا با مدل محلی سامانه پردازش شود. فایل پس از پردازش نگهداری نمی‌شود. فرمت‌های AAC، FLAC، M4A، MP3، OGG و WAV تا ۱۰۰ مگابایت پذیرفته می‌شوند.</p>
+                  <div id="transcription-drop" class="drop-zone" role="button" tabindex="0" aria-describedby="transcription-drop-hint">
+                    <strong>فایل صوتی را اینجا رها کنید</strong>
+                    <span id="transcription-drop-hint">یا کلیک کنید و فایل را انتخاب کنید</span>
+                    <span id="transcription-file-name" class="drop-name" hidden></span>
+                  </div>
+                  <input id="transcription-file" type="file" accept=".aac,.flac,.m4a,.mp3,.ogg,.wav,audio/*" hidden />
+                  <div class="settings-inline">
+                    <button id="transcription-start" class="button primary" type="button" disabled>استخراج متن</button>
+                  </div>
+                  <div id="transcription-status" class="transcription-status" role="status" aria-live="polite" hidden>
+                    <div class="transcription-status-label"><span id="transcription-spinner" class="transcription-spinner" aria-hidden="true" hidden></span><strong id="transcription-stage"></strong><span id="transcription-percent"></span></div>
+                    <progress id="transcription-progress" max="100" value="0"></progress>
+                  </div>
+                  <p id="transcription-error" class="portal-status is-error" role="alert" hidden></p>
+                  <div id="transcription-result" class="transcription-result" hidden>
+                    <div id="transcription-summary" class="transcription-summary"></div>
+                    <a id="transcription-download" class="button outline" download>دریافت فایل متنی</a>
+                  </div>
+                </section>
                 <section class="panel settings-card">
                   <h2>نمایش و دسترسی</h2>
                   <label class="range-row"
@@ -2050,6 +2072,6 @@
       <div id="update-root"></div>
       <div id="install-root"></div>
     </div>
-    <script type="module" src="/dashboard/dashboard.v1.0.71.js"></script>
+    <script type="module" src="/dashboard/dashboard.v1.0.72.js"></script>
   </body>
 </html>

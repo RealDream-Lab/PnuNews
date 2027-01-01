@@ -107,6 +107,24 @@ test('app sets security headers and marks auth/admin responses as no-store', asy
     // Cross-site state changes are refused before reaching any handler.
     const forged = await request(server, '/api/auth/logout', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body: '{}' });
     assert.equal(forged.status, 403);
+    const form = () => {
+      const body = new FormData();
+      body.append('audio', new Blob(['audio']), 'sample.wav');
+      return body;
+    };
+    const sameOrigin = `http://127.0.0.1:${server.address().port}`;
+    const upload = await fetch(`${sameOrigin}/api/admin/transcribe`, {
+      method: 'POST',
+      headers: { origin: sameOrigin },
+      body: form(),
+    });
+    assert.equal(upload.status, 401); // Multipart reaches authentication instead of being rejected by the CSRF content-type guard.
+    const forgedUpload = await fetch(`${sameOrigin}/api/admin/transcribe`, {
+      method: 'POST',
+      headers: { origin: 'https://evil.example' },
+      body: form(),
+    });
+    assert.equal(forgedUpload.status, 403);
   } finally {
     server.close();
     server.closeAllConnections?.();

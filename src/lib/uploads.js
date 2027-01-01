@@ -7,6 +7,7 @@ import Busboy from 'busboy';
 export const MAX_IMAGE_UPLOAD_BYTES = 12 * 1024 * 1024;
 export const MAX_FILE_UPLOAD_BYTES = 15 * 1024 * 1024;
 export const MAX_REQUEST_UPLOAD_BYTES = 30 * 1024 * 1024;
+export const MAX_AUDIO_UPLOAD_BYTES = 100 * 1024 * 1024;
 const ALLOWED_FIELDS = new Set(['cover', 'image', 'file']);
 
 function safeOriginalName(value) {
@@ -17,7 +18,11 @@ function safeOriginalName(value) {
   return base || 'attachment';
 }
 
-export async function receiveMultipart(request, uploadRoot) {
+export async function receiveMultipart(request, uploadRoot, {
+  allowedFields = ALLOWED_FIELDS,
+  maxFileBytes = MAX_FILE_UPLOAD_BYTES,
+  maxRequestBytes = MAX_REQUEST_UPLOAD_BYTES,
+} = {}) {
   const temporaryDirectory = path.join(uploadRoot, '.tmp');
   await mkdir(temporaryDirectory, { recursive: true });
 
@@ -26,7 +31,7 @@ export async function receiveMultipart(request, uploadRoot) {
     try {
       parser = Busboy({
         headers: request.headers,
-        limits: { files: 18, fields: 8, fieldSize: 1024, fileSize: MAX_FILE_UPLOAD_BYTES },
+        limits: { files: 18, fields: 8, fieldSize: 1024, fileSize: maxFileBytes },
       });
     } catch {
       reject(new Error('درخواست چندبخشی معتبر نیست.'));
@@ -49,7 +54,7 @@ export async function receiveMultipart(request, uploadRoot) {
     parser.on('fieldsLimit', () => fail('تعداد فیلدهای درخواست از حد مجاز بیشتر است.'));
     parser.on('filesLimit', () => fail('تعداد فایل‌های درخواست از حد مجاز بیشتر است.'));
     parser.on('file', (fieldName, file, info) => {
-      if (!ALLOWED_FIELDS.has(fieldName)) {
+      if (!allowedFields.has(fieldName)) {
         fail('نوع پیوست درخواست معتبر نیست.');
         file.resume();
         return;
@@ -60,7 +65,7 @@ export async function receiveMultipart(request, uploadRoot) {
       }
 
       const image = fieldName === 'cover' || fieldName === 'image';
-      const perFileLimit = image ? MAX_IMAGE_UPLOAD_BYTES : MAX_FILE_UPLOAD_BYTES;
+      const perFileLimit = image ? MAX_IMAGE_UPLOAD_BYTES : maxFileBytes;
       const temporaryPath = path.join(temporaryDirectory, randomBytes(16).toString('hex'));
       const output = createWriteStream(temporaryPath, { flags: 'wx', mode: 0o600 });
       const entry = {
@@ -74,7 +79,7 @@ export async function receiveMultipart(request, uploadRoot) {
       file.on('data', (chunk) => {
         entry.sizeBytes += chunk.length;
         totalBytes += chunk.length;
-        if (entry.sizeBytes > perFileLimit || totalBytes > MAX_REQUEST_UPLOAD_BYTES) {
+        if (entry.sizeBytes > perFileLimit || totalBytes > maxRequestBytes) {
           fail(entry.sizeBytes > perFileLimit ? 'حجم فایل از حد مجاز بیشتر است.' : 'حجم کل درخواست از حد مجاز بیشتر است.');
           file.unpipe(output);
           output.destroy();
