@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.72.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.73.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -4006,17 +4006,20 @@ function setTranscriptionStage(text, percent = null) {
   }
 }
 
+function clearTranscriptionResult() {
+  document.getElementById("transcription-result").hidden = true;
+  if (audioTranscriptObjectUrl) URL.revokeObjectURL(audioTranscriptObjectUrl);
+  audioTranscriptObjectUrl = null;
+}
+
 function chooseTranscriptionFile(file) {
   if (!file || audioTranscriptionBusy) return;
   const allowed = /\.(aac|flac|m4a|mp3|ogg|wav)$/i.test(file.name);
   const maxBytes = 100 * 1024 * 1024;
   const error = document.getElementById("transcription-error");
-  const result = document.getElementById("transcription-result");
   error.hidden = true;
-  result.hidden = true;
+  clearTranscriptionResult();
   document.getElementById("transcription-status").hidden = true;
-  if (audioTranscriptObjectUrl) URL.revokeObjectURL(audioTranscriptObjectUrl);
-  audioTranscriptObjectUrl = null;
   audioTranscriptionFile = null;
   document.getElementById("transcription-start").disabled = true;
   const name = document.getElementById("transcription-file-name");
@@ -4058,14 +4061,46 @@ function readAudioDuration(file) {
   });
 }
 
+function renderTranscriptionResult(result, fallbackFilename) {
+  const stats = result.stats;
+  const sourceFilename = result.sourceFilename || fallbackFilename;
+  const durationText = stats.durationSeconds === null
+    ? "نامشخص"
+    : (() => {
+        const seconds = Math.floor(stats.durationSeconds);
+        const hours = Math.floor(seconds / 3600);
+        const minutes = Math.floor((seconds % 3600) / 60);
+        const remainder = seconds % 60;
+        return toFaDigits(hours
+          ? `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`
+          : `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`);
+      })();
+  document.getElementById("transcription-summary").innerHTML =
+    `<p><strong>${escapeHtml(sourceFilename)}</strong></p><ul><li>مدت صوت: ${durationText}</li><li>حجم فایل: ${formatBytes(stats.sizeBytes)}</li><li>واژه‌ها: ${faDigits.format(stats.words)}</li><li>نویسه‌ها: ${faDigits.format(stats.characters)}</li><li>سطرها: ${faDigits.format(stats.lines)}</li></ul>`;
+  if (audioTranscriptObjectUrl) URL.revokeObjectURL(audioTranscriptObjectUrl);
+  audioTranscriptObjectUrl = URL.createObjectURL(new Blob([result.text], { type: "text/plain;charset=utf-8" }));
+  const download = document.getElementById("transcription-download");
+  download.href = audioTranscriptObjectUrl;
+  download.download = result.filename;
+  document.getElementById("transcription-result").hidden = false;
+}
+
+function setTranscriptionBusy(busy) {
+  audioTranscriptionBusy = busy;
+  document.getElementById("transcription-start").disabled = busy || !audioTranscriptionFile;
+  const remoteUrl = document.getElementById("transcription-url");
+  remoteUrl.disabled = busy;
+  document.getElementById("transcription-url-start").disabled = busy || !remoteUrl.value.trim();
+  document.getElementById("transcription-file").disabled = busy;
+}
+
 async function transcribeAudioFile() {
   if (!audioTranscriptionFile) return;
   const file = audioTranscriptionFile;
-  const button = document.getElementById("transcription-start");
   const error = document.getElementById("transcription-error");
   error.hidden = true;
-  audioTranscriptionBusy = true;
-  button.disabled = true;
+  clearTranscriptionResult();
+  setTranscriptionBusy(true);
   setTranscriptionStage("در حال آماده‌سازی فایل…", 0);
   try {
     const duration = await readAudioDuration(file);
@@ -4102,33 +4137,55 @@ async function transcribeAudioFile() {
       request.addEventListener("abort", () => reject(new Error("پردازش لغو شد.")));
       request.send(body);
     });
-    const stats = result.stats;
-    const durationText = stats.durationSeconds === null
-      ? "نامشخص"
-      : (() => {
-          const seconds = Math.floor(stats.durationSeconds);
-          const hours = Math.floor(seconds / 3600);
-          const minutes = Math.floor((seconds % 3600) / 60);
-          const remainder = seconds % 60;
-          return toFaDigits(hours
-            ? `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`
-            : `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`);
-        })();
-    document.getElementById("transcription-summary").innerHTML =
-      `<p><strong>${escapeHtml(file.name)}</strong></p><ul><li>مدت صوت: ${durationText}</li><li>حجم فایل: ${formatBytes(stats.sizeBytes)}</li><li>واژه‌ها: ${faDigits.format(stats.words)}</li><li>نویسه‌ها: ${faDigits.format(stats.characters)}</li><li>سطرها: ${faDigits.format(stats.lines)}</li></ul>`;
-    audioTranscriptObjectUrl = URL.createObjectURL(new Blob([result.text], { type: "text/plain;charset=utf-8" }));
-    const download = document.getElementById("transcription-download");
-    download.href = audioTranscriptObjectUrl;
-    download.download = result.filename;
-    document.getElementById("transcription-result").hidden = false;
+    renderTranscriptionResult(result, file.name);
     setTranscriptionStage("استخراج متن کامل شد.", 100);
   } catch (failure) {
     error.textContent = failure.message;
     error.hidden = false;
     document.getElementById("transcription-status").hidden = true;
   } finally {
-    audioTranscriptionBusy = false;
-    button.disabled = !audioTranscriptionFile;
+    setTranscriptionBusy(false);
+  }
+}
+
+async function transcribeAudioFromUrl() {
+  const input = document.getElementById("transcription-url");
+  const url = input.value.trim();
+  const error = document.getElementById("transcription-error");
+  if (audioTranscriptionBusy) return;
+  if (url.length > 2048) {
+    error.textContent = "طول نشانی نباید از ۲۰۴۸ نویسه بیشتر باشد.";
+    error.hidden = false;
+    return;
+  }
+  let parsed;
+  try { parsed = new URL(url); } catch {
+    error.textContent = "نشانی فایل معتبر نیست.";
+    error.hidden = false;
+    return;
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+    error.textContent = "فقط نشانی HTTPS بدون نام کاربری یا گذرواژه پذیرفته می‌شود.";
+    error.hidden = false;
+    return;
+  }
+  error.hidden = true;
+  clearTranscriptionResult();
+  setTranscriptionBusy(true);
+  setTranscriptionStage("سرور در حال دریافت فایل از نشانی و استخراج متن است…");
+  try {
+    const result = await api("/api/admin/transcribe-url", {
+      method: "POST",
+      body: { url: parsed.href },
+    });
+    renderTranscriptionResult(result, result.sourceFilename);
+    setTranscriptionStage("استخراج متن کامل شد.", 100);
+  } catch (failure) {
+    error.textContent = failure.message;
+    error.hidden = false;
+    document.getElementById("transcription-status").hidden = true;
+  } finally {
+    setTranscriptionBusy(false);
   }
 }
 
@@ -4160,9 +4217,21 @@ function initAudioTranscription() {
   });
   input.addEventListener("change", () => {
     chooseTranscriptionFile(input.files?.[0]);
-    input.value = "";
+    if (!audioTranscriptionBusy) input.value = "";
   });
   document.getElementById("transcription-start").addEventListener("click", transcribeAudioFile);
+  const remoteUrl = document.getElementById("transcription-url");
+  const remoteStart = document.getElementById("transcription-url-start");
+  remoteUrl.addEventListener("input", () => {
+    remoteStart.disabled = audioTranscriptionBusy || !remoteUrl.value.trim();
+  });
+  remoteUrl.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void transcribeAudioFromUrl();
+    }
+  });
+  remoteStart.addEventListener("click", transcribeAudioFromUrl);
 }
 
 const adminTranscriptDateTime = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
