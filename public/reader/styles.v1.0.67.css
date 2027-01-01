@@ -279,7 +279,6 @@ body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-ins
 /* ---------- Radio ---------- */
 .radio-bar{width:100%;max-width:440px;min-height:52px;border:1px solid var(--border);border-radius:14px;background:var(--bg);color:var(--text);display:flex;align-items:center;gap:.7rem;padding:.3rem .7rem;direction:rtl}
 .audio-button{width:40px;height:40px;display:grid;place-items:center;flex:none;color:var(--primary)}.audio-button .icon{width:1.2rem;height:1.2rem}
-.radio-transcripts{border:1px solid var(--border);border-radius:50%;background:var(--surface)}
 .radio-info{min-width:0;flex:1;line-height:1.45}.radio-info strong,.radio-info span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.radio-info strong{font-size:.85rem}.radio-info span{font-size:.72rem;color:var(--muted)}
 .volume-control{display:flex;align-items:center;gap:.25rem;color:var(--muted)}.volume-control .icon{width:1rem;height:1rem}.radio-volume{width:82px;accent-color:var(--primary)}
 
