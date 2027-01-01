@@ -1,21 +1,21 @@
-import { initDock } from "/shared/dock.v1.0.68.js";
+import { initDock } from "/shared/dock.v1.0.69.js";
 import {
   itemSignature,
   planLiveUpdate,
   pinnedSignature,
-} from "/shared/live-plan.v1.0.68.js";
+} from "/shared/live-plan.v1.0.69.js";
 import {
   matchesQuery,
   parseQuery,
   searchKey,
-} from "/shared/quick-search.v1.0.68.js";
-import { fetchOrExplain } from "/shared/network-error.v1.0.68.js";
+} from "/shared/quick-search.v1.0.69.js";
+import { fetchOrExplain } from "/shared/network-error.v1.0.69.js";
 import {
   createBookmarkStore,
   MAX_BOOKMARKS,
   snapFromItem,
   BOOKMARKS_KEY,
-} from "/shared/bookmarks.v1.0.68.js";
+} from "/shared/bookmarks.v1.0.69.js";
 
 const app = document.getElementById("app");
 const newsView = document.getElementById("news-view");
@@ -33,6 +33,8 @@ const installRoot = document.getElementById("install-root");
 const updateRoot = document.getElementById("update-root");
 const categoryDialog = document.getElementById("category-dialog");
 const transcriptsDialog = document.getElementById("transcripts-dialog");
+const transcriptsHelpToggle = document.getElementById("transcripts-help-toggle");
+const transcriptsHelp = document.getElementById("transcripts-help");
 const transcriptsList = document.getElementById("transcripts-list");
 const transcriptsStatus = document.getElementById("transcripts-status");
 const transcriptsRetry = document.getElementById("transcripts-retry");
@@ -2068,7 +2070,7 @@ try {
   prayerLocationRequested = localStorage.getItem(PRAYER_REQUESTED_KEY) === "1";
 } catch {}
 function loadPrayerCard() {
-  prayerCard ??= import("/shared/prayer-card.v1.0.68.js").then((module) => {
+  prayerCard ??= import("/shared/prayer-card.v1.0.69.js").then((module) => {
     prayerModule = module;
     return module.createPrayerCard({
       now: serverNow,
@@ -3145,6 +3147,11 @@ function openTranscripts() {
   transcriptsDialog.showModal();
   void loadTranscripts({ reset: true });
 }
+transcriptsHelpToggle?.addEventListener("click", () => {
+  const expanded = transcriptsHelpToggle.getAttribute("aria-expanded") === "true";
+  transcriptsHelpToggle.setAttribute("aria-expanded", String(!expanded));
+  transcriptsHelp.hidden = expanded;
+});
 transcriptsRetry?.addEventListener("click", () => void loadTranscripts());
 transcriptsMore?.addEventListener("click", () => void loadTranscripts());
 transcriptsDialog?.addEventListener("click", (event) => {
@@ -3240,7 +3247,7 @@ let bookmarkSync = null; // the sync controller (a promise), alive only while ac
 
 function startBookmarkSync() {
   if (bookmarkSync) return;
-  bookmarkSync = import("/shared/bookmark-sync.v1.0.68.js").then(
+  bookmarkSync = import("/shared/bookmark-sync.v1.0.69.js").then(
     ({ createBookmarkSync }) => {
       const controller = createBookmarkSync({
         store: bookmarks,
@@ -3405,7 +3412,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 accountButton.addEventListener("click", async () => {
-  accountModule ??= import("/shared/reader-account.v1.0.68.js");
+  accountModule ??= import("/shared/reader-account.v1.0.69.js");
   try {
     const module = await accountModule;
     module.openAccount({
@@ -3543,7 +3550,7 @@ let pushConfig = { enabled: false };
 let pushRenderTicket = 0;
 
 function loadPush() {
-  return import("/shared/push.v1.0.68.js").then((module) => {
+  return import("/shared/push.v1.0.69.js").then((module) => {
     pushModule = module;
     return module;
   });
@@ -3872,7 +3879,7 @@ const buildDateTimeout = setTimeout(() => {
   resolveBuildDateDeadline("");
 }, 1800);
 const buildDateReady = Promise.race([
-  import("/shared/build-date.v1.0.68.js")
+  import("/shared/build-date.v1.0.69.js")
     .then(({ loadBuildDate }) =>
       loadBuildDate({ signal: buildDateController.signal }),
     )
@@ -4928,7 +4935,7 @@ async function refreshViewer() {
       return;
     }
     if (!inlineEdit) {
-      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.68.js");
+      const { initInlineEdit } = await import("/shared/inline-edit.v1.0.69.js");
       inlineEdit = initInlineEdit({
         roots: [app, newsView],
         showToast,
