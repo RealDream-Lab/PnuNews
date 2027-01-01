@@ -357,6 +357,8 @@ test('only super admins can upload Persian audio for transcription and download 
   };
   let transcriptionCalls = 0;
   let remoteFetches = 0;
+  let releaseFirstTranscription;
+  const firstTranscriptionGate = new Promise((resolve) => { releaseFirstTranscription = resolve; });
   const pool = {
     async execute(sql) {
       if (sql.includes('FROM sessions s JOIN users u')) return [[user], []];
@@ -380,6 +382,7 @@ test('only super admins can upload Persian audio for transcription and download 
     audioUrlResolver: async (hostname) => hostname === 'audio.example',
     audioTranscriber: async ({ filePath, extension }) => {
       transcriptionCalls += 1;
+      if (transcriptionCalls === 1) await firstTranscriptionGate;
       assert.equal(extension, 'wav');
       assert.equal(await readFile(filePath, 'utf8'), 'audio bytes');
       return 'سلام دنیا\nروز خوب';
@@ -388,12 +391,39 @@ test('only super admins can upload Persian audio for transcription and download 
   try {
     await withServer(app, async (base) => {
       const headers = { cookie: 'pnu_session=test-token' };
+      const waitForJob = async (jobId) => {
+        for (let attempt = 0; attempt < 100; attempt += 1) {
+          const poll = await fetch(`${base}/api/admin/transcribe/${jobId}`, { headers });
+          assert.equal(poll.status, 200);
+          const job = await poll.json();
+          if (job.status !== 'processing') return job;
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        throw new Error('transcription job did not finish in time');
+      };
       const body = new FormData();
       body.append('audio', new Blob(['audio bytes'], { type: 'audio/wav' }), 'voice.wav');
       body.append('duration_seconds', '12.5');
       const response = await fetch(`${base}/api/admin/transcribe`, { method: 'POST', headers, body });
-      assert.equal(response.status, 200);
-      const result = await response.json();
+      assert.equal(response.status, 202);
+      const started = await response.json();
+      assert.equal(started.status, 'processing');
+      for (let attempt = 0; transcriptionCalls === 0 && attempt < 100; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      assert.equal(transcriptionCalls, 1);
+      const activePoll = await fetch(`${base}/api/admin/transcribe/${started.jobId}`, { headers });
+      assert.equal((await activePoll.json()).status, 'processing');
+      const busyRemote = await fetch(`${base}/api/admin/transcribe-url`, {
+        method: 'POST',
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ url: 'https://audio.example/voice.wav' }),
+      });
+      assert.equal(busyRemote.status, 429);
+      releaseFirstTranscription();
+      const job = await waitForJob(started.jobId);
+      assert.equal(job.status, 'completed');
+      const result = job.result;
       assert.equal(result.stats.words, 4);
       assert.equal(result.stats.characters, 17);
       assert.equal(result.stats.sizeBytes, 11);
@@ -410,8 +440,12 @@ test('only super admins can upload Persian audio for transcription and download 
         headers: { ...headers, 'content-type': 'application/json' },
         body: JSON.stringify({ url: 'https://audio.example/voice.wav' }),
       });
-      assert.equal(remoteResponse.status, 200);
-      const remoteResult = await remoteResponse.json();
+      assert.equal(remoteResponse.status, 202);
+      const remoteStarted = await remoteResponse.json();
+      assert.equal(remoteStarted.status, 'processing');
+      const remoteJob = await waitForJob(remoteStarted.jobId);
+      assert.equal(remoteJob.status, 'completed');
+      const remoteResult = remoteJob.result;
       assert.equal(remoteResult.stats.durationSeconds, null);
       assert.equal(remoteResult.stats.sizeBytes, 11);
       assert.equal(remoteResult.sourceFilename, 'voice.wav');
@@ -424,7 +458,10 @@ test('only super admins can upload Persian audio for transcription and download 
         headers: { ...headers, 'content-type': 'application/json' },
         body: JSON.stringify({ url: 'https://127.0.0.1/private.wav' }),
       });
-      assert.equal(privateHost.status, 400);
+      assert.equal(privateHost.status, 202);
+      const privateJob = await waitForJob((await privateHost.json()).jobId);
+      assert.equal(privateJob.status, 'failed');
+      assert.match(privateJob.error, /میزبان عمومی/);
       assert.equal(remoteFetches, 1);
       assert.equal(transcriptionCalls, 2);
       assert.deepEqual(await readdir(path.join(uploadRoot, '.tmp')), []);

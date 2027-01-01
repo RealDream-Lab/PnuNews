@@ -38,6 +38,9 @@ import {
 const USERNAME_PATTERN = /^[\p{L}\p{N}_.-]{3,80}$/u;
 const VISIBILITY_VALUES = new Set(['auto', 'show', 'hide']);
 const MANAGE_ROUTES = new Set(['deactivate', 'activate', 'reset-password', 'reset-2fa']);
+const TRANSCRIPTION_JOB_TTL_MS = 5 * 60_000;
+const MAX_ACTIVE_TRANSCRIPTION_JOBS = 1;
+const MAX_RETAINED_TRANSCRIPTION_JOBS = 3;
 const ADMIN_SETTING_KEYS = new Set([
   'radio_enabled', 'radio_title', 'radio_stream_url', 'radio_nowplaying_url',
   'byline_show_person', 'site_title', 'strip_hint_seconds',
@@ -196,6 +199,7 @@ export function createAdminRouter({
   vadPath = DEFAULT_VAD_MODEL_PATH,
 }) {
   const router = express.Router();
+  const transcriptionJobs = new Map();
   router.use(createAuthMiddleware(pool, config), requirePasswordChanged);
   // Advertising managers are intentionally limited to the separate advertisements router.
   router.use((request, response, next) => request.user.role === 'advertising_manager'
@@ -232,6 +236,65 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
     };
   }
 
+  function pruneTranscriptionJobs() {
+    const now = clock();
+    for (const [id, job] of transcriptionJobs) {
+      if (job.status !== 'processing' && job.expiresAt <= now) transcriptionJobs.delete(id);
+    }
+    const completed = [...transcriptionJobs.entries()]
+      .filter(([, job]) => job.status !== 'processing')
+      .sort((left, right) => left[1].createdAt - right[1].createdAt);
+    while (completed.length > MAX_RETAINED_TRANSCRIPTION_JOBS) {
+      transcriptionJobs.delete(completed.shift()[0]);
+    }
+  }
+
+  function startTranscriptionJob(run, cleanup = async () => {}) {
+    pruneTranscriptionJobs();
+    if ([...transcriptionJobs.values()].some((job) => job.status === 'processing')) return null;
+    const job = {
+      id: randomBytes(16).toString('hex'),
+      status: 'processing',
+      stage: 'transcribing',
+      createdAt: clock(),
+      expiresAt: Infinity,
+    };
+    transcriptionJobs.set(job.id, job);
+    void Promise.resolve()
+      .then(() => run(job))
+      .then(async (result) => {
+        await cleanup();
+        job.status = 'completed';
+        job.result = result;
+        job.expiresAt = clock() + TRANSCRIPTION_JOB_TTL_MS;
+      })
+      .catch(async (error) => {
+        try { await cleanup(); }
+        catch { console.error('Audio transcription temporary-file cleanup failed.'); }
+        job.status = 'failed';
+        job.error = error instanceof TranscriptionError
+          ? error.message
+          : 'پردازش فایل صوتی با خطا روبه‌رو شد.';
+        if (!(error instanceof TranscriptionError)) console.error('Audio transcription job failed.');
+        job.expiresAt = clock() + TRANSCRIPTION_JOB_TTL_MS;
+      });
+    return job;
+  }
+
+  router.get('/transcribe/:jobId', (request, response) => {
+    if (request.user.role !== 'super_admin') return response.status(403).json({ error: 'فقط مدیر ارشد می‌تواند وضعیت رونویسی را ببیند.' });
+    if (!/^[\da-f]{32}$/i.test(request.params.jobId)) return response.status(400).json({ error: 'شناسهٔ پردازش معتبر نیست.' });
+    pruneTranscriptionJobs();
+    const job = transcriptionJobs.get(request.params.jobId);
+    if (!job) return response.status(404).json({ error: 'پردازش پیدا نشد یا مهلت دریافت نتیجه پایان یافته است.' });
+    return response.json({
+      status: job.status,
+      ...(job.status === 'processing' ? { stage: job.stage } : {}),
+      ...(job.status === 'completed' ? { result: job.result } : {}),
+      ...(job.status === 'failed' ? { error: job.error } : {}),
+    });
+  });
+
   // internal = the app's own timer (every 3 minutes); external = an OS scheduler runs scripts/fetch-portal-news.sh
   const portalMode = () => (process.env.PORTAL_FETCH_MODE === 'external' ? 'external' : 'internal');
 
@@ -254,6 +317,10 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
   router.post('/transcribe', async (request, response, next) => {
     if (request.user.role !== 'super_admin') return response.status(403).json({ error: 'فقط مدیر ارشد می‌تواند فایل صوتی را رونویسی کند.' });
     if (!uploadRoot) return response.status(503).json({ error: 'فضای بارگذاری فایل در دسترس نیست.' });
+    pruneTranscriptionJobs();
+    if ([...transcriptionJobs.values()].some((job) => job.status === 'processing')) {
+      return response.status(429).json({ error: 'یک فایل صوتی در حال پردازش است؛ پس از پایان آن دوباره تلاش کنید.' });
+    }
     let multipart;
     const respond = async (status, payload) => {
       if (multipart) {
@@ -281,7 +348,13 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
       if (durationSeconds !== null && (!Number.isFinite(durationSeconds) || durationSeconds < 0 || durationSeconds > 86_400)) {
         return await respond(400, { error: 'مدت فایل صوتی معتبر نیست.' });
       }
-      return await respond(200, await buildTranscriptionResult({ ...file, extension }, durationSeconds));
+      const job = startTranscriptionJob(
+        () => buildTranscriptionResult({ ...file, extension }, durationSeconds),
+        () => removeTemporaryFiles([file]),
+      );
+      if (!job) return await respond(429, { error: 'یک فایل صوتی در حال پردازش است؛ پس از پایان آن دوباره تلاش کنید.' });
+      multipart = null;
+      return response.status(202).json({ jobId: job.id, status: job.status });
     } catch (error) {
       if (error.status) return await respond(error.status, { error: error.message });
       if (error.message?.startsWith('حجم')) return await respond(413, { error: error.message });
@@ -301,33 +374,30 @@ router.use('/colleagues', createColleagueAdminRouter({ pool, clock }));
   router.post('/transcribe-url', async (request, response, next) => {
     if (request.user.role !== 'super_admin') return response.status(403).json({ error: 'فقط مدیر ارشد می‌تواند فایل صوتی را از نشانی دریافت و رونویسی کند.' });
     if (!uploadRoot) return response.status(503).json({ error: 'فضای بارگذاری فایل در دسترس نیست.' });
-    let audioFile;
-    const respond = async (status, payload) => {
-      if (audioFile) {
-        await removeTemporaryFiles([audioFile]);
-        audioFile = null;
-      }
-      return response.status(status).json(payload);
-    };
+    pruneTranscriptionJobs();
+    if ([...transcriptionJobs.values()].some((job) => job.status === 'processing')) {
+      return response.status(429).json({ error: 'یک فایل صوتی در حال پردازش است؛ پس از پایان آن دوباره تلاش کنید.' });
+    }
     try {
-      audioFile = await remoteAudioDownloader({
-        url: request.body?.url,
-        uploadRoot,
-        publicUrl: config.publicUrl,
-        fetchImpl,
-        resolvesPublic: audioUrlResolver,
-        maxBytes: MAX_AUDIO_UPLOAD_BYTES,
+      const job = startTranscriptionJob(async (currentJob) => {
+        const audioFile = await remoteAudioDownloader({
+          url: request.body?.url,
+          uploadRoot,
+          publicUrl: config.publicUrl,
+          fetchImpl,
+          resolvesPublic: audioUrlResolver,
+          maxBytes: MAX_AUDIO_UPLOAD_BYTES,
+        });
+        currentJob.stage = 'transcribing';
+        try { return await buildTranscriptionResult(audioFile); }
+        finally { await removeTemporaryFiles([audioFile]); }
       });
-      return await respond(200, await buildTranscriptionResult(audioFile));
+      if (!job) return response.status(429).json({ error: 'یک فایل صوتی در حال پردازش است؛ پس از پایان آن دوباره تلاش کنید.' });
+      job.stage = 'downloading';
+      return response.status(202).json({ jobId: job.id, status: job.status });
     } catch (error) {
-      if (error.status) return await respond(error.status, { error: error.message });
-      if (audioFile) {
-        await removeTemporaryFiles([audioFile]);
-        audioFile = null;
-      }
+      if (error.status) return response.status(error.status).json({ error: error.message });
       return next(error);
-    } finally {
-      if (audioFile) await removeTemporaryFiles([audioFile]);
     }
   });
 

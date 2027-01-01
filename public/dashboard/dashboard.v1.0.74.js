@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.73.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.74.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -452,7 +452,11 @@ async function api(path, { method = "GET", body, formData } = {}) {
   try {
     payload = await response.json();
   } catch {
-    payload = {};
+    payload = response.ok ? {} : {
+      error: response.status === 504
+        ? "مهلت پاسخ سرور تمام شد؛ دوباره تلاش کنید."
+        : `پاسخ سرور قابل خواندن نبود (HTTP ${response.status}).`,
+    };
   }
   if (!response.ok) {
     if (response.status === 401 && !authRoot.hidden) showAuth("login-card");
@@ -4085,6 +4089,19 @@ function renderTranscriptionResult(result, fallbackFilename) {
   document.getElementById("transcription-result").hidden = false;
 }
 
+async function waitForTranscription(jobId) {
+  while (true) {
+    const job = await api(`/api/admin/transcribe/${encodeURIComponent(jobId)}`);
+    if (job.status === "completed") return job.result;
+    if (job.status === "failed") throw new Error(job.error || "استخراج متن ناموفق بود.");
+    if (job.status !== "processing") throw new Error("وضعیت پردازش فایل معتبر نیست.");
+    setTranscriptionStage(job.stage === "downloading"
+      ? "سرور در حال دریافت فایل از نشانی است…"
+      : "مدل در حال استخراج متن است…");
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+}
+
 function setTranscriptionBusy(busy) {
   audioTranscriptionBusy = busy;
   document.getElementById("transcription-start").disabled = busy || !audioTranscriptionFile;
@@ -4107,7 +4124,7 @@ async function transcribeAudioFile() {
     const body = new FormData();
     body.append("audio", file, file.name);
     if (duration !== null) body.append("duration_seconds", String(duration));
-    const result = await new Promise((resolve, reject) => {
+    const started = await new Promise((resolve, reject) => {
       const request = new XMLHttpRequest();
       request.open("POST", "/api/admin/transcribe");
       request.withCredentials = true;
@@ -4126,7 +4143,9 @@ async function transcribeAudioFile() {
         try {
           payload = JSON.parse(request.responseText);
         } catch {
-          reject(new Error("پاسخ سرور قابل خواندن نبود."));
+          reject(new Error(request.status === 504
+            ? "مهلت پاسخ سرور تمام شد؛ دوباره تلاش کنید."
+            : `پاسخ سرور قابل خواندن نبود${request.status ? ` (HTTP ${request.status})` : ""}.`));
           return;
         }
         if (request.status >= 200 && request.status < 300) resolve(payload);
@@ -4137,6 +4156,7 @@ async function transcribeAudioFile() {
       request.addEventListener("abort", () => reject(new Error("پردازش لغو شد.")));
       request.send(body);
     });
+    const result = await waitForTranscription(started.jobId);
     renderTranscriptionResult(result, file.name);
     setTranscriptionStage("استخراج متن کامل شد.", 100);
   } catch (failure) {
@@ -4174,10 +4194,11 @@ async function transcribeAudioFromUrl() {
   setTranscriptionBusy(true);
   setTranscriptionStage("سرور در حال دریافت فایل از نشانی و استخراج متن است…");
   try {
-    const result = await api("/api/admin/transcribe-url", {
+    const started = await api("/api/admin/transcribe-url", {
       method: "POST",
       body: { url: parsed.href },
     });
+    const result = await waitForTranscription(started.jobId);
     renderTranscriptionResult(result, result.sourceFilename);
     setTranscriptionStage("استخراج متن کامل شد.", 100);
   } catch (failure) {
