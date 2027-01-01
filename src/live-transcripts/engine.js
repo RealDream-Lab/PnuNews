@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fetchLiveStatus, makeRadioResolver, resolveNowPlayingUrl } from '../lib/nowplaying.js';
+import { fetchLiveBroadcast, makeRadioResolver, resolveNowPlayingUrl } from '../lib/nowplaying.js';
 import { startLiveCapture } from './capture.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -51,7 +51,7 @@ export function createLiveTranscriptsEngine({
   clock = Date.now,
   fetchImpl = fetch,
   pollIntervalMs = 15_000,
-  statusReader = fetchLiveStatus,
+  statusReader = fetchLiveBroadcast,
   captureFactory = startLiveCapture,
   workerPath = defaultWorkerPath(),
   modelPath = path.join(ROOT, 'models', 'tinyasr', 'fa.tzf'),
@@ -121,11 +121,15 @@ export function createLiveTranscriptsEngine({
     );
   }
 
-  async function beginCapture(settings, streamUrl) {
+  async function beginCapture(settings, streamUrl, broadcast) {
+    const title = safeTitle(broadcast?.title || settings.radio_title);
+    const startedAt = typeof broadcast?.startedAt === 'string'
+      ? broadcast.startedAt.slice(0, 19).replace('T', ' ')
+      : null;
     const [insert] = await pool.execute(
       `INSERT INTO live_transcripts (title, transcript, status, started_at, created_at, updated_at)
-       VALUES (?, '', 'recording', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
-      [safeTitle(settings.radio_title)],
+       VALUES (?, '', 'recording', COALESCE(?, UTC_TIMESTAMP()), UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
+      [title, startedAt],
     );
     const id = Number(insert.insertId);
     try {
@@ -165,7 +169,7 @@ export function createLiveTranscriptsEngine({
         streamUrl,
       });
       if (!statusUrl) throw new Error('radio now-playing URL is not configured');
-      const isLive = await statusReader(statusUrl, {
+      const broadcast = await statusReader(statusUrl, {
         fetchImpl,
         publicUrl: config.publicUrl,
         streamUrl,
@@ -173,13 +177,14 @@ export function createLiveTranscriptsEngine({
       });
       lastStatusSuccessAt = clock();
       lastStatusErrorAt = 0;
+      const isLive = typeof broadcast === 'boolean' ? broadcast : broadcast?.isLive;
       if (!isLive) {
         retryCaptureAt = 0;
         await finishActive('complete');
         return;
       }
       if (active && active.streamUrl !== streamUrl) await finishActive('interrupted');
-      if (!active && clock() >= retryCaptureAt) await beginCapture(settings, streamUrl);
+      if (!active && clock() >= retryCaptureAt) await beginCapture(settings, streamUrl, broadcast);
     } catch (error) {
       logStatusError(error);
       if (active && lastStatusSuccessAt && clock() - lastStatusSuccessAt > STATUS_STALE_MS) {

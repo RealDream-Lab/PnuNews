@@ -1,4 +1,4 @@
-import { initRichEditor } from "/shared/rich-editor.v1.0.64.js";
+import { initRichEditor } from "/shared/rich-editor.v1.0.65.js";
 import {
   JALALI_MONTHS,
   jalaliMonthLength,
@@ -3963,6 +3963,7 @@ async function applyDeletedNewsCleanup() {
 async function loadSettings() {
   loadPortalStatus();
   loadHijriMonthStart();
+  void loadAdminLiveTranscripts({ reset: true });
   try {
     const { settings } = await api("/api/admin/settings");
     state.settings = settings;
@@ -3983,6 +3984,116 @@ async function loadSettings() {
     document.getElementById("settings-error").textContent = "";
   } catch (error) {
     document.getElementById("settings-error").textContent = error.message;
+  }
+}
+
+const adminTranscriptDateTime = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  timeZone: "Asia/Tehran",
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+let adminTranscriptCursor = null;
+let adminTranscriptsLoading = false;
+
+function formatAdminTranscriptTime(value) {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? adminTranscriptDateTime.format(date) : "زمان نامشخص";
+}
+
+function adminTranscriptMarkup(item) {
+  const id = Number(item.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return "";
+  const enabled = item.enabled === true;
+  const status = ({
+    ready: "آماده",
+    failed: "رونویسی ناموفق",
+    interrupted: "ناتمام",
+  })[item.status] || "نامشخص";
+  const started = formatAdminTranscriptTime(item.started_at);
+  const ended = formatAdminTranscriptTime(item.ended_at);
+  const toggleButton = item.status === "ready"
+    ? `<button class="mini-button" type="button" data-live-transcript-action="toggle" data-id="${id}" data-enabled="${String(!enabled)}">${enabled ? "پنهان‌کردن" : "نمایش در آرشیو"}</button>`
+    : "";
+  return `<article class="compact-item">
+    <div class="compact-item-main">
+      <strong>${escapeHtml(item.title || "برنامهٔ زندهٔ رادیو")}</strong>
+      <small>شروع: ${escapeHtml(started)} · پایان: ${escapeHtml(ended)} · ${status} · ${enabled ? "نمایش عمومی" : "پنهان"}</small>
+    </div>
+    <div class="compact-actions">
+      ${toggleButton}
+      <button class="mini-button danger" type="button" data-live-transcript-action="delete" data-id="${id}">حذف دائمی</button>
+    </div>
+  </article>`;
+}
+
+async function loadAdminLiveTranscripts({ reset = false } = {}) {
+  if (adminTranscriptsLoading) return;
+  const list = document.getElementById("live-transcripts-admin-list");
+  const status = document.getElementById("live-transcripts-admin-status");
+  const more = document.getElementById("live-transcripts-admin-more");
+  if (reset) {
+    adminTranscriptCursor = null;
+    list.replaceChildren();
+  }
+  adminTranscriptsLoading = true;
+  status.textContent = "در حال دریافت فهرست…";
+  more.disabled = true;
+  try {
+    const query = adminTranscriptCursor
+      ? `?before=${encodeURIComponent(adminTranscriptCursor)}`
+      : "";
+    const data = await api(`/api/admin/live-transcripts${query}`);
+    if (!Array.isArray(data.items)) throw new Error("فهرست برنامه‌ها معتبر نیست.");
+    list.insertAdjacentHTML("beforeend", data.items.map(adminTranscriptMarkup).join(""));
+    adminTranscriptCursor = typeof data.next_cursor === "string" ? data.next_cursor : null;
+    more.hidden = !adminTranscriptCursor;
+    status.textContent = list.childElementCount
+      ? `${faDigits.format(list.childElementCount)} متن در این صفحه`
+      : "متنی برای مدیریت وجود ندارد.";
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    adminTranscriptsLoading = false;
+    more.disabled = false;
+  }
+}
+
+async function handleAdminLiveTranscriptAction(event) {
+  const button = event.target.closest("[data-live-transcript-action]");
+  if (!button || button.disabled) return;
+  const id = Number(button.dataset.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return;
+  if (button.dataset.liveTranscriptAction === "delete") {
+    const confirmed = await confirmDialog({
+      title: "حذف دائمی متن برنامه؟",
+      text: "این کار متن ذخیره‌شده را برای همیشه حذف می‌کند و قابل بازگردانی نیست.",
+      tone: "danger",
+      confirmText: "حذف دائمی",
+    });
+    if (!confirmed) return;
+  }
+  button.disabled = true;
+  const status = document.getElementById("live-transcripts-admin-status");
+  try {
+    if (button.dataset.liveTranscriptAction === "toggle") {
+      await api(`/api/admin/live-transcripts/${id}`, {
+        method: "PUT",
+        body: { enabled: button.dataset.enabled === "true" },
+      });
+      showToast(button.dataset.enabled === "true" ? "متن در آرشیو عمومی نمایش داده می‌شود." : "متن از آرشیو عمومی پنهان شد.");
+    } else {
+      await api(`/api/admin/live-transcripts/${id}`, { method: "DELETE" });
+      showToast("متن برنامه برای همیشه حذف شد.");
+    }
+    await loadAdminLiveTranscripts({ reset: true });
+  } catch (error) {
+    status.textContent = error.message;
+    button.disabled = false;
   }
 }
 
@@ -5272,6 +5383,15 @@ function bindEvents() {
   document
     .getElementById("settings-form")
     .addEventListener("submit", saveSettings);
+  document
+    .getElementById("live-transcripts-admin-refresh")
+    .addEventListener("click", () => void loadAdminLiveTranscripts({ reset: true }));
+  document
+    .getElementById("live-transcripts-admin-more")
+    .addEventListener("click", () => void loadAdminLiveTranscripts());
+  document
+    .getElementById("live-transcripts-admin-list")
+    .addEventListener("click", handleAdminLiveTranscriptAction);
   document.getElementById("hijri-month-start-options")
     .addEventListener("click", (event) => {
       const button = event.target.closest("[data-hijri-start]");
